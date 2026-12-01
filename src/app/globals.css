@@ -1289,6 +1289,13 @@ body {
   stroke-width: 2;
   pointer-events: none;
 }
+.dc-map .tract-flag {
+  fill: none;
+  stroke: #a8731c;
+  stroke-width: 1.4;
+  stroke-dasharray: 3 2;
+  pointer-events: none;
+}
 .map-axes line {
   stroke: #173b2d;
   stroke-opacity: 0.35;
@@ -1367,6 +1374,27 @@ body {
 }
 .map-legend .no-data {
   margin-left: 12px;
+}
+.map-legend .flag-key {
+  width: auto;
+  margin-left: 12px;
+}
+.map-legend .flag-key i {
+  border: 1.5px dashed #a8731c;
+}
+.map-flag {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid #e0b070;
+  border-radius: 0 6px 6px 0;
+  background: #fbf5e9;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #6b5426;
+}
+.tract-panel .map-flag {
+  margin: 10px 0 4px;
+  font-size: 12px;
 }
 .tract-panel h3 {
   font-family: var(--font-fraunces);
@@ -1552,6 +1580,20 @@ body {
   border-radius: 2px;
   background: #4f8c67;
 }
+.rank-list .flagged i {
+  background: repeating-linear-gradient(135deg, #e0b070 0 4px, #f4e3c2 4px 8px);
+}
+.rank-flag {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #fbf0dc;
+  color: #8a6420;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
 .map-source {
   margin: 14px 0 0;
   font-size: 12px;
@@ -1595,7 +1637,8 @@ body {
   .map-legend > div {
     width: 44px;
   }
-  .map-legend .no-data {
+  .map-legend .no-data,
+  .map-legend .flag-key {
     margin-left: 6px;
   }
 }
