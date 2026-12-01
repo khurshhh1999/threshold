@@ -114,12 +114,14 @@ export function evaluate(h: Household): Result[] {
     label:
       h.income === null
         ? `Annual income is missing (limit ${money(limit)}, ${name} for ${people})`
-        : `Annual income ${money(h.income)} ≤ ${money(limit)} (${name} for ${people})`,
+        : h.income <= limit
+          ? `Annual income ${money(h.income)} ≤ ${money(limit)} (${name} for ${people})`
+          : `Annual income ${money(h.income)} exceeds ${money(limit)} (${name} for ${people})`,
     pass: h.income === null ? null : h.income <= limit,
   });
   const resident: Check = { label: "Lives in the District", pass: h.resident };
   const utility: Check = {
-    label: "Electric customer of Capitol Light & Power",
+    label: "Electric customer of Capitol Light & Power (fictional utility)",
     pass: h.utility === "capitol",
   };
   const smiLimit = smi(h.size);
@@ -144,7 +146,13 @@ export function evaluate(h: Household): Result[] {
 
   const repairChecks: Check[] = [
     resident,
-    { label: `Owns the home (${h.tenure})`, pass: h.tenure === "owner" },
+    {
+      label:
+        h.tenure === "owner"
+          ? "Owns the home"
+          : "Must own the home (currently renting)",
+      pass: h.tenure === "owner",
+    },
     hasDeferral,
     incomeCheck(amiLimit, "80% AMI"),
   ];
@@ -290,7 +298,16 @@ export function seed(): Household[] {
     }
     return items[items.length - 1];
   };
-  return Array.from({ length: 240 }, (_, i) => {
+  // A second, independent stream decides which households differ from the
+  // low-income baseline. It never touches rand(), so every household keeps the
+  // id, name, tract, zip, size, tenure, status, verified and created it has
+  // always had.
+  let y = 3369;
+  const vary = () => {
+    y = (y * 1664525 + 1013904223) >>> 0;
+    return y / 4294967296;
+  };
+  const households = Array.from({ length: 240 }, (_, i) => {
     const [tractId, tract] = chooseWeighted(
       tractEntries,
       ([, item]) => item.lowIncomeUnits / totalTractWeight,
@@ -334,7 +351,7 @@ export function seed(): Household[] {
     const annualGas = Math.round(bracket.avgGas * (0.85 + rand() * 0.3));
     const annualOther = Math.round(bracket.avgOther * (0.85 + rand() * 0.3));
     const annualEnergy = annualElectric + annualGas + annualOther;
-    return {
+    const household: Household = {
       id: `HH-${String(i + 1).padStart(4, "0")}`,
       name: `${first[Math.floor(rand() * first.length)]} ${last[Math.floor(rand() * last.length)]}`,
       size,
@@ -362,5 +379,30 @@ export function seed(): Household[] {
         Date.UTC(2026, 10, 9 - Math.floor(rand() * 120)),
       ).toISOString(),
     };
+    const pick = vary();
+    if (pick < 0.11) {
+      // Income above every program limit, drawn from the tract's 100%+ AMI
+      // bracket. Means-tested benefits no longer fit, so they are dropped.
+      const high = tract.brackets.b100_plus;
+      const drawn = Math.round(
+        ((high?.avgIncome ?? 0) * (0.8 + vary() * 0.4) * sizeMultiplier) / 10,
+      ) * 10;
+      const floor = Math.round((ami(size) * (1.15 + vary() * 0.3)) / 10) * 10;
+      household.income = Math.max(drawn, floor);
+      household.benefits = [];
+      household.certified = false;
+    } else if (pick < 0.18) {
+      // Income not yet provided. Benefit receipt is documented separately, so
+      // any benefits already on file are kept.
+      household.income = null;
+    } else if (pick < 0.215) {
+      // Address confirmed outside the District.
+      household.resident = false;
+    } else if (pick < 0.285) {
+      // Electricity comes from another supplier.
+      household.utility = "other";
+    }
+    return household;
   });
+  return households;
 }

@@ -46,16 +46,27 @@ export const goldenCases: { name: string; facts: Facts }[] = [
     name: "C · Couple, $110,000, receives SSI",
     facts: { ...blank, size: 2, income: 110000, benefits: ["SSI"] },
   },
-  { name: "D · Income missing", facts: { ...blank, size: 3, income: null } },
+  { name: "D · Household of 3, income missing", facts: { ...blank, size: 3, income: null } },
   {
-    name: "G · Owner with mold, $50,000",
+    name: "E · Household of 9, $170,000, renter",
+    facts: { ...blank, size: 9, income: 170000 },
+  },
+  {
+    name: "F · Family of 4, $60,000, lives outside DC",
+    facts: { ...blank, resident: false },
+  },
+  {
+    name: "G · Family of 4, $50,000, owner with mold",
     facts: { ...blank, income: 50000, tenure: "owner", deferrals: ["mold"] },
   },
   {
-    name: "H · $140,000, LIHEAP certified",
+    name: "H · Family of 4, $140,000, LIHEAP certified",
     facts: { ...blank, income: 140000, certified: true },
   },
-  { name: "F · Lives outside DC", facts: { ...blank, income: 30000, resident: false } },
+  {
+    name: "I · Household of 6, $100,000, owner",
+    facts: { ...blank, size: 6, income: 100000, tenure: "owner" },
+  },
 ];
 
 const toggle = (list: string[], value: string) =>

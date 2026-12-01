@@ -76,6 +76,12 @@ const roles = [
   { value: "program_admin", label: "Program admin" },
   { value: "auditor", label: "Auditor" },
 ];
+const utilityName = (utility: string) =>
+  utility === "capitol"
+    ? "Capitol Light & Power (fictional)"
+    : "Another supplier (not a Capitol Light & Power customer)";
+const burden = (h: Household) =>
+  h.income ? ((h.annualEnergy / h.income) * 100).toFixed(1) + "%" : "—";
 const badge = (s: string) => (
   <span className={"badge " + s}>{s.replaceAll("_", " ")}</span>
 );
@@ -118,8 +124,8 @@ export default function Workbench() {
   const queue = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("threshold-households-v2");
-      const log = localStorage.getItem("threshold-activity-v2");
+      const saved = localStorage.getItem("threshold-households-v3");
+      const log = localStorage.getItem("threshold-activity-v3");
       if (saved) setHouseholds(JSON.parse(saved));
       if (log) {
         const parsed = JSON.parse(log) as Audit[];
@@ -139,13 +145,13 @@ export default function Workbench() {
   useEffect(() => {
     if (ready)
       localStorage.setItem(
-        "threshold-households-v2",
+        "threshold-households-v3",
         JSON.stringify(households),
       );
   }, [households, ready]);
   useEffect(() => {
     if (ready)
-      localStorage.setItem("threshold-activity-v2", JSON.stringify(audit));
+      localStorage.setItem("threshold-activity-v3", JSON.stringify(audit));
   }, [audit, ready]);
   // Newest first in state; writes are serialized so every entry links to the one before it.
   const log = (action: string, entity: string, detail: string) => {
@@ -251,7 +257,7 @@ export default function Workbench() {
       "Ref,Name,Size,Income,Tract,Status\n" +
         filtered
           .map((h) =>
-            [h.id, h.name, h.size, h.income, h.tract, h.status].join(","),
+            [h.id, h.name, h.size, h.income ?? "", h.tract, h.status].join(","),
           )
           .join("\n"),
     );
@@ -567,9 +573,19 @@ export default function Workbench() {
                   : selected.name}
               </h2>
               <p>
-                {selected.id} · Washington, DC {selected.zip} · Tract{" "}
-                {selected.tract}
+                {selected.id} ·{" "}
+                {selected.resident
+                  ? `Washington, DC ${selected.zip}`
+                  : `Listed ZIP ${selected.zip}`}{" "}
+                · Tract {selected.tract}
               </p>
+              {!selected.resident && (
+                <p>
+                  <span className="badge ineligible">Outside the District</span>{" "}
+                  Address confirmed outside DC, so District programs do not
+                  apply.
+                </p>
+              )}
             </div>
             <a
               className="small-link"
@@ -582,12 +598,7 @@ export default function Workbench() {
           <div className="detail-stats">
             <div className="card">
               <small>Energy burden</small>
-              <strong>
-                {selected.income
-                  ? ((selected.annualEnergy / selected.income) * 100).toFixed(1)
-                  : "—"}
-                %
-              </strong>
+              <strong>{burden(selected)}</strong>
             </div>
             <div className="card">
               <small>Annual income</small>
@@ -658,12 +669,18 @@ export default function Workbench() {
                   selected.income === null ? "Missing" : money(selected.income),
                 ],
                 ["Tenure", selected.tenure],
+                [
+                  "Residency",
+                  selected.resident
+                    ? "Lives in the District"
+                    : "Outside the District (address confirmed)",
+                ],
                 ["Benefits", selected.benefits.join(", ") || "None"],
                 [
                   "Deferral conditions",
                   selected.deferrals.join(", ") || "None",
                 ],
-                ["Electric utility", "Capitol Light & Power (fictional)"],
+                ["Electric utility", utilityName(selected.utility)],
               ].map(([label, value]) => (
                 <div className="statrow" key={label}>
                   <span>{label}</span>
@@ -793,12 +810,7 @@ export default function Workbench() {
                         <b>{h.id}</b>
                       </Link>
                       <p>{h.name}</p>
-                      <small>
-                        {h.income
-                          ? ((h.annualEnergy / h.income) * 100).toFixed(1)
-                          : "—"}
-                        % burden
-                      </small>
+                      <small>{burden(h)} burden</small>
                       {role !== "auditor" && i < 5 && (
                         <button
                           onClick={() => {

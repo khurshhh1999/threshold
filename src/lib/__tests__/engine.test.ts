@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ami, evaluate, fpg, seed, smi, type Household } from "../engine";
+import {
+  ami,
+  evaluate,
+  fpg,
+  programs,
+  seed,
+  smi,
+  type Household,
+} from "../engine";
 import geometry from "../../data/generated/dc-tracts.geo.json";
 import statistics from "../../data/generated/dc-tract-stats.json";
 
@@ -23,6 +31,49 @@ describe("DC map data", () => {
       ),
     ).toBe(true);
     expect(seed()).toEqual(households);
+  });
+});
+describe("seeded households", () => {
+  const households = seed();
+  it("keeps previously referenced households stable", () => {
+    expect(
+      ["HH-0018", "HH-0042", "HH-0043"].map((id) => {
+        const h = households.find((x) => x.id === id)!;
+        return [h.name, h.size, h.tenure, h.tract, h.zip, h.status];
+      }),
+    ).toEqual([
+      ["Avery Kim", 1, "owner", "11001004801", "20002", "screened"],
+      ["Alex Hayes", 6, "renter", "11001009903", "20001", "screened"],
+      ["Avery Kim", 2, "owner", "11001005503", "20011", "docs_verified"],
+    ]);
+  });
+  it("includes households the rules screen out or cannot decide", () => {
+    expect(households.some((h) => h.income === null)).toBe(true);
+    expect(households.some((h) => !h.resident)).toBe(true);
+    expect(households.some((h) => h.utility !== "capitol")).toBe(true);
+    expect(
+      households.some((h) => h.income !== null && h.income > ami(h.size)),
+    ).toBe(true);
+  });
+  it("does not make every household eligible for any program", () => {
+    const results = households.map(evaluate);
+    for (const program of programs) {
+      const eligible = results.filter(
+        (r) => r.find((x) => x.program.id === program.id)?.outcome === "eligible",
+      ).length;
+      expect(eligible).toBeLessThan(households.length);
+    }
+    expect(
+      results.filter((r) => r.some((x) => x.outcome === "eligible")).length,
+    ).toBeGreaterThan(households.length / 2);
+  });
+  it("drops means-tested benefits from households with high income", () => {
+    for (const h of households.filter(
+      (x) => x.income !== null && x.income > ami(x.size) * 1.15,
+    )) {
+      expect(h.certified).toBe(false);
+      expect(h.benefits).not.toContain("LIHEAP");
+    }
   });
 });
 function check(changes: Partial<Household>) {

@@ -53,6 +53,38 @@ const entries = Object.entries(tracts);
 const withData = entries.filter(([, t]) => t.lowIncomeUnits > 0);
 const costById = new Map(withData.map(([id, t]) => [id, lowIncomeCosts(t).total]));
 
+/**
+ * Low-confidence estimates. LEAD divides modeled energy costs by ACS-reported
+ * incomes, so where the brackets below 80% AMI report incomes too low to be a
+ * plausible year's household income, the burden ratio balloons. A tract is
+ * flagged when the unit-weighted average income across those brackets is under
+ * $10,000 a year. Flagged tracts keep their published values, but are labelled
+ * on the map, left out of the "10% or more" count and excluded when scaling the
+ * ranking bars. The note cites the low-income bracket with the lowest income.
+ */
+const LOW_CONFIDENCE_INCOME = 10000;
+type Flag = { income: number; units: number };
+function lowConfidence(tract: Tract): Flag | null {
+  if (tract.lowIncomeUnits <= 0 || lowIncomeCosts(tract).income >= LOW_CONFIDENCE_INCOME) {
+    return null;
+  }
+  const lowest = lowIncomeBrackets
+    .map((key) => tract.brackets[key])
+    .filter((b): b is Bracket => Boolean(b) && b.units > 0)
+    .sort((a, b) => a.avgIncome - b.avgIncome)[0];
+  return { income: lowest.avgIncome, units: lowest.units };
+}
+const flags = new Map(
+  withData.flatMap(([id, t]): [string, Flag][] => {
+    const flag = lowConfidence(t);
+    return flag ? [[id, flag]] : [];
+  }),
+);
+const flagNote = (flag: Flag) =>
+  `Estimate based on very low reported incomes (avg ${usd(flag.income)} across ${count(
+    flag.units,
+  )} homes). Treat as an outlier.`;
+
 /** Five rounded breaks that split the values into six similarly sized groups. */
 function quantileBreaks(values: number[], step: number) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -105,13 +137,19 @@ const district = (() => {
   return {
     units,
     burden: income ? cost / income : 0,
-    severe: withData.filter(([, t]) => t.lowIncomeBurden >= 0.1).length,
+    severe: withData.filter(([id, t]) => t.lowIncomeBurden >= 0.1 && !flags.has(id)).length,
+    severeFlagged: withData.filter(([id, t]) => t.lowIncomeBurden >= 0.1 && flags.has(id)).length,
   };
 })();
 
 const highestBurden = [...withData]
   .sort(([, a], [, b]) => b.lowIncomeBurden - a.lowIncomeBurden)
   .slice(0, 10);
+// Bars scale to the highest trustworthy tract; flagged tracts are capped at full width.
+const rankScale = Math.max(
+  ...highestBurden.filter(([id]) => !flags.has(id)).map(([, t]) => t.lowIncomeBurden),
+);
+const rankHasFlag = highestBurden.some(([id]) => flags.has(id));
 
 const bracketLabel = (key: string) =>
   key === "b100_plus" ? "100%+ AMI" : `${key.slice(1).replace("_", "–")}% AMI`;
@@ -185,6 +223,8 @@ export default function DCMap({ households }: { households: Household[] }) {
   const costs = picked ? lowIncomeCosts(picked) : null;
   const delta = picked ? (picked.lowIncomeBurden - district.burden) * 100 : 0;
   const hovered = hover ? tracts[hover.id] : null;
+  const pickedFlag = flags.get(selected);
+  const hoveredFlag = hover ? flags.get(hover.id) : undefined;
   const outlined = [selected, hover?.id].filter((id): id is string => Boolean(id));
 
   return (
@@ -201,6 +241,12 @@ export default function DCMap({ households }: { households: Household[] }) {
         <div className="card kpi">
           <span>Tracts at 10% or more</span>
           <strong>{district.severe}</strong>
+          {district.severeFlagged > 0 && (
+            <small>
+              Excludes {district.severeFlagged} low-confidence{" "}
+              {district.severeFlagged === 1 ? "tract" : "tracts"}
+            </small>
+          )}
         </div>
         <div className="card kpi">
           <span>Tracts with data</span>
@@ -256,7 +302,9 @@ export default function DCMap({ households }: { households: Household[] }) {
                     aria-pressed={selected === s.id}
                     aria-label={`${s.name}, ${
                       hasData(s.id)
-                        ? `${(tracts[s.id].lowIncomeBurden * 100).toFixed(1)} percent burden`
+                        ? `${(tracts[s.id].lowIncomeBurden * 100).toFixed(1)} percent burden${
+                            flags.has(s.id) ? ", low-confidence estimate" : ""
+                          }`
                         : "no data"
                     }`}
                     onMouseMove={onMove(s.id)}
@@ -286,12 +334,16 @@ export default function DCMap({ households }: { households: Household[] }) {
                     <circle
                       key={id}
                       className="map-pin"
-                      cx={point[0]}
-                      cy={point[1]}
+                      cx={point[0].toFixed(2)}
+                      cy={point[1].toFixed(2)}
                       r={2 + Math.sqrt(list.length) * 1.1}
                     />
                   ) : null;
                 })}
+              {metric === "burden" &&
+                shapes
+                  .filter((s) => flags.has(s.id))
+                  .map((s) => <path key={s.id} d={s.d} className="tract-flag" />)}
               {shapes
                 .filter((s) => outlined.includes(s.id))
                 .map((s) => (
@@ -330,6 +382,7 @@ export default function DCMap({ households }: { households: Household[] }) {
                 ) : (
                   <span>No low-income homes reported</span>
                 )}
+                {hoveredFlag && <p className="map-flag">{flagNote(hoveredFlag)}</p>}
               </div>
             )}
           </div>
@@ -350,6 +403,12 @@ export default function DCMap({ households }: { households: Household[] }) {
               <i style={{ background: noDataColor }} />
               <span>No data</span>
             </div>
+            {metric === "burden" && flags.size > 0 && (
+              <div className="flag-key">
+                <i />
+                <span>Low confidence</span>
+              </div>
+            )}
           </div>
         </div>
         <aside className="card tract-panel">
@@ -369,6 +428,11 @@ export default function DCMap({ households }: { households: Household[] }) {
                     : `${Math.abs(delta).toFixed(1)} pts ${delta > 0 ? "above" : "below"} the District`}
                 </span>
               </div>
+              {pickedFlag && (
+                <p className="map-flag" role="note">
+                  {flagNote(pickedFlag)}
+                </p>
+              )}
               <div className="statrow">
                 <span>Low-income homes</span>
                 <b>{count(picked.lowIncomeUnits)}</b>
@@ -446,23 +510,32 @@ export default function DCMap({ households }: { households: Household[] }) {
               <h3>Highest burden</h3>
               <ol className="rank-list">
                 {highestBurden.map(([id, tract]) => (
-                  <li key={id}>
+                  <li key={id} className={flags.has(id) ? "flagged" : undefined}>
                     <button
                       type="button"
                       onClick={() => setSelected(id)}
                       onMouseEnter={() => setHover(null)}
+                      title={flags.has(id) ? flagNote(flags.get(id)!) : undefined}
                     >
-                      <span>{tract.name.replace("Census Tract ", "Tract ")}</span>
+                      <span>
+                        {tract.name.replace("Census Tract ", "Tract ")}
+                        {flags.has(id) && <small className="rank-flag">Low confidence</small>}
+                      </span>
                       <b>{percent(tract.lowIncomeBurden)}</b>
                       <i
                         style={{
-                          width: `${(tract.lowIncomeBurden / highestBurden[0][1].lowIncomeBurden) * 100}%`,
+                          width: `${Math.min(1, tract.lowIncomeBurden / rankScale) * 100}%`,
                         }}
                       />
                     </button>
                   </li>
                 ))}
               </ol>
+              {rankHasFlag && (
+                <p className="muted">
+                  Striped bars are low-confidence estimates, drawn off scale.
+                </p>
+              )}
               <p className="muted">Select any tract for its costs and income detail.</p>
             </>
           )}

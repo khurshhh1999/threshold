@@ -80,8 +80,8 @@ export default function Home() {
           <span>programs checked</span>
         </div>
         <div>
-          <strong>1</strong>
-          <span>household record</span>
+          <strong>203</strong>
+          <span>census tracts mapped</span>
         </div>
       </section>
       <section className="landbody">

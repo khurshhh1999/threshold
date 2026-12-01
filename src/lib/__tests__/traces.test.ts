@@ -29,6 +29,31 @@ describe("rule traces", () => {
     });
   });
 
+  it("states that a failed income check exceeds the limit", () => {
+    const liheap = byId({ ...base, size: 1, income: 66880 })["dc-liheap"];
+    expect(liheap.checks[1]).toEqual({
+      label: "Annual income $66,880 exceeds $63,024 (60% SMI for 1 person)",
+      pass: false,
+    });
+  });
+
+  it("labels the tenure check for owners and renters", () => {
+    const tenure = (h: Household) => byId(h)["home-repair"].checks[1];
+    expect(tenure({ ...base, tenure: "owner" })).toEqual({ label: "Owns the home", pass: true });
+    expect(tenure({ ...base, tenure: "renter" })).toEqual({
+      label: "Must own the home (currently renting)",
+      pass: false,
+    });
+  });
+
+  it("marks the utility as fictional", () => {
+    const discount = byId({ ...base, utility: "other" })["utility-discount"];
+    expect(discount.checks[1]).toEqual({
+      label: "Electric customer of Capitol Light & Power (fictional utility)",
+      pass: false,
+    });
+  });
+
   it("marks missing income as unknown rather than failed", () => {
     const liheap = byId({ ...base, income: null })["dc-liheap"];
     expect(liheap.outcome).toBe("needs_info");

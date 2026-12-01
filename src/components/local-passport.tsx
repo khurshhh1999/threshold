@@ -3,7 +3,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import type { Household } from "@/lib/engine";
 import PassportView, { PassportNotFound } from "@/components/passport-view";
 
-const STORAGE_KEY = "threshold-households-v2";
+const STORAGE_KEY = "threshold-households-v3";
 
 function subscribe(onChange: () => void) {
   window.addEventListener("storage", onChange);

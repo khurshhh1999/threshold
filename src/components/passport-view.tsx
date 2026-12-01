@@ -17,9 +17,23 @@ export default function PassportView({ household }: { household: Household }) {
       <div className="eyebrow">THRESHOLD · HOUSEHOLD PASSPORT</div>
       <h1>Your energy options</h1>
       <p>
-        {household.name.split(" ")[0]}, these programs may fit your household
-        based on the information available.
+        {household.name.split(" ")[0]},{" "}
+        {results.length
+          ? "these programs may fit your household based on the information available."
+          : "here is where your household stands based on the information available."}
       </p>
+      {results.length === 0 && (
+        <article className="card">
+          <h2>No programs confirmed yet</h2>
+          <p>
+            {household.income === null
+              ? "Annual income is needed before most programs can be confirmed. A caseworker will follow up."
+              : !household.resident
+                ? "These programs are for District residents, and the address on file is outside DC."
+                : "Based on the information available, none of these programs fit right now. A caseworker can review your facts with you."}
+          </p>
+        </article>
+      )}
       {results.map((r) => (
         <article className="card" key={r.program.id}>
           <div className="row">
