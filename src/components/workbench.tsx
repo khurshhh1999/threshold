@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import DCMap from "@/components/dc-map";
+import LogoMark from "@/components/logo-mark";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ClipboardList,
@@ -300,7 +301,7 @@ export default function Workbench() {
       brand={{
         name: "Threshold",
         description: "DC ENERGY",
-        logo: <span className="brand-mark">◈</span>,
+        logo: <LogoMark size={24} />,
       }}
       navigation={[
         {

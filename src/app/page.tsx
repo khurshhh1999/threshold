@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DiscoverButton } from "@/components/block/discover-button";
+import LogoMark from "@/components/logo-mark";
 
 const programs = [
   ["Energy Bill Assistance", "LIHEAP"],
@@ -12,7 +13,7 @@ export default function Home() {
     <main className="landing">
       <nav className="landnav">
         <Link href="/" className="logo">
-          <span className="logo-mark">T</span> Threshold
+          <LogoMark size={30} /> Threshold
         </Link>
         <div className="navright">
           <span>DC energy programs</span>
