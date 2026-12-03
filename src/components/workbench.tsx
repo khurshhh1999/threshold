@@ -257,7 +257,14 @@ export default function Workbench() {
       "Ref,Name,Size,Income,Tract,Status\n" +
         filtered
           .map((h) =>
-            [h.id, h.name, h.size, h.income ?? "", h.tract, h.status].join(","),
+            [
+              h.id,
+              role === "auditor" ? mask(h.name) : h.name,
+              h.size,
+              h.income ?? "",
+              h.tract,
+              h.status,
+            ].join(","),
           )
           .join("\n"),
     );
@@ -902,7 +909,7 @@ export default function Workbench() {
               <p>Share of income low-income households spend on energy.</p>
             </div>
           </div>
-          <DCMap households={households} />
+          <DCMap households={households.filter((h) => h.resident)} />
           <p className="map-source">
             Source:{" "}
             <a

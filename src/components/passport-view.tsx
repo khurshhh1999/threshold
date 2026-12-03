@@ -51,8 +51,7 @@ export default function PassportView({ household }: { household: Household }) {
         modeled estimates.
       </p>
       <footer>
-        Independent prototype. Not affiliated with any agency, utility, or
-        nonprofit named here. All household records are synthetic.
+        Made by Khursheed Khan for Groundswell
       </footer>
     </main>
   );
