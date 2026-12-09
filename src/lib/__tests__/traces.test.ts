@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { evaluate, seed, type Household } from "../engine";
-import { annualize, extractionSchema, sniffImage, toPrefill } from "../extraction";
+import {
+  annualize,
+  extractionSchema,
+  reviewNotes,
+  sniffImage,
+  toPrefill,
+} from "../extraction";
 import { nextEntry, verifyChain, type AuditEntry } from "../audit-chain";
 
 const base: Household = {
@@ -124,6 +130,23 @@ describe("document extraction mapping", () => {
     expect(sniffImage("iVBORw0KGgoAAAANSUhEUg")).toBe("image/png");
     expect(sniffImage("/9j/4AAQSkZJRgABAQ")).toBe("image/jpeg");
     expect(sniffImage(Buffer.from("<svg onload=alert(1)>").toString("base64"))).toBeNull();
+  });
+});
+
+describe("extraction warnings", () => {
+  it("drops notes about the sample watermark and keeps real problems", () => {
+    expect(
+      reviewNotes({
+        warnings: [
+          "Document is marked 'SAMPLE — SYNTHETIC' across the page.",
+          "Gross pay is partly cut off at the right edge.",
+          "  ",
+        ],
+      }),
+    ).toEqual(["Gross pay is partly cut off at the right edge."]);
+  });
+  it("returns nothing when the document reads cleanly", () => {
+    expect(reviewNotes({ warnings: [] })).toEqual([]);
   });
 });
 

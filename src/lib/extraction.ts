@@ -37,7 +37,15 @@ export const extractionSchema = z.object({
   benefitProgram: field(z.enum(["SNAP", "TANF", "SSI", "LIHEAP", "OTHER"])),
   monthlyBenefit: field(z.number().min(0).max(100_000)),
   amountDue: field(z.number().min(0).max(100_000)),
-  warnings: z.array(z.string().max(200)).max(10),
+  warnings: z
+    .array(z.string().max(200))
+    .max(10)
+    .describe(
+      "Only problems that make an extracted value unreliable: text that is cut off, blurred, " +
+        "crossed out or contradictory. Leave empty when the document reads cleanly. Do not " +
+        "mention sample or synthetic watermarks, do not restate values, and do not list fields " +
+        "that are simply absent from this kind of document.",
+    ),
 });
 export type Extraction = z.infer<typeof extractionSchema>;
 
@@ -81,6 +89,16 @@ export function toPrefill(x: Extraction): Prefill {
     note("benefits", x.benefitProgram.confidence, x.benefitProgram.evidence);
   }
   return out;
+}
+
+/**
+ * Warnings worth a caseworker's attention. The demo's own generated documents carry a
+ * "SAMPLE — SYNTHETIC" watermark, which is expected and never a problem with the reading.
+ */
+export function reviewNotes(x: Pick<Extraction, "warnings">): string[] {
+  return x.warnings
+    .map((w) => w.trim())
+    .filter((w) => w && !/\b(sample|synthetic|watermark(ed)?|fictional)\b/i.test(w));
 }
 
 /** Strict base64 image check by magic bytes (PNG or JPEG only). */

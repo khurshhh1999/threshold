@@ -1836,6 +1836,24 @@ label.chip input {
 }
 .prov.low { color: #9b651e; }
 .error-text { color: #a74942; font-size: 13px; margin: 0; }
+.intake-notes {
+  padding: 10px 12px;
+  border-left: 3px solid #e0b070;
+  border-radius: 0 6px 6px 0;
+  background: #fbf5e9;
+  color: #6b5426;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.intake-notes strong {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.intake-notes ul {
+  margin: 0;
+  padding-left: 18px;
+}
 .mini-result { border-top: 1px solid #e7ede4; padding-top: 10px; margin-top: 10px; }
 .explanation small {
   display: block;
