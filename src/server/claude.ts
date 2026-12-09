@@ -146,6 +146,9 @@ export async function extractWithClaude(input: {
         "Report only values that are visibly printed. If a value is not visible, omit it. " +
         "Evidence must be 12 words or fewer copied from the document. " +
         "Use confidence below 0.6 for anything partially obscured or ambiguous. " +
+        "Use warnings only for problems that make a value unreliable, such as cut-off, blurred or " +
+        "conflicting text; leave it empty otherwise. A sample or synthetic watermark is expected " +
+        "and is not a problem. Do not restate values or list fields the document does not contain. " +
         "Call record_extraction exactly once.",
       tools: [extractionTool],
       tool_choice: { type: "tool", name: "record_extraction" },

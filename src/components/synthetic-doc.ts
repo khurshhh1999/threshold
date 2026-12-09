@@ -55,7 +55,8 @@ export function makeSyntheticDocument(kind: DocKind) {
     text(employer.toUpperCase(), 30, "700"); y += 36;
     text("Earnings statement", 20, "400", 70, "#555"); y += 50; rule();
     row("Employee", name);
-    row("Address", `${address}, Washington, DC ${zip}`);
+    row("Address", address);
+    row("City", `Washington, DC ${zip}`);
     row("Pay frequency", frequency);
     row("Pay period", payPeriods[frequency]);
     rule();
@@ -80,7 +81,8 @@ export function makeSyntheticDocument(kind: DocKind) {
     text("DISTRICT BENEFITS OFFICE", 30, "700", 70, "#1e3a8a"); y += 34;
     text("Notice of approval (fictional agency)", 18, "400", 70, "#555"); y += 50; rule();
     row("Recipient", name);
-    row("Address", `${address}, Washington, DC ${zip}`);
+    row("Address", address);
+    row("City", `Washington, DC ${zip}`);
     row("Program", program);
     row("Household size", String(size));
     row("Monthly benefit", usd(150 + Math.floor(Math.random() * 900)));

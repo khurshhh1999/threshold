@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { sniffImage, toPrefill } from "@/lib/extraction";
+import { reviewNotes, sniffImage, toPrefill } from "@/lib/extraction";
 import { extractWithClaude, ServiceUnavailableError, UsageLimitError } from "@/server/claude";
 import { clientIp, readCapped, sameOrigin } from "@/server/request";
 
@@ -31,7 +31,10 @@ export async function POST(request: Request) {
   try {
     // The image is processed in memory and never stored.
     const extraction = await extractWithClaude({ ip: clientIp(request), mediaType, base64 });
-    return json({ extraction, prefill: toPrefill(extraction) });
+    return json({
+      extraction: { ...extraction, warnings: reviewNotes(extraction) },
+      prefill: toPrefill(extraction),
+    });
   } catch (error) {
     if (error instanceof UsageLimitError) return json({ error: "Request limit reached" }, 429);
     if (error instanceof ServiceUnavailableError)

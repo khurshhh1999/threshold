@@ -164,11 +164,16 @@ export default function Intake({
           {status === "reading" ? "Reading…" : "Read document"}
         </button>
         {message && <p className={status === "error" ? "error-text" : "muted"}>{message}</p>}
-        {warnings.map((w) => (
-          <p className="error-text" key={w}>
-            {w}
-          </p>
-        ))}
+        {warnings.length > 0 && (
+          <div className="intake-notes" role="note">
+            <strong>Check before saving</strong>
+            <ul>
+              {warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
       <div className="intake-right">
