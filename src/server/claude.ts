@@ -4,7 +4,7 @@ import { Redis } from "@upstash/redis";
 import { z } from "zod";
 import { extractionSchema, type Extraction } from "@/lib/extraction";
 
-const fastModel = "claude-haiku-5-5";
+export const fastModel = "claude-haiku-5-5";
 const dailyLimitUsd = 3;
 const perIpDailyLimitUsd = 0.4;
 const perIpPerMinute = 12;
@@ -19,7 +19,7 @@ function redisClient() {
   return new Redis({ url, token });
 }
 
-function anthropic() {
+export function anthropic() {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) throw new ServiceUnavailableError("Claude is unavailable");
   return new Anthropic({ apiKey, timeout: 45000, maxRetries: 0 });
@@ -29,7 +29,7 @@ function anthropic() {
  * Rate limit per IP and reserve spend against daily caps before any model call.
  * Reservations are deliberately pessimistic so the caps hold even under bursts.
  */
-async function reserve(ip: string, usd: number) {
+export async function reserve(ip: string, usd: number) {
   const redis = redisClient();
   const minute = Math.floor(Date.now() / 60000);
   const minuteKey = `ai:minute:${ip}:${minute}`;
