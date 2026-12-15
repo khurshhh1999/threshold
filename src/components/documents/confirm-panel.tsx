@@ -4,7 +4,7 @@ import { Lock } from "lucide-react";
 import { DashboardButton, DashboardConfirmDialog } from "@/components/block/dashboard-shell";
 import { formatDate } from "@/lib/documents/dates";
 import { money, type Household } from "@/lib/engine";
-import { changeText, nextStatus, type HouseholdDocs } from "@/lib/documents/store";
+import { changeText, localDay, nextStatus, type HouseholdDocs } from "@/lib/documents/store";
 import type { HouseholdCheck } from "@/lib/documents/types";
 
 type Props = {
@@ -47,7 +47,7 @@ export default function ConfirmPanel({ household, check, docs, blocked, canAct, 
         <h3 id="doc-confirm-title">Income confirmed</h3>
         <p className="doc-done" role="status">
           <Lock size={13} aria-hidden="true" /> {money(docs.confirmed.annual)} a year, confirmed on{" "}
-          {formatDate(docs.confirmed.at.slice(0, 10))} and saved to the household&apos;s facts with its source. Changes
+          {formatDate(localDay(docs.confirmed.at))} and saved to the household&apos;s facts with its source. Changes
           to these papers are locked.
         </p>
         <h4>What changed in eligibility</h4>

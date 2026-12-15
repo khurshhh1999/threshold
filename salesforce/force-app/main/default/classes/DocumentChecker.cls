@@ -248,12 +248,13 @@ public with sharing class DocumentChecker {
         if (packet.requestStatus == 'Approved' && String.isNotBlank(packet.approvedRequestKey)) {
             out.approval = packet.approvedRequestKey.equals(requestSignature(out.stillNeeded)) ? 'current' : 'stale';
         }
-        if (out.approval == 'current') {
-            out.queue = 'Done';
-        } else if (needsPerson) {
+        // It finishes the packet only when the request was all that was left to do.
+        if (needsPerson) {
             out.queue = 'Needs a person';
         } else if (c.allowed) {
             out.queue = 'Ready to confirm';
+        } else if (out.approval == 'current') {
+            out.queue = 'Done';
         } else {
             out.queue = 'Request needed';
         }

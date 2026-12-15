@@ -6,6 +6,7 @@ import {
   DOCUMENTS_KEY,
   access,
   applyAction,
+  changedText,
   approvalStatus,
   approveBlocked,
   approveRequest,
@@ -19,6 +20,7 @@ import {
   eligibilityChanges,
   emptyState,
   householdDocs,
+  localDay,
   logEntry,
   nextStatus,
   nextStep,
@@ -538,5 +540,52 @@ describe("next step", () => {
 
   it("0073 settles the pay frequency before asking for Lead's papers", () => {
     expect(step("0073").target).toBe("doc-confirm");
+  });
+});
+
+describe("approval and what is left", () => {
+  const approve = (state: DocumentsState, ref: string) => {
+    const draft = buildRequestTemplate(check(state, ref));
+    const r = approveRequest(
+      state,
+      "caseworker",
+      household(ref),
+      { signature: draft.signature, itemIds: draft.itemIds, text: draft.text, source: "template" },
+      at,
+    );
+    expect(r.error, ref).toBeNull();
+    return r.state;
+  };
+
+  it("an approved request finishes a household only when the request was what was left", () => {
+    for (const c of documentCases) {
+      const before = check(emptyState(), c.ref);
+      if (!before.stillNeeded.length) continue;
+      const after = check(approve(emptyState(), c.ref), c.ref).queue;
+      expect(after, c.ref).toBe(before.queue === "Request needed" ? "Done" : before.queue);
+    }
+  });
+
+  it("0027 can still be confirmed, and stays in that queue, after Lead's request is approved", () => {
+    const state = approve(emptyState(), "0027");
+    expect(queueRows(households, state).find((r) => r.ref === "0027")).toMatchObject({
+      queue: "Ready to confirm",
+      needed: "Confirm income",
+    });
+  });
+});
+
+describe("a changed confirmation and local dates", () => {
+  it("says the confirmation is gone, not that the same figure changed", () => {
+    expect(changedText(52230, 52230)).not.toContain("but the household now holds");
+    expect(changedText(47840, null)).toContain("the household now holds no income");
+    expect(changedText(47840, 50000)).toContain("the household now holds $50,000");
+  });
+
+  it("shows the local day, not the UTC day", () => {
+    const evening = new Date(2026, 11, 15, 23, 30);
+    expect(localDay(evening.toISOString())).toBe("2026-12-15");
+    const early = new Date(2026, 11, 15, 0, 30);
+    expect(localDay(early.toISOString())).toBe("2026-12-15");
   });
 });

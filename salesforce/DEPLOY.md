@@ -1,9 +1,9 @@
 # Deploying to a free Developer Edition org
 
 > **Status: deployed to a Developer Edition org and tried on 15 Dec 2026.** All
-> 34 Apex tests passed in that deploy. The eight sample households were loaded,
+> 35 Apex tests passed in that deploy. The eight sample households were loaded,
 > the agent was published and activated, and the three questions in
-> `DEPLOY.md` gave the expected answers when asked through the CLI preview
+> section 7 gave the expected answers when asked through the CLI preview
 > with real actions. It has not been used with real data or in production.
 
 Everything below runs from the `salesforce` folder unless it says otherwise.

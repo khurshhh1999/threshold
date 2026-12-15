@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { evaluate, money, type Household } from "@/lib/engine";
+import { evaluate, type Household } from "@/lib/engine";
 import { formatDate } from "@/lib/documents/dates";
 import { fieldNames } from "@/lib/documents/papers";
 import { reviewDate } from "@/lib/documents/rules";
@@ -11,6 +11,7 @@ import {
   approveBlocked,
   approveRequest,
   caseFor,
+  changedText,
   checkFor,
   clearLiveReading,
   confirmBlocked,
@@ -18,7 +19,7 @@ import {
   confirmationState,
   currentDocs,
   householdDocs,
-  INCOME_CHANGED,
+  localDay,
   logEntry,
   nextStep,
   readingLabel,
@@ -58,11 +59,12 @@ export default function HouseholdDocuments({ household, role, ready, update, log
   const [selection, setSelection] = useState<Selection>(null);
   const [live, setLive] = useState<{ busy: string | null; notice: Record<string, string> }>({ busy: null, notice: {} });
   const confirming = useRef(false);
-  // The role now, for answers that arrive after a switch: a live reading is saved and logged only under it.
-  const current = useRef({ role, ready });
+  // The role and household now, for a live reading that arrives after either has changed:
+  // it is saved only under the current role, and never onto papers locked in the meantime.
+  const current = useRef({ role, ready, household });
   useEffect(() => {
-    current.current = { role, ready };
-  }, [role, ready]);
+    current.current = { role, ready, household };
+  }, [role, ready, household]);
 
   // The double-click guard lasts until the household changes, so income can be confirmed again later.
   useEffect(() => {
@@ -163,7 +165,7 @@ export default function HouseholdDocuments({ household, role, ready, update, log
         notice = "Your role changed while the paper was being read, so the reading wasn't kept.";
       } else if (response.ok && data.source === "live" && data.fields) {
         const { error } = change((s) =>
-          setLiveReading(s, now.role, household, id, data.fields!, new Date().toISOString()),
+          setLiveReading(s, now.role, now.household, id, data.fields!, new Date().toISOString()),
         );
         notice = error;
         if (!error) {
@@ -266,10 +268,8 @@ export default function HouseholdDocuments({ household, role, ready, update, log
       )}
       {confirmation === "changed" && saved.confirmed && (
         <p className="doc-warning" role="status">
-          {INCOME_CHANGED} {money(saved.confirmed.annual)} was confirmed on{" "}
-          {formatDate(saved.confirmed.at.slice(0, 10))}, but the household now holds{" "}
-          {household.income === null ? "no income" : money(household.income)}. The papers are unlocked, and income can
-          be confirmed again.
+          {changedText(saved.confirmed.annual, household.income)} It was confirmed on{" "}
+          {formatDate(localDay(saved.confirmed.at))}. The papers are unlocked, and income can be confirmed again.
         </p>
       )}
 

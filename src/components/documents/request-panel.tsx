@@ -4,7 +4,7 @@ import { Sparkles } from "lucide-react";
 import { DashboardButton } from "@/components/block/dashboard-shell";
 import { formatDate } from "@/lib/documents/dates";
 import { docPrograms } from "@/lib/documents/rules";
-import type { ApprovalStatus, HouseholdDocs } from "@/lib/documents/store";
+import { localDay, type ApprovalStatus, type HouseholdDocs } from "@/lib/documents/store";
 import type { HouseholdCheck } from "@/lib/documents/types";
 import { buildRequestTemplate } from "@/lib/documents/wording";
 
@@ -97,12 +97,12 @@ export default function RequestPanel({ householdId, check, docs, approval, block
       )}
       {approval === "current" && docs.approved && (
         <p className="doc-done" role="status">
-          Request approved on {formatDate(docs.approved.at.slice(0, 10))}. Nothing has been sent.
+          Request approved on {formatDate(localDay(docs.approved.at))}. Nothing has been sent.
         </p>
       )}
       {approval === "stale" && docs.approved && (
         <p className="doc-warning" role="status">
-          A request was approved on {formatDate(docs.approved.at.slice(0, 10))}, but what is needed has changed since
+          A request was approved on {formatDate(localDay(docs.approved.at))}, but what is needed has changed since
           then. That approval no longer counts. Check the new draft below.
         </p>
       )}

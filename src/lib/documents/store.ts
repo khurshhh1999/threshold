@@ -269,7 +269,9 @@ export function checkFor(household: Household, packet: Packet, saved: HouseholdD
   const shown = packetWithReadings(packet, docs);
   const actions = activeActions(docs);
   const first = checkHousehold(household, shown, actions);
-  const done = !!docs.confirmed || approvalStatus(docs, first) === "current";
+  // An approved request finishes a household only when the request was all that was left to do.
+  const requested = first.queue === "Request needed" && approvalStatus(docs, first) === "current";
+  const done = !!docs.confirmed || requested;
   return done ? checkHousehold(household, shown, actions, { done: true }) : first;
 }
 
@@ -644,9 +646,23 @@ function summariseKinds(packet: Packet) {
   return [...counts.entries()].map(([k, n]) => `${n} ${kindWords[k]}${n > 1 ? "s" : ""}`).join(", ");
 }
 
-/** What the queue says is needed: one short line from the checker's own results. */
 export const INCOME_CHANGED = "The saved income has changed since it was confirmed.";
 
+/** Why the papers are unlocked again: what was confirmed against what the household holds now. */
+export function changedText(confirmed: number, held: number | null) {
+  if (held === confirmed)
+    return `The confirmation of ${money(confirmed)} is no longer saved on the household, though the figure is the same.`;
+  return `${INCOME_CHANGED} ${money(confirmed)} was confirmed, but the household now holds ${held === null ? "no income" : money(held)}.`;
+}
+
+/** The day a saved moment fell on where the caseworker is, as YYYY-MM-DD. */
+export function localDay(at: string) {
+  const d = new Date(at);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+/** What the queue says is needed: one short line from the checker's own results. */
 export function neededLine(check: HouseholdCheck, docs: HouseholdDocs, changed = false): string {
   if (docs.confirmed) return "Income confirmed";
   if (changed && check.queue === "Ready to confirm") return `${INCOME_CHANGED} Confirm it again.`;

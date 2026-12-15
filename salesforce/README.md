@@ -1,7 +1,7 @@
 # Threshold document review for Salesforce
 
 > **Status: deployed to a Developer Edition org and tried on 15 Dec 2026.** All
-> 34 Apex tests passed in that deploy. The eight sample households were loaded,
+> 35 Apex tests passed in that deploy. The eight sample households were loaded,
 > the agent was published and activated, and the three questions in
 > `DEPLOY.md` gave the expected answers when asked through the CLI preview
 > with real actions. It has not been used with real data or in production.
@@ -84,7 +84,8 @@ the status change is rolled back.
 
 As on the website, an approval counts only while what is needed is exactly
 what was approved. The checker compares the stored fingerprint with the
-current one: if they match, the queue is Done; if not, the approval is out
+current one: if they match and the request was all that was left, the queue
+is Done; if not, the approval is out
 of date, the queue is what it would be without it, and the summary says so.
 
 ### Access
@@ -141,7 +142,7 @@ query count, though its 25 rows are in the rows read. The three approval saves a
 status update and the log insert. The tests fail if either action goes over
 half the CPU or heap limit, 6 queries, or 3 saves.
 
-What the port leaves out, on purpose, so it stays small enough to read.
+The port leaves some things out on purpose, so it stays small enough to read.
 
 Every difference from `src/lib/documents/crosschecks.ts`, compared line by
 line on 15 Dec 2026:
@@ -165,8 +166,8 @@ line on 15 Dec 2026:
 From `programs.ts`: a Social Security letter with no readable date and a
 different amount goes to a person, as on the website. A Social Security
 letter read as paid anything but monthly goes to a person and counts toward
-neither the income estimate nor Solar's yearly figure, mirroring the
-`programs.ts`.
+neither the income estimate nor Solar's yearly figure, also as on the
+website.
 
 Also left out:
 

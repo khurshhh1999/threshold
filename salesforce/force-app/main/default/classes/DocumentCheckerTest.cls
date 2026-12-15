@@ -233,6 +233,20 @@ private class DocumentCheckerTest {
     }
 
     @IsTest
+    static void approvalDoesNotHideWhatIsLeft() {
+        for (String ref : new List<String>{ '0027', '0073' }) {
+            DocumentModel.Packet p = DocumentSampleLoader.packetFromSample(ref, false);
+            DocumentModel.HouseholdCheck before = DocumentChecker.check(p);
+            p.requestStatus = 'Approved';
+            p.approvedRequestKey = DocumentChecker.requestSignature(before.stillNeeded);
+            DocumentModel.HouseholdCheck approved = DocumentChecker.check(p);
+            Assert.areEqual('current', approved.approval, ref);
+            Assert.areEqual(before.queue, approved.queue, ref);
+            Assert.areNotEqual('Done', approved.queue, ref);
+        }
+    }
+
+    @IsTest
     static void requestSignatureFollowsTheItems() {
         List<DocumentModel.NeedItem> items = run('0058', false).stillNeeded;
         Assert.areEqual(DocumentChecker.requestSignature(items), DocumentChecker.requestSignature(run('0058', false).stillNeeded));
