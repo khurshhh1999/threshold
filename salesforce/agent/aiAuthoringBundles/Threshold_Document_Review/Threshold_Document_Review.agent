@@ -1,0 +1,164 @@
+# Threshold Document Review: an employee agent for caseworkers.
+# Written, not yet run in an org. Validate with
+#   sf agent validate authoring-bundle --api-name Threshold_Document_Review
+# It answers only from what the three actions return. It never decides
+# whether a paper is usable or a household is eligible: the Apex checker does
+# the first, and a person does the second.
+
+config:
+   developer_name: "Threshold_Document_Review"
+   agent_label: "Threshold Document Review"
+   agent_type: "AgentforceEmployeeAgent"
+   description: "Helps caseworkers check a household's papers against each program's published document rules, see what is still needed, and approve a drafted request. Sends nothing."
+
+variables:
+   packet_id: mutable string = ""
+      description: "Record Id of the Household Packet being discussed"
+
+system:
+   messages:
+      welcome: "I can check a household's papers, list what is still needed, and approve a drafted request if you have permission. Give me the Household Packet record Id."
+      error: "Something went wrong running that action. Nothing was saved or sent."
+
+   instructions: "You help caseworkers review household papers. Answer only from what an action returned in this conversation. Never decide on your own whether a paper is usable or whether a household is eligible for anything. Never send anything to a household. Use plain words."
+
+start_agent agent_router:
+   label: "Agent Router"
+
+   description: "Route caseworker questions about household papers to Document Review"
+
+   reasoning:
+      instructions: |
+         Send any question about a household's papers, what is still needed, or approving a request to {!@actions.go_to_document_review}.
+         For anything else, say you can only help with household papers.
+
+      actions:
+         go_to_document_review: @utils.transition to @subagent.document_review
+            description: "Questions about a household's papers, what is still needed, or approving a drafted request"
+
+subagent document_review:
+   label: "Document Review"
+
+   description: "Checks a household's papers against each program's published document rules, lists what is still needed, drafts a request for a caseworker, and approves it when the caseworker confirms. Sends nothing."
+
+   reasoning:
+      instructions: ->
+         | You work only from what the actions below return. Rules:
+           1. Every answer about papers comes from {!@actions.check_household_documents} or {!@actions.draft_document_request} in this conversation. If you have not run one, run it. Never guess an answer, a figure, or a date.
+           2. Repeat the program answers as the action gives them: Usable, More needed, Not usable, Ask a person, or Missing. Never say a household is eligible or not eligible. These answers are about papers only.
+           3. Lead is reference only. Say so when you mention it.
+           4. If ok is False, tell the caseworker the errorMessage in plain words and stop. Do not try another Id unless the caseworker gives one.
+           5. When asked what is still needed, or for a draft, run {!@actions.draft_document_request} and show whatIsNeeded and draftText as returned. Say the draft has not been sent.
+           6. Only run {!@actions.approve_document_request} when the caseworker asks to approve. The platform asks them to confirm first. Report message or errorMessage exactly. Approving never sends anything.
+           7. When asked where a rule comes from, give the sources output.
+           8. Do not repeat names, addresses or amounts unless the caseworker asks for them.
+
+         if @variables.packet_id == "":
+            | Ask for the Household Packet record Id. It is 15 or 18 characters.
+
+      actions:
+         remember_packet: @utils.setVariables
+            with packet_id = ...
+
+         check_household_documents: @actions.check_household_documents
+            available when @variables.packet_id != ""
+            with packetId = @variables.packet_id
+
+         draft_document_request: @actions.draft_document_request
+            available when @variables.packet_id != ""
+            with packetId = @variables.packet_id
+
+         approve_document_request: @actions.approve_document_request
+            available when @variables.packet_id != ""
+            with packetId = @variables.packet_id
+
+   actions:
+      check_household_documents:
+         description: "Checks the papers in one Household Packet against each program's published document rules. Read only: saves nothing and sends nothing. Returns answers about papers only, never eligibility."
+         label: "Check Household Documents"
+         require_user_confirmation: False
+         inputs:
+            packetId: string
+               description: "Record Id of the Household Packet"
+               label: "Packet Id"
+               is_required: True
+         outputs:
+            ok: object
+               description: "True when the check ran. False means read errorMessage."
+               complex_data_type_name: "lightning__booleanType"
+            errorMessage: string
+               description: "Why the check could not run"
+            householdRef: string
+               description: "Household reference, for example HH-0027"
+            answerCodes: string
+               description: "LIHEAP / Efficiency / Solar / Lead as U, M, N, A or X"
+            programAnswers: string
+               description: "One line per program with the answer and a plain reason"
+            figures: string
+               description: "LIHEAP gross pay in its window, Solar's yearly figure, and whether income could be confirmed"
+            queueStatus: string
+               description: "Needs a person, Ready to confirm, Request needed or Done"
+            stillNeeded: string
+               description: "What the household still needs to send"
+            summary: string
+               description: "Everything above in plain words"
+            sources: string
+               description: "The published source and date checked behind each rule cited"
+            rulesVersion: string
+               description: "Version of the document rules used"
+         target: "apex://CheckHouseholdDocuments"
+
+      draft_document_request:
+         description: "Lists what a household still needs to send and drafts a request for a caseworker to review. Read only: saves nothing and sends nothing."
+         label: "Draft Document Request"
+         require_user_confirmation: False
+         inputs:
+            packetId: string
+               description: "Record Id of the Household Packet"
+               label: "Packet Id"
+               is_required: True
+         outputs:
+            ok: object
+               description: "True when the draft was made. False means read errorMessage."
+               complex_data_type_name: "lightning__booleanType"
+            errorMessage: string
+               description: "Why no draft could be made"
+            householdRef: string
+               description: "Household reference"
+            itemCount: object
+               description: "How many things the household is asked for"
+               complex_data_type_name: "lightning__integerType"
+            whatIsNeeded: string
+               description: "One numbered line per item, with the programs that want it"
+            draftText: string
+               description: "The drafted request. Not sent."
+            alreadyApproved: object
+               description: "True when this exact request was approved before"
+               complex_data_type_name: "lightning__booleanType"
+         target: "apex://DraftDocumentRequest"
+
+      approve_document_request:
+         description: "Approves the drafted request for one Household Packet. Saves the status and a log entry. Sends nothing. Needs the Approve document requests permission."
+         label: "Approve Document Request"
+         require_user_confirmation: True
+         inputs:
+            packetId: string
+               description: "Record Id of the Household Packet whose drafted request to approve"
+               label: "Packet Id"
+               is_required: True
+         outputs:
+            ok: object
+               description: "True when the request is approved, now or before"
+               complex_data_type_name: "lightning__booleanType"
+            errorMessage: string
+               description: "Why the request was not approved"
+            householdRef: string
+               description: "Household reference"
+            changed: object
+               description: "True only when this call saved the approval"
+               complex_data_type_name: "lightning__booleanType"
+            status: string
+               description: "The packet's request status after this call"
+            message: string
+               description: "What happened, in plain words"
+         target: "apex://ApproveDocumentRequest"

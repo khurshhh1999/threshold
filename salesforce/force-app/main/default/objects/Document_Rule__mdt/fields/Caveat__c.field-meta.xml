@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Caveat__c</fullName>
+    <description>Label shown with the source, for example FY25 wording.</description>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <label>Caveat</label>
+    <length>255</length>
+    <required>false</required>
+    <type>Text</type>
+</CustomField>

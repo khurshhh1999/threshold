@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Rule_Id__c</fullName>
+    <description>Rule id as on the website, for example liheap-pay-stub.</description>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <label>Rule Id</label>
+    <length>255</length>
+    <required>false</required>
+    <type>Text</type>
+</CustomField>

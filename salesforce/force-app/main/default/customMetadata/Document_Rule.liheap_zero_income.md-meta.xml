@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>liheap-zero-income</label>
+    <protected>false</protected>
+    <values>
+        <field>Checked_On__c</field>
+        <value xsi:type="xsd:string">2026-12-15</value>
+    </values>
+    <values>
+        <field>Confirmed_By_Staff__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Form__c</field>
+        <value xsi:type="xsd:string">DOEE's signed, notarized Income Statement form</value>
+    </values>
+    <values>
+        <field>Program__c</field>
+        <value xsi:type="xsd:string">dc-liheap</value>
+    </values>
+    <values>
+        <field>Reason__c</field>
+        <value xsi:type="xsd:string">A household with no income signs DOEE's Income Statement form before a notary.</value>
+    </values>
+    <values>
+        <field>Role__c</field>
+        <value xsi:type="xsd:string">zero_income</value>
+    </values>
+    <values>
+        <field>Rule_Id__c</field>
+        <value xsi:type="xsd:string">liheap-zero-income</value>
+    </values>
+    <values>
+        <field>Rules_Version__c</field>
+        <value xsi:type="xsd:string">documents-2026-12-15.2</value>
+    </values>
+    <values>
+        <field>Sort_Order__c</field>
+        <value xsi:type="xsd:double">8</value>
+    </values>
+    <values>
+        <field>Source_Date_Note__c</field>
+        <value xsi:type="xsd:string">No date recorded for this form</value>
+    </values>
+    <values>
+        <field>Source_Title__c</field>
+        <value xsi:type="xsd:string">DOEE Income Statement form (LIHEAP zero income)</value>
+    </values>
+    <values>
+        <field>Source_URL__c</field>
+        <value xsi:type="xsd:string">https://doee.dc.gov/sites/default/files/dc/sites/doee/documents/Zero%20Income%20form%20%28LIHEAP%29.pdf</value>
+    </values>
+</CustomMetadata>

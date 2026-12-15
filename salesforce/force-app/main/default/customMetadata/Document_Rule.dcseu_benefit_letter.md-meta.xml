@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>dcseu-benefit-letter</label>
+    <protected>false</protected>
+    <values>
+        <field>Benefits__c</field>
+        <value xsi:type="xsd:string">SNAP;TANF;SSI;LIHEAP</value>
+    </values>
+    <values>
+        <field>Calendar_Year__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Checked_On__c</field>
+        <value xsi:type="xsd:string">2026-12-15</value>
+    </values>
+    <values>
+        <field>Confirmed_By_Staff__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Consecutive_Needs_Form__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Covers_Household__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+    <values>
+        <field>Outcome__c</field>
+        <value xsi:type="xsd:string">accepted</value>
+    </values>
+    <values>
+        <field>Paper__c</field>
+        <value xsi:type="xsd:string">benefit_letter</value>
+    </values>
+    <values>
+        <field>Past_Years_Needs_Form__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Past_Years_Same_Employer__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Program__c</field>
+        <value xsi:type="xsd:string">dcseu-iq</value>
+    </values>
+    <values>
+        <field>Reason__c</field>
+        <value xsi:type="xsd:string">A certification letter for SNAP, TANF, SSI, LIHEAP or another listed program is accepted.</value>
+    </values>
+    <values>
+        <field>Role__c</field>
+        <value xsi:type="xsd:string">paper</value>
+    </values>
+    <values>
+        <field>Rule_Id__c</field>
+        <value xsi:type="xsd:string">dcseu-benefit-letter</value>
+    </values>
+    <values>
+        <field>Rules_Version__c</field>
+        <value xsi:type="xsd:string">documents-2026-12-15.2</value>
+    </values>
+    <values>
+        <field>Sort_Order__c</field>
+        <value xsi:type="xsd:double">11</value>
+    </values>
+    <values>
+        <field>Source_Date_Note__c</field>
+        <value xsi:type="xsd:string">Web page with no publication date recorded</value>
+    </values>
+    <values>
+        <field>Source_Title__c</field>
+        <value xsi:type="xsd:string">DCSEU: how to qualify</value>
+    </values>
+    <values>
+        <field>Source_URL__c</field>
+        <value xsi:type="xsd:string">https://www.dcseu.com/homeowners-renters/qualify</value>
+    </values>
+    <values>
+        <field>Uses__c</field>
+        <value xsi:type="xsd:string">name;benefitProgram</value>
+    </values>
+</CustomMetadata>

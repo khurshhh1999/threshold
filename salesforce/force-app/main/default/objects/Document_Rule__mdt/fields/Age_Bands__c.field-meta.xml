@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Age_Bands__c</fullName>
+    <description>Answer by age in days, for example 30:usable;90:more_needed.</description>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <label>Age Bands</label>
+    <length>255</length>
+    <required>false</required>
+    <type>Text</type>
+</CustomField>

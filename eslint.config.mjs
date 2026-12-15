@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The Salesforce DX project is Apex and metadata, not part of the web app.
+    "salesforce/**",
   ]),
 ]);
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Program__c</fullName>
+    <description>Program id, for example dc-liheap.</description>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <label>Program</label>
+    <length>255</length>
+    <required>false</required>
+    <type>Text</type>
+</CustomField>
