@@ -1,9 +1,12 @@
 # Threshold document review for Salesforce
 
-> **Status: written, not yet run in an org.** Nothing here has been compiled,
-> deployed or tested in Salesforce. The Salesforce CLI was not installed
-> where this was written. Treat every file as a first draft until
-> `DEPLOY.md` has been followed end to end in a Developer Edition org.
+> **Status: compiled and tests passed in a trial deploy to a Developer
+> Edition org on 15 Dec 2026; not yet deployed.** The trial deploy
+> (`sf project deploy start --dry-run --test-level RunLocalTests`) compiled
+> every file in `force-app` and ran all 34 Apex tests with no failures and
+> 85.7% code coverage. Nothing was saved to the org. The agent bundle passed
+> `sf agent validate authoring-bundle`, which checks that the Agent Script
+> compiles; it has not been published or tried in a conversation.
 
 This is a Salesforce DX project that runs the website's document check where
 staff already work. A caseworker can ask an employee agent "What's still
@@ -75,10 +78,16 @@ or answer in its own position. Every query runs once for the whole list,
 signed-in person can see. No query or save runs inside a loop.
 
 `ApproveDocumentRequest` checks the `Approve_Document_Requests` custom
-permission first. It fingerprints the request (SHA-256 of rules version and
-draft text). If that request was approved before, nothing changes. A packet
-given twice in one call is approved once. Saves are user mode; if the log
-entry can't be saved, the status change is rolled back.
+permission first. It fingerprints what is needed (SHA-256 of each item's
+id, kind, text, member, job, programs, parts and zero-income forms). If that
+request was approved before, nothing changes. A packet given twice in one
+call is approved once. Saves are user mode; if the log entry can't be saved,
+the status change is rolled back.
+
+As on the website, an approval counts only while what is needed is exactly
+what was approved. The checker compares the stored fingerprint with the
+current one: if they match, the queue is Done; if not, the approval is out
+of date, the queue is what it would be without it, and the summary says so.
 
 ### Access
 
@@ -107,26 +116,63 @@ is reference only, and never to say a household is or isn't eligible.
 `DocumentChecker` is a hand port of `papers.ts`, `crosschecks.ts`,
 `labels.ts`, `programs.ts` and `requests.ts`. What has been shown:
 
-- While porting, the eight main households and the after states of 0073,
-  0069 and 0219 were traced by hand through the ported logic, and the traces
-  gave the website's answers. That is a reading of the code, not a run, and
-  it is not proof of parity.
 - `DocumentCheckerTest` compares the Apex answers, queue, LIHEAP window
   figure, Solar yearly figure and income estimate with the expected values
-  written in `cases.ts`, and checks five still-needed wordings copied from
+  written in `cases.ts`, for the eight main households and the after states
+  of 0073, 0069 and 0219, and checks five still-needed wordings copied from
   `documents.test.ts`. `DocumentActionsTest` runs the same households through
-  the saved records and the actions. Neither has run yet.
+  saved records and the actions as made-up users. Both passed in the trial
+  deploy on 15 Dec 2026, with no expected value changed.
+- That is parity for those eight households and those checks only. The
+  other 32 households, and wording the tests don't compare, are not shown.
 
 The expected values travel in the static resource only so the tests can
 compare. The checker never reads them.
 
-What the port leaves out, on purpose, so it stays small enough to read:
+### Limits measured in the trial deploy
 
-- **Picking the better copy.** The website counts an identical copy once and
-  picks the clearer of two copies. Here, two stubs for one payday, or two
-  letters for one benefit and date, fail a check and go to a person.
-- **Superseded Social Security letters.** More than one Social Security
-  letter for a person goes to a person instead of using the newest.
+Measured inside the tests, for 200 copies of household 0058 in one call:
+
+| Action | CPU | Queries | Rows read | Saves | Rows saved | Heap |
+|---|---|---|---|---|---|---|
+| Check Household Documents | about 2.0 to 2.6 s of 10 s (2.26 s in the last run) | 4 of 100 | 3,625 of 50,000 | none, read only | none | about 0.9 MB of 6 MB |
+| Approve Document Request | about 2.3 to 2.4 s of 10 s | 4 of 100 | not measured | 3 of 150 | 400 of 10,000 | under 0.1 MB |
+
+In these measurements the rule query on custom metadata did not add to the
+query count, though its 25 rows are in the rows read. The three approval saves are the savepoint, the
+status update and the log insert. The tests fail if either action goes over
+half the CPU or heap limit, 6 queries, or 3 saves.
+
+What the port leaves out, on purpose, so it stays small enough to read.
+
+Every difference from `src/lib/documents/crosschecks.ts`, compared line by
+line on 15 Dec 2026:
+
+- **Copies of one paper.** The website groups stubs by member, job and pay
+  date, and letters by member, benefit and letter date. If the copies agree
+  on every value read with confidence, it counts the clearest copy once and
+  sets the others aside; if they disagree, it sends them to a person. Here
+  any two papers in such a group go to a person, even identical copies.
+- **Superseded Social Security letters.** The website uses the newest
+  letter for the review year and sets older ones aside. Here, letters for one
+  person with more than one date go to a person.
+- **Wording.** The clash message here says this version does not pick a
+  copy; the website says the copies show different values.
+- **Same as the website:** one stub filed under two jobs (same member,
+  employer, pay date, gross, deductions and net, each read with confidence)
+  goes to a person; pay dates are checked against the pay frequency per job.
+  The website leaves set-aside copies out of the two-jobs comparison; here
+  nothing is set aside, so every stub is compared.
+
+From `programs.ts`: a Social Security letter with no readable date and a
+different amount goes to a person, as on the website. A Social Security
+letter read as paid anything but monthly goes to a person and counts toward
+neither the income estimate nor Solar's yearly figure, mirroring the
+`programs.ts` change made on 15 Dec 2026 (uncommitted when this was
+written).
+
+Also left out:
+
 - **Recorded income and benefits.** The packet stores no recorded income or
   benefits, so there is no "recorded income doesn't match" notice and no
   "on record, no letter here" line.

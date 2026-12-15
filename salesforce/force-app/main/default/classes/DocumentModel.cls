@@ -145,6 +145,8 @@ public with sharing class DocumentModel {
         public List<String> confirmReasons = new List<String>();
         public List<String> confirmNotes = new List<String>();
         public List<NeedItem> stillNeeded = new List<NeedItem>();
+        /** none, current, or stale when what is needed has changed since the approval. */
+        public String approval = 'none';
         public String queue;
 
         public ProgramAnswer program(String programId) {

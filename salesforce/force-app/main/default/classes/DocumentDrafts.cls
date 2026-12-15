@@ -35,10 +35,9 @@ public with sharing class DocumentDrafts {
         return String.join(lines, '\n');
     }
 
-    /** Fingerprint of the request text and rules version, so approving the same request twice changes nothing. */
+    /** Fingerprint of what is needed, the same one the checker compares, so approving the same request twice changes nothing. */
     public static String requestKey(DocumentModel.HouseholdCheck check) {
-        String basis = check.rulesVersion + '\n' + draftText(check);
-        return EncodingUtil.convertToHex(Crypto.generateDigest('SHA-256', Blob.valueOf(basis)));
+        return DocumentChecker.requestSignature(check.stillNeeded);
     }
 
     /** Plain summary of the four answers, the figures and where each rule comes from. */
@@ -47,6 +46,9 @@ public with sharing class DocumentDrafts {
         lines.add('Household ' + check.householdRef + ': ' + check.answerCodes() + ' (LIHEAP / Efficiency / Solar / Lead). Queue: ' + check.queue + '.');
         lines.add(programLines(check));
         lines.add(figures(check));
+        if (check.approval == 'stale') {
+            lines.add('A request was approved before, but what is needed has changed since, so that approval is out of date.');
+        }
         lines.add('These answers are about the papers only. They are not eligibility decisions. Rules version ' + check.rulesVersion + ', review date ' + DocumentDates.formatDate(check.reviewDate) + '.');
         return String.join(lines, '\n');
     }

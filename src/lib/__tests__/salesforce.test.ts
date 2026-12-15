@@ -80,8 +80,8 @@ describe("Salesforce project text", () => {
     }
   });
 
-  it("says plainly that it has not run in an org", () => {
-    for (const doc of ["README.md", "DEPLOY.md"])
-      expect(readFileSync(join(root, doc), "utf8")).toContain("written, not yet run in an org");
+  it("says plainly that it is not yet deployed", () => {
+    for (const doc of ["README.md", "DEPLOY.md", "SPEC.md"])
+      expect(readFileSync(join(root, doc), "utf8").replace(/\s+/g, " ")).toContain("not yet deployed");
   });
 });

@@ -244,7 +244,11 @@ public with sharing class DocumentChecker {
                 needsPerson = true;
             }
         }
-        if (packet.requestStatus == 'Approved') {
+        // An approval counts only while what is needed is exactly what was approved.
+        if (packet.requestStatus == 'Approved' && String.isNotBlank(packet.approvedRequestKey)) {
+            out.approval = packet.approvedRequestKey.equals(requestSignature(out.stillNeeded)) ? 'current' : 'stale';
+        }
+        if (out.approval == 'current') {
             out.queue = 'Done';
         } else if (needsPerson) {
             out.queue = 'Needs a person';
@@ -258,6 +262,33 @@ public with sharing class DocumentChecker {
             out.queue = 'Needs a person';
         }
         return out;
+    }
+
+    /**
+     * Fingerprint of what is needed: each item's id, kind, text, member, job,
+     * programs, parts and zero-income forms. The same items always give the
+     * same fingerprint, so a changed request makes an earlier approval stale.
+     */
+    public static String requestSignature(List<DocumentModel.NeedItem> items) {
+        List<Object> canonical = new List<Object>();
+        for (DocumentModel.NeedItem i : items) {
+            List<Object> parts = new List<Object>();
+            for (DocumentModel.NeedPart p : i.parts) {
+                List<String> dates = new List<String>();
+                for (Date d : p.dates) {
+                    dates.add(DocumentDates.iso(d));
+                }
+                parts.add(new List<Object>{ p.text, p.programs, dates });
+            }
+            List<Object> forms = new List<Object>();
+            for (String program : DocumentPolicy.PROGRAM_IDS) {
+                if (i.zeroIncomeForms.containsKey(program)) {
+                    forms.add(new List<Object>{ program, i.zeroIncomeForms.get(program) });
+                }
+            }
+            canonical.add(new List<Object>{ i.id, i.kind, i.text, i.memberKey == null ? '' : i.memberKey, i.jobKey == null ? '' : i.jobKey, i.programs, parts, forms });
+        }
+        return EncodingUtil.convertToHex(Crypto.generateDigest('SHA-256', Blob.valueOf(JSON.serialize(canonical))));
     }
 
     // ------------------------------------------------------------------
@@ -857,6 +888,15 @@ public with sharing class DocumentChecker {
     // ------------------------------------------------------------------
     // Checks that compare papers
 
+    /** A value two papers can be compared on: readable and read with confidence. Employers by their plain key. */
+    private static String comparable(Work w, String field) {
+        DocumentModel.ReadValue read = w.values.get(field);
+        if (read == null || read.value == null || read.confidence == null || read.confidence < DocumentPolicy.MIN_CONFIDENCE) {
+            return null;
+        }
+        return field == 'employer' ? DocumentDates.employerKey(read.value) : read.value;
+    }
+
     private static DocumentModel.PaperCheck clashCheck(String detail) {
         return newCheck('same_payday', 'One paper for each payday', 'failed', new List<String>{ 'payDate', 'letterDate', 'gross', 'monthlyAmount' }, detail);
     }
@@ -915,6 +955,41 @@ public with sharing class DocumentChecker {
             }
             for (Work w : letters) {
                 w.checks.add(clashCheck('More than one Social Security letter for this person. This Salesforce version does not pick the newest, so a person checks which is current.'));
+            }
+        }
+
+        // The same stub filed under two jobs would be counted twice.
+        Map<String, List<Work>> sameStub = new Map<String, List<Work>>();
+        List<String> stubOrder = new List<String>();
+        for (Work w : working) {
+            if (w.kind() != 'pay_stub') {
+                continue;
+            }
+            List<String> values = new List<String>();
+            for (String f : new List<String>{ 'payDate', 'employer', 'gross', 'deductions', 'net' }) {
+                values.add(comparable(w, f));
+            }
+            if (values.contains(null)) {
+                continue;
+            }
+            String k = w.paper.memberKey + '|' + String.join(values, '|');
+            if (!sameStub.containsKey(k)) {
+                sameStub.put(k, new List<Work>());
+                stubOrder.add(k);
+            }
+            sameStub.get(k).add(w);
+        }
+        for (String k : stubOrder) {
+            List<Work> same = sameStub.get(k);
+            Set<String> jobs = new Set<String>();
+            for (Work w : same) {
+                jobs.add(w.paper.jobKey == null ? '' : w.paper.jobKey);
+            }
+            if (same.size() < 2 || jobs.size() < 2) {
+                continue;
+            }
+            for (Work w : same) {
+                w.checks.add(clashCheck('The same pay stub, paid ' + DocumentDates.formatDate(stubDate(w)) + ', is filed under two jobs. A person checks which job it belongs to.'));
             }
         }
 
@@ -1829,10 +1904,21 @@ public with sharing class DocumentChecker {
                 checkForConfirm(c, letter, describe(letter, true), null);
                 Integer year = letter.whole('benefitYear');
                 Long monthly = letter.cents('monthlyAmount');
+                // Only a monthly amount is multiplied by twelve. Read as anything else, a person looks.
+                String letterFrequency = letter.text('frequency');
+                if (monthly != null && letterFrequency != null && letterFrequency != 'monthly') {
+                    block(c, 'The Social Security letter was read as paid ' + DocumentDates.FREQUENCY_WORDS.get(letterFrequency) + ', not monthly. A person checks the letter.', true);
+                }
+                // A letter with no readable date might be the newer one.
+                for (Work w : source.papers) {
+                    if (w.day('letterDate') == null && w.cents('monthlyAmount') != monthly) {
+                        block(c, 'A Social Security letter with no readable date shows a different amount. A person checks which letter is current.', true);
+                    }
+                }
                 if (year != null && year != DocumentPolicy.REVIEW_DATE.year()) {
                     block(c, 'The Social Security letter is for ' + String.valueOf(year) + ', not ' + String.valueOf(DocumentPolicy.REVIEW_DATE.year()) + '.', false);
                 }
-                if (monthly != null && year != null) {
+                if (monthly != null && year != null && letterFrequency == 'monthly') {
                     c.parts.add(incomePart(source.memberKey, 'Social Security', monthly, 'monthly'));
                 }
                 used.add(letter);
@@ -2014,7 +2100,9 @@ public with sharing class DocumentChecker {
             }
             DocumentRules.Rule rule = ruleFor(latest, SOLAR);
             Boolean stub = latest.kind() == 'pay_stub';
-            String frequency = stub ? latest.text('frequency') : 'monthly';
+            String read = latest.text('frequency');
+            // A letter's amount counts only as a monthly amount.
+            String frequency = stub ? read : (read == 'monthly' ? 'monthly' : null);
             Long amount = stub ? latest.cents('gross') : latest.cents('monthlyAmount');
             // The rule decides whether a frequency has a published multiplier.
             if (rule == null || frequency == null || amount == null || rule.perYear.get(frequency) != DocumentDates.periodsPerYear(frequency)) {

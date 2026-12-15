@@ -226,6 +226,33 @@ private class DocumentActionsTest {
     }
 
     @IsTest
+    static void approvalOfAnOlderRequestIsOutOfDate() {
+        Map<String, Id> ids = packetIds();
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ ids.get('0058') }, approver.Id, 'Edit');
+        List<CheckHouseholdDocuments.Output> afterApproval;
+        System.runAs(approver) {
+            ApproveDocumentRequest.approve(approveRequests(new List<String>{ ids.get('0058') }));
+            afterApproval = CheckHouseholdDocuments.check(checkRequests(new List<String>{ ids.get('0058') }));
+        }
+        Assert.areEqual('Done', afterApproval[0].queueStatus);
+
+        // What was approved no longer matches what is needed, as if the papers had changed since.
+        Household_Packet__c packet = new Household_Packet__c(Id = ids.get('0058'), Approved_Request_Key__c = '0'.repeat(64));
+        Database.update(packet, true, AccessLevel.SYSTEM_MODE);
+        List<CheckHouseholdDocuments.Output> stale;
+        List<ApproveDocumentRequest.Output> again;
+        System.runAs(approver) {
+            stale = CheckHouseholdDocuments.check(checkRequests(new List<String>{ ids.get('0058') }));
+            again = ApproveDocumentRequest.approve(approveRequests(new List<String>{ ids.get('0058') }));
+        }
+        Assert.areEqual((String) expected('0058', false).get('queue'), stale[0].queueStatus);
+        Assert.isTrue(stale[0].summary.contains('that approval is out of date'), stale[0].summary);
+        Assert.isTrue(again[0].ok && again[0].changed, 'the current request can be approved: ' + again[0].errorMessage);
+        Assert.areEqual(2, logCount());
+    }
+
+    @IsTest
     static void duplicatesInOneCallApproveOnce() {
         Map<String, Id> ids = packetIds();
         User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
@@ -286,7 +313,6 @@ private class DocumentActionsTest {
         // Half the synchronous limit, so a slower org still has room.
         Assert.isTrue(cpu < Limits.getLimitCpuTime() / 2, 'check used ' + cpu + ' ms of CPU for 200 packets');
         Assert.isTrue(heap < Limits.getLimitHeapSize() / 2, 'check used ' + heap + ' bytes of heap for 200 packets');
-        Assert.fail('PROBE check cpu=' + cpu + ' queries=' + queries + ' heap=' + heap + ' rows=' + Limits.getQueryRows());
     }
 
     @IsTest
@@ -324,7 +350,6 @@ private class DocumentActionsTest {
         Assert.isTrue(cpu < Limits.getLimitCpuTime() / 2, 'approve used ' + cpu + ' ms of CPU for 200 packets');
         Assert.isTrue(heap < Limits.getLimitHeapSize() / 2, 'approve used ' + heap + ' bytes of heap for 200 packets');
         Assert.areEqual(200, logCount());
-        Assert.fail('PROBE approve cpu=' + cpu + ' queries=' + queries + ' saves=' + saves + ' rows=' + savedRows + ' heap=' + heap);
     }
 
     @IsTest

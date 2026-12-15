@@ -1,10 +1,12 @@
 # Deploying to a free Developer Edition org
 
-> **Status: written, not yet run in an org.** These steps have not been
-> followed yet. Commands are from Salesforce's CLI reference and sample
-> repositories as checked on 2026-12-15 (see the sources in `README.md`).
-> If a step fails, the error is the first real test of this project: note
-> it and fix the file it names.
+> **Status: compiled and tests passed in a trial deploy to a Developer
+> Edition org on 15 Dec 2026; not yet deployed.** Of the steps below, only
+> the trial deploy in step 3 (with `--dry-run`) and
+> `sf agent validate authoring-bundle` in step 6 have been run. The real
+> deploy, loading households, assigning access, publishing the agent and
+> the three questions have not been done, so their expected answers are
+> still predictions from the tests and the website.
 
 Everything below runs from the `salesforce` folder unless it says otherwise.
 
@@ -33,6 +35,14 @@ In the org, open Setup:
 
 ## 3. Deploy and run the tests
 
+To check first without saving anything (this is what passed on 15 Dec 2026):
+
+```sh
+sf project deploy start --source-dir force-app --dry-run --test-level RunLocalTests --wait 30
+```
+
+Then deploy for real and run the tests:
+
 ```sh
 sf project deploy start --source-dir force-app
 sf apex run test --class-names DocumentCheckerTest --class-names DocumentActionsTest \
@@ -43,8 +53,8 @@ What the tests cover:
 
 | Test | Checks |
 |---|---|
-| `DocumentCheckerTest` | The eight households and the after states of 0073, 0069 and 0219 against `cases.ts`; five still-needed wordings from the website's tests; an invalid action changes nothing; paper order changes nothing |
-| `DocumentActionsTest` | The eight households through the action as a staff user; the after states saved as records; mixed valid and invalid Ids in order; a user without the permission sets; staff can't approve; approving twice; duplicates in one call; 200 packets at once with a query and save count; the SNAP-only household |
+| `DocumentCheckerTest` | The eight households and the after states of 0073, 0069 and 0219 against `cases.ts`; five still-needed wordings from the website's tests; an invalid action changes nothing; paper order changes nothing; an approval counts only while the request is unchanged; one stub filed under two jobs goes to a person; a Social Security letter counts toward income only when paid monthly |
+| `DocumentActionsTest` | The eight households through the action as a staff user; the after states saved as records; mixed valid and invalid Ids in order; a user without the permission sets; staff can't approve; approving twice; an out-of-date approval; duplicates in one call; 200 packets at once with a query and save count; the SNAP-only household |
 
 `DocumentActionsTest` creates one made-up Standard User per test. If the org
 reports no licences left, that is the likely cause.

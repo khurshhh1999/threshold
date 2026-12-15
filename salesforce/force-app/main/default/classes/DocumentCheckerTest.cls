@@ -203,4 +203,91 @@ private class DocumentCheckerTest {
         Assert.areEqual(run('0107', false).answerCodes(), c.answerCodes());
         Assert.areEqual(run('0107', false).stillNeeded.size(), c.stillNeeded.size());
     }
+
+    private static DocumentModel.ReadValue readValue(String value, String evidence) {
+        DocumentModel.ReadValue r = new DocumentModel.ReadValue();
+        r.value = value;
+        r.evidence = evidence;
+        r.confidence = 0.97;
+        return r;
+    }
+
+    @IsTest
+    static void approvalCountsOnlyWhileTheRequestIsUnchanged() {
+        DocumentModel.Packet p = DocumentSampleLoader.packetFromSample('0058', false);
+        DocumentModel.HouseholdCheck before = DocumentChecker.check(p);
+        Assert.areEqual('none', before.approval);
+
+        p.requestStatus = 'Approved';
+        p.approvedRequestKey = DocumentChecker.requestSignature(before.stillNeeded);
+        DocumentModel.HouseholdCheck approved = DocumentChecker.check(p);
+        Assert.areEqual('current', approved.approval);
+        Assert.areEqual('Done', approved.queue);
+
+        // An approval of a different request is out of date: the queue is what it would be without it.
+        p.approvedRequestKey = DocumentChecker.requestSignature(run('0027', false).stillNeeded);
+        DocumentModel.HouseholdCheck stale = DocumentChecker.check(p);
+        Assert.areEqual('stale', stale.approval);
+        Assert.areEqual(before.queue, stale.queue);
+        Assert.isTrue(DocumentDrafts.summary(stale).contains('that approval is out of date'));
+    }
+
+    @IsTest
+    static void requestSignatureFollowsTheItems() {
+        List<DocumentModel.NeedItem> items = run('0058', false).stillNeeded;
+        Assert.areEqual(DocumentChecker.requestSignature(items), DocumentChecker.requestSignature(run('0058', false).stillNeeded));
+        Assert.areEqual(64, DocumentChecker.requestSignature(items).length());
+        items[0].parts[0].programs = new List<String>{ 'dc-liheap', 'dcseu-iq' };
+        Assert.areNotEqual(DocumentChecker.requestSignature(run('0058', false).stillNeeded), DocumentChecker.requestSignature(items));
+    }
+
+    @IsTest
+    static void oneStubFiledUnderTwoJobsGoesToAPerson() {
+        DocumentModel.Packet p = DocumentSampleLoader.packetFromSample('0027', false);
+        List<DocumentModel.Paper> copies = new List<DocumentModel.Paper>();
+        for (DocumentModel.Paper original : p.papers) {
+            DocumentModel.Paper copy = new DocumentModel.Paper();
+            copy.key = original.key + '-job-b';
+            copy.kind = original.kind;
+            copy.memberKey = original.memberKey;
+            copy.jobKey = 'b';
+            copy.fields = original.fields;
+            copies.add(copy);
+        }
+        p.papers.addAll(copies);
+        DocumentModel.HouseholdCheck c = DocumentChecker.check(p);
+        Assert.areEqual('Needs a person', c.queue);
+        Assert.isFalse(c.confirmAllowed, 'income is not counted twice');
+        for (DocumentModel.Paper paper : p.papers) {
+            Boolean flagged = false;
+            for (DocumentModel.PaperCheck k : c.paperChecks.get(paper.key)) {
+                if (k.id == 'same_payday' && k.state == 'failed' && k.detail.contains('is filed under two jobs')) {
+                    flagged = true;
+                }
+            }
+            Assert.isTrue(flagged, paper.key + ' is flagged as filed under two jobs');
+        }
+    }
+
+    @IsTest
+    static void socialSecurityConfirmsIncomeOnlyWhenPaidMonthly() {
+        String reason = 'The Social Security letter was read as paid yearly, not monthly. A person checks the letter.';
+        for (String frequency : new List<String>{ 'monthly', 'annual' }) {
+            DocumentModel.Packet p = DocumentSampleLoader.packetFromSample('0167', false);
+            DocumentModel.Paper letter = p.papers[0];
+            letter.fields.put('benefitProgram', readValue('SOCIAL_SECURITY', 'Social Security'));
+            letter.fields.put('monthlyAmount', readValue('150000', '$1,500.00'));
+            letter.fields.put('benefitYear', readValue('2026', '2026'));
+            letter.fields.put('frequency', readValue(frequency, frequency == 'monthly' ? 'Paid monthly' : ''));
+            DocumentModel.HouseholdCheck c = DocumentChecker.check(p);
+            if (frequency == 'monthly') {
+                Assert.isFalse(c.confirmReasons.contains(reason), String.join(c.confirmReasons, ' '));
+            } else {
+                Assert.isTrue(c.confirmReasons.contains(reason), String.join(c.confirmReasons, ' '));
+                Assert.isFalse(c.confirmAllowed);
+                Assert.areEqual('Needs a person', c.queue);
+                Assert.isFalse(c.solarYearlyShown, 'Solar counts a letter only as a monthly amount');
+            }
+        }
+    }
 }
