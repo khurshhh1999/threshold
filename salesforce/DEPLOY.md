@@ -1,12 +1,10 @@
 # Deploying to a free Developer Edition org
 
-> **Status: compiled and tests passed in a trial deploy to a Developer
-> Edition org on 15 Dec 2026; not yet deployed.** Of the steps below, only
-> the trial deploy in step 3 (with `--dry-run`) and
-> `sf agent validate authoring-bundle` in step 6 have been run. The real
-> deploy, loading households, assigning access, publishing the agent and
-> the three questions have not been done, so their expected answers are
-> still predictions from the tests and the website.
+> **Status: deployed to a Developer Edition org and tried on 15 Dec 2026.** All
+> 34 Apex tests passed in that deploy. The eight sample households were loaded,
+> the agent was published and activated, and the three questions in
+> `DEPLOY.md` gave the expected answers when asked through the CLI preview
+> with real actions. It has not been used with real data or in production.
 
 Everything below runs from the `salesforce` folder unless it says otherwise.
 
@@ -35,7 +33,7 @@ In the org, open Setup:
 
 ## 3. Deploy and run the tests
 
-To check first without saving anything (this is what passed on 15 Dec 2026):
+To check first without saving anything:
 
 ```sh
 sf project deploy start --source-dir force-app --dry-run --test-level RunLocalTests --wait 30
@@ -142,4 +140,5 @@ user, Permission Set Assignments) and ask question 3 about HH-0027:
 
 Questions 1 and 2 still work with Staff alone. With neither permission set,
 the actions return an access error and no answers. The exact wording
-depends on how the org reports missing access, which has not been seen yet.
+depends on how the org reports missing access. The Apex tests cover both
+cases; neither has been tried in a conversation with the agent.

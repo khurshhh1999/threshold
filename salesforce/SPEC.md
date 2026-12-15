@@ -1,8 +1,8 @@
 # Spec: parts not written as deployable files
 
-**Status: the deployable files compiled and their tests passed in a trial
-deploy to a Developer Edition org on 15 Dec 2026; not yet deployed. The
-parts below are spec only and have not been built or tried.** They could not be
+**Status: the deployable files were deployed to a Developer Edition org and
+tried on 15 Dec 2026. The parts below are spec only and have not been built
+or tried.** They could not be
 confirmed from an official Salesforce source on 2026-12-15, so they are
 described here instead of written as files that only look deployable.
 
@@ -48,10 +48,3 @@ Staff would open a Household Packet and ask the agent about "this
 household" without pasting an Id. That needs the agent to read the open
 record's Id. How an employee agent built in Agent Script receives the
 current record was not confirmed, so the agent asks for the Id for now.
-
-## 4. Saying the status in the website
-
-The brief asks for the status line in the README and in the app. The
-README has it: compiled and tests passed in a trial deploy, not yet
-deployed. The website's copy is outside this folder and is left to
-whoever owns those pages.

@@ -1,12 +1,10 @@
 # Threshold document review for Salesforce
 
-> **Status: compiled and tests passed in a trial deploy to a Developer
-> Edition org on 15 Dec 2026; not yet deployed.** The trial deploy
-> (`sf project deploy start --dry-run --test-level RunLocalTests`) compiled
-> every file in `force-app` and ran all 34 Apex tests with no failures and
-> 85.7% code coverage. Nothing was saved to the org. The agent bundle passed
-> `sf agent validate authoring-bundle`, which checks that the Agent Script
-> compiles; it has not been published or tried in a conversation.
+> **Status: deployed to a Developer Edition org and tried on 15 Dec 2026.** All
+> 34 Apex tests passed in that deploy. The eight sample households were loaded,
+> the agent was published and activated, and the three questions in
+> `DEPLOY.md` gave the expected answers when asked through the CLI preview
+> with real actions. It has not been used with real data or in production.
 
 This is a Salesforce DX project that runs the website's document check where
 staff already work. A caseworker can ask an employee agent "What's still
@@ -44,7 +42,7 @@ salesforce/
       DocumentDates, DocumentRules, DocumentModel, DocumentPolicy (generated),
       DocumentPackets, DocumentService, DocumentDrafts, DocumentSampleLoader
       DocumentCheckerTest, DocumentActionsTest, DocumentTestUsers
-  agent/aiAuthoringBundles/Threshold_Document_Review/
+    aiAuthoringBundles/Threshold_Document_Review/
                                  the employee agent in Agent Script, one subagent "Document Review"
 ```
 
@@ -104,7 +102,7 @@ admin and for tests, and it saves in system mode on purpose.
 
 ### The agent
 
-`agent/aiAuthoringBundles/Threshold_Document_Review` is an employee agent
+`force-app/main/default/aiAuthoringBundles/Threshold_Document_Review` is an employee agent
 (`AgentforceEmployeeAgent`), so it runs as the signed-in person. It has one
 subagent, Document Review, with three actions pointing at the classes above.
 Approval has `require_user_confirmation: True`. The instructions tell it to
@@ -121,7 +119,7 @@ is reference only, and never to say a household is or isn't eligible.
   written in `cases.ts`, for the eight main households and the after states
   of 0073, 0069 and 0219, and checks five still-needed wordings copied from
   `documents.test.ts`. `DocumentActionsTest` runs the same households through
-  saved records and the actions as made-up users. Both passed in the trial
+  saved records and the actions as made-up users. Both passed in the
   deploy on 15 Dec 2026, with no expected value changed.
 - That is parity for those eight households and those checks only. The
   other 32 households, and wording the tests don't compare, are not shown.
@@ -129,7 +127,7 @@ is reference only, and never to say a household is or isn't eligible.
 The expected values travel in the static resource only so the tests can
 compare. The checker never reads them.
 
-### Limits measured in the trial deploy
+### Limits measured in the org
 
 Measured inside the tests, for 200 copies of household 0058 in one call:
 
@@ -168,8 +166,7 @@ From `programs.ts`: a Social Security letter with no readable date and a
 different amount goes to a person, as on the website. A Social Security
 letter read as paid anything but monthly goes to a person and counts toward
 neither the income estimate nor Solar's yearly figure, mirroring the
-`programs.ts` change made on 15 Dec 2026 (uncommitted when this was
-written).
+`programs.ts`.
 
 Also left out:
 

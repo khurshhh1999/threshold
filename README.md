@@ -42,7 +42,7 @@ Start with `/app/households/HH-0058?tab=documents` (one W-2, four different answ
 
 ## Agentforce version
 
-`salesforce/` holds a Salesforce DX project with the same check as three agent actions. Status: written, not yet run in an org. See `salesforce/README.md` and `salesforce/DEPLOY.md`.
+`salesforce/` holds a Salesforce DX project with the same check as three agent actions. Status: deployed to a Salesforce Developer Edition org on December 15, 2026, where its 34 tests passed and the agent answered the three sample questions as expected. It covers the eight main households and is not a production setup. See `salesforce/README.md` and `salesforce/DEPLOY.md`.
 
 ## Run locally
 

@@ -80,8 +80,8 @@ describe("Salesforce project text", () => {
     }
   });
 
-  it("says plainly that it is not yet deployed", () => {
+  it("says plainly where it has and has not been run", () => {
     for (const doc of ["README.md", "DEPLOY.md", "SPEC.md"])
-      expect(readFileSync(join(root, doc), "utf8").replace(/\s+/g, " ")).toContain("not yet deployed");
+      expect(readFileSync(join(root, doc), "utf8").replace(/\s+/g, " ")).toMatch(/Developer Edition org[^.]*15 Dec 2026/);
   });
 });

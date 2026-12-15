@@ -1,5 +1,5 @@
 # Threshold Document Review: an employee agent for caseworkers.
-# Written, not yet run in an org. Validate with
+# Validate with
 #   sf agent validate authoring-bundle --api-name Threshold_Document_Review
 # It answers only from what the three actions return. It never decides
 # whether a paper is usable or a household is eligible: the Apex checker does
