@@ -21,6 +21,7 @@ import {
   householdDocs,
   logEntry,
   nextStatus,
+  nextStep,
   parseState,
   queueRows,
   readingLabel,
@@ -508,5 +509,34 @@ describe("a Social Security letter's frequency", () => {
 
   it("doesn't confirm when the frequency can't be read", () => {
     expect(withFrequency(null).confirmation.allowed).toBe(false);
+  });
+});
+
+describe("next step", () => {
+  const step = (ref: string) => {
+    const c = check(emptyState(), ref);
+    return nextStep({
+      act: true,
+      locked: false,
+      live: false,
+      canConfirm: c.confirmation.allowed,
+      annual: c.confirmation.annual,
+      person: c.queue === "Needs a person",
+      request: c.stillNeeded.length > 0,
+      approval: "none",
+    })!;
+  };
+
+  it("agrees with the queue for all forty households", () => {
+    const starts = {
+      "Ready to confirm": "Confirm $",
+      "Request needed": "Check and approve the request",
+      "Needs a person": "Settle what needs a person",
+    } as Record<string, string>;
+    for (const c of documentCases) expect(step(c.ref).text, c.ref).toContain(starts[check(emptyState(), c.ref).queue]);
+  });
+
+  it("0073 settles the pay frequency before asking for Lead's papers", () => {
+    expect(step("0073").target).toBe("doc-confirm");
   });
 });

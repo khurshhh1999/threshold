@@ -20,6 +20,7 @@ import {
   householdDocs,
   INCOME_CHANGED,
   logEntry,
+  nextStep,
   readingLabel,
   setAsideCorrections,
   setLiveReading,
@@ -62,6 +63,11 @@ export default function HouseholdDocuments({ household, role, ready, update, log
   useEffect(() => {
     current.current = { role, ready };
   }, [role, ready]);
+
+  // The double-click guard lasts until the household changes, so income can be confirmed again later.
+  useEffect(() => {
+    confirming.current = false;
+  }, [household]);
 
   const who = access(role, ready);
   // Nothing about the papers renders until the role is known, so an auditor never sees a flash of them.
@@ -218,6 +224,7 @@ export default function HouseholdDocuments({ household, role, ready, update, log
     live: Object.keys(docs.live).length > 0,
     canConfirm: check.confirmation.allowed && !confirmReasons.length,
     annual: check.confirmation.annual,
+    person: check.queue === "Needs a person",
     request: showRequest,
     approval,
   });
@@ -378,35 +385,6 @@ export default function HouseholdDocuments({ household, role, ready, update, log
       </div>
     </div>
   );
-}
-
-type Step = { text: string; target?: string; link?: string };
-
-/** One line under the title: what to do now, and a link to the panel where it's done. */
-function nextStep(o: {
-  act: boolean;
-  locked: boolean;
-  live: boolean;
-  canConfirm: boolean;
-  annual: number | null;
-  request: boolean;
-  approval: "none" | "current" | "stale";
-}): Step | null {
-  if (!o.act) return null;
-  if (o.locked) return { text: "None. Income is confirmed and these papers are locked." };
-  if (o.live)
-    return { text: "Return to the stored reading. A live reading can't confirm income or approve a request." };
-  if (o.canConfirm && o.annual !== null)
-    return { text: `Confirm ${money(o.annual)} as the annual income.`, target: "doc-confirm", link: "Go to Confirm income" };
-  if (o.request && o.approval === "current")
-    return { text: "Wait for the papers. The request is approved; nothing has been sent.", target: "doc-request", link: "See the request" };
-  if (o.request)
-    return {
-      text: o.approval === "stale" ? "Approve the updated request for papers." : "Check and approve the request for papers.",
-      target: "doc-request",
-      link: "Go to the request",
-    };
-  return { text: "Settle what needs a person, listed under Confirm income.", target: "doc-confirm", link: "See what's left" };
 }
 
 /** Move to a panel and put keyboard focus on it, without changing the address. */

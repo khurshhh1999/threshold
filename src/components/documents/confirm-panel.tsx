@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Lock } from "lucide-react";
 import { DashboardButton, DashboardConfirmDialog } from "@/components/block/dashboard-shell";
 import { formatDate } from "@/lib/documents/dates";
@@ -28,11 +28,22 @@ export default function ConfirmPanel({ household, check, docs, blocked, canAct, 
   const [error, setError] = useState<string | null>(null);
   const c = check.confirmation;
   const open = shown !== null;
+  // Confirming replaces the button that had focus, so focus moves to the panel that says what was saved.
+  const panel = useRef<HTMLElement>(null);
+  const justConfirmed = useRef(false);
+  const locked = !!docs.confirmed;
+  useEffect(() => {
+    if (!locked || !justConfirmed.current) return;
+    justConfirmed.current = false;
+    // After the closing dialog has tried to return focus to the button that is gone.
+    const t = setTimeout(() => panel.current?.focus(), 250);
+    return () => clearTimeout(t);
+  }, [locked]);
 
   if (docs.confirmed) {
     const changes = docs.confirmed.changes;
     return (
-      <section id="doc-confirm" tabIndex={-1} className="card doc-panel" aria-labelledby="doc-confirm-title">
+      <section ref={panel} id="doc-confirm" tabIndex={-1} className="card doc-panel" aria-labelledby="doc-confirm-title">
         <h3 id="doc-confirm-title">Income confirmed</h3>
         <p className="doc-done" role="status">
           <Lock size={13} aria-hidden="true" /> {money(docs.confirmed.annual)} a year, confirmed on{" "}
@@ -129,7 +140,10 @@ export default function ConfirmPanel({ household, check, docs, blocked, canAct, 
             onConfirm={() => {
               const figure = shown;
               setShown(null);
-              if (figure !== null) setError(onConfirm(figure));
+              if (figure === null) return;
+              const e = onConfirm(figure);
+              justConfirmed.current = !e;
+              setError(e);
             }}
           />
         </>

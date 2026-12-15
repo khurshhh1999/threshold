@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { evaluate, programs as thresholdPrograms, type Household, type Outcome } from "../engine";
+import { evaluate, money, programs as thresholdPrograms, type Household, type Outcome } from "../engine";
 import { payFrequencies } from "../extraction";
 import { documentCases, type DocumentCase } from "./cases";
 import { checkHousehold, validateAction } from "./check";
@@ -688,6 +688,39 @@ export function queueRows(households: Household[], state: DocumentsState): Queue
   }
   // The eight to show people come first, then the rest in reference order.
   return rows.sort((a, b) => Number(b.main) - Number(a.main) || a.ref.localeCompare(b.ref));
+}
+
+export type Step = { text: string; target?: string; link?: string };
+
+/** One line under the title: what to do now, and a link to the panel where it's done. */
+export function nextStep(o: {
+  act: boolean;
+  locked: boolean;
+  live: boolean;
+  canConfirm: boolean;
+  annual: number | null;
+  /** The queue says a person has to settle something first. */
+  person: boolean;
+  request: boolean;
+  approval: "none" | "current" | "stale";
+}): Step | null {
+  if (!o.act) return null;
+  if (o.locked) return { text: "None. Income is confirmed and these papers are locked." };
+  if (o.live)
+    return { text: "Return to the stored reading. A live reading can't confirm income or approve a request." };
+  if (o.canConfirm && o.annual !== null)
+    return { text: `Confirm ${money(o.annual)} as the annual income.`, target: "doc-confirm", link: "Go to Confirm income" };
+  if (o.person)
+    return { text: "Settle what needs a person, listed under Confirm income.", target: "doc-confirm", link: "See what's left" };
+  if (o.request && o.approval === "current")
+    return { text: "Wait for the papers. The request is approved; nothing has been sent.", target: "doc-request", link: "See the request" };
+  if (o.request)
+    return {
+      text: o.approval === "stale" ? "Approve the updated request for papers." : "Check and approve the request for papers.",
+      target: "doc-request",
+      link: "Go to the request",
+    };
+  return { text: "Settle what needs a person, listed under Confirm income.", target: "doc-confirm", link: "See what's left" };
 }
 
 /** Clearing data: the same empty state a first visit has. */
