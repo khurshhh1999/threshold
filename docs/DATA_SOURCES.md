@@ -13,3 +13,20 @@ Threshold uses public data for the map and synthetic records for the household w
 The LEAD and Census files were retrieved on November 9, 2026. The build script joins them by 11-digit tract GEOID and writes the processed files in `src/data/generated/`. It includes 204 tracts, checks the join rate, and rejects implausible District-wide energy burden values. The geometry is simplified for fast loading. The map shows low-income energy burden, calculated as average annual energy costs divided by average annual household income for the LEAD brackets below 80% AMI. These are tract-level estimates, not household determinations.
 
 Data: U.S. DOE LEAD Tool 2022 (Ma & Vimont, 2024), CC BY 4.0, doi:10.25984/2504170. Census cartographic boundaries are public domain.
+
+## Document rules
+
+The document checker uses these published sources, checked on December 15, 2026. They are kept as data in `src/lib/documents/rules.ts`. None has been confirmed by program staff.
+
+| Program | Source | Source date | Note |
+| --- | --- | --- | --- |
+| LIHEAP | [FY27 detailed model plan](https://doee.dc.gov/sites/default/files/dc/sites/doee/documents/DETAILED%20MODEL%20PLAN%20%28LIHEAP%29_10_01_2026-Final.pdf), questions 1.4 and 17.4 | October 1, 2026 | Papers accepted, and what SNAP, TANF and SSI do and don't settle |
+| LIHEAP | [FY25 FAQ](https://doee.dc.gov/sites/default/files/dc/sites/doee/service_content/attachments/LIHEAP%20FAQ%20FY%2025--10.1.24.pdf) | October 1, 2024 | 30-day and 90-day wording. No FY27 version found, so confirm it still applies |
+| LIHEAP | [Zero income form](https://doee.dc.gov/sites/default/files/dc/sites/doee/documents/Zero%20Income%20form%20%28LIHEAP%29.pdf) | Not recorded | Used when a household has no income |
+| Efficiency | [DCSEU qualification page](https://www.dcseu.com/homeowners-renters/qualify) | Web page, no publication date | Refuses W-2s |
+| Solar | [Income verification guidance 3.1](https://doee.dc.gov/sites/default/files/dc/sites/ddoe/service_content/attachments/Solar%20for%20All%20-%20Income%20Verification%20Guidance_3.1_update%20FINAL.pdf) | July 2022 | May have been replaced |
+| Lead Reduction (reference only) | [Income and asset documentation guide](https://doee.dc.gov/sites/default/files/dc/sites/ddoe/service_content/attachments/LRP%20Income%20and%20Asset%20Documentation%20Guide.pdf) | 2021 | Confirm before use. Not one of Threshold's six programs |
+
+Where a program's documents do not mention a paper, the app says "Ask a person", not "refused". Threshold's own working assumptions, such as the fixed review date and how paydays are counted, are labelled as assumptions on the Programs & rules page.
+
+The 80% AMI limits in the eligibility engine have not been changed by this feature. DCSEU's page now lists higher limits, effective July 2026 ($93,050 for one person to $186,100 for eight).

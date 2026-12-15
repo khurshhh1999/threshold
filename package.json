@@ -10,7 +10,8 @@
     "security:check": "node scripts/check-secrets.mjs",
     "test": "vitest run",
     "data:build": "node scripts/data/build-dc-tracts.mjs",
-    "papers:build": "tsx scripts/documents/build-papers.mts"
+    "papers:build": "tsx scripts/documents/build-papers.mts",
+    "salesforce:generate": "tsx scripts/salesforce/generate.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",
