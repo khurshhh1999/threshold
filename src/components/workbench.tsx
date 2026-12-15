@@ -1,12 +1,14 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import DCMap from "@/components/dc-map";
 import LogoMark from "@/components/logo-mark";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ClipboardList,
   FilePlus2,
+  FileCheck2,
   House,
   LayoutDashboard,
   Map,
@@ -44,6 +46,17 @@ import {
 import RuleHarness from "@/components/rule-harness";
 import CheckList from "@/components/check-list";
 import Intake from "@/components/intake";
+import OpenQuestions from "@/components/documents/open-questions";
+import { resetDocumentState } from "@/components/documents/use-documents";
+// Document screens carry the sample papers and their positions, so they load only when opened.
+const loadingDocuments = () => <p className="muted">Loading documents…</p>;
+const DocumentsPage = dynamic(() => import("@/components/documents/documents-page"), {
+  loading: loadingDocuments,
+});
+const HouseholdDocuments = dynamic(
+  () => import("@/components/documents/household-documents"),
+  { loading: loadingDocuments },
+);
 
 import { nextEntry, verifyChain, type AuditEntry } from "@/lib/audit-chain";
 type Audit = AuditEntry;
@@ -57,6 +70,12 @@ const nav = [
     href: "/app/households",
   },
   { id: "intake", label: "Intake", icon: FilePlus2, href: "/app/intake" },
+  {
+    id: "documents",
+    label: "Documents",
+    icon: FileCheck2,
+    href: "/app/documents",
+  },
   { id: "pipeline", label: "Pipeline", icon: Workflow, href: "/app/pipeline" },
   {
     id: "rules",
@@ -100,6 +119,7 @@ export default function Workbench() {
     parts = path.split("/").filter(Boolean),
     view = parts[1] || "overview",
     selectedId = parts[2];
+  const docTab = useSearchParams().get("tab") === "documents";
   const [households, setHouseholds] = useState<Household[]>(() => seed()),
     [audit, setAudit] = useState<Audit[]>([]),
     [ready, setReady] = useState(false);
@@ -277,6 +297,7 @@ export default function Workbench() {
             "overview",
             "map",
             "households",
+            "documents",
             "pipeline",
             "rules",
             "audit",
@@ -287,12 +308,24 @@ export default function Workbench() {
             "map",
             "households",
             "intake",
+            "documents",
             "pipeline",
             "rules",
             "settings",
           ];
   const visibleNav = nav.filter((item) => allowedViews.includes(item.id));
   const canView = allowedViews.includes(view);
+  // The Documents tab lives in the address (?tab=documents) so it can be linked and survives reload.
+  // Auditors never get it, even by link. The other tabs keep their local state as before.
+  const hasDocTab = role !== "auditor";
+  const shownTab = docTab && hasDocTab ? "Documents" : tab;
+  const changeTab = (next: string) => {
+    if (next === "Documents") router.push(`${path}?tab=documents`, { scroll: false });
+    else {
+      setTab(next);
+      if (docTab) router.push(path, { scroll: false });
+    }
+  };
   const name = selected
     ? selected.id
     : nav.find((n) => n.id === view)?.label || "Overview";
@@ -325,14 +358,20 @@ export default function Workbench() {
       title={name}
       tabs={
         selected && view === "households"
-          ? ["Eligibility", "Facts", "Sequence", "History"].map((x) => ({
+          ? [
+              "Eligibility",
+              "Facts",
+              "Sequence",
+              "History",
+              ...(hasDocTab ? ["Documents"] : []),
+            ].map((x) => ({
               value: x,
               label: x,
             }))
           : undefined
       }
-      tab={tab}
-      onTabChange={setTab}
+      tab={shownTab}
+      onTabChange={changeTab}
       headerActions={
         <DashboardMenu>
           <DashboardMenuTrigger asChild>
@@ -621,7 +660,7 @@ export default function Workbench() {
               </strong>
             </div>
           </div>
-          {tab === "Eligibility" && (
+          {shownTab === "Eligibility" && (
             <div className="cards">
               {evaluate(selected).map((r) => (
                 <article className="card" key={r.program.id}>
@@ -668,7 +707,7 @@ export default function Workbench() {
               ))}
             </div>
           )}
-          {tab === "Facts" && (
+          {shownTab === "Facts" && (
             <div className="card fact-list">
               {[
                 ["Household size", selected.size],
@@ -699,8 +738,10 @@ export default function Workbench() {
                 <div className="statrow" key={fact}>
                   <span>Source of {fact}</span>
                   <small title={`“${p.evidence}”`}>
-                    {p.source.replace("_", " ")} · Claude confidence{" "}
-                    {Math.round(p.confidence * 100)}%
+                    {p.source.replace("_", " ")}
+                    {p.source === "caseworker_confirmed"
+                      ? ""
+                      : ` · Claude confidence ${Math.round(p.confidence * 100)}%`}
                   </small>
                 </div>
               ))}
@@ -722,7 +763,7 @@ export default function Workbench() {
               </div>
             </div>
           )}
-          {tab === "Sequence" && (
+          {shownTab === "Sequence" && (
             <div className="sequence">
               {[
                 "Immediate",
@@ -748,7 +789,7 @@ export default function Workbench() {
               ))}
             </div>
           )}
-          {tab === "History" && (
+          {shownTab === "History" && (
             <div className="card">
               {audit.filter((a) => a.entity === selected.id).length ? (
                 audit
@@ -766,7 +807,20 @@ export default function Workbench() {
               )}
             </div>
           )}
+          {shownTab === "Documents" && (
+            <HouseholdDocuments
+              key={selected.id}
+              household={selected}
+              role={role}
+              ready={ready}
+              update={update}
+              log={log}
+            />
+          )}
         </>
+      )}
+      {canView && view === "documents" && (
+        <DocumentsPage households={households} role={role} ready={ready} />
       )}
       {canView && view === "pipeline" && (
         <>
@@ -862,6 +916,7 @@ export default function Workbench() {
             </div>
           </div>
           <RuleHarness />
+          <OpenQuestions />
         </>
       )}
       {canView && view === "intake" && (
@@ -1065,6 +1120,7 @@ export default function Workbench() {
               confirmLabel="Reset"
               onConfirm={() => {
                 setHouseholds(seed());
+                resetDocumentState();
                 auditRef.current = [];
                 setAudit([]);
                 setChainStatus("");

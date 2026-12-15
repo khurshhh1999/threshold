@@ -1,0 +1,87 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { documentCases } from "../documents/cases";
+import { documentRules, rulesVersion } from "../documents/rules";
+import { generateFiles, repoRoot, ruleDir, rulePrefix, samples } from "../../../scripts/salesforce/generate";
+
+const files = generateFiles();
+const stale = "is stale. Run pnpm exec tsx scripts/salesforce/generate.ts";
+
+describe("Salesforce files built from the website's rules and cases", () => {
+  it("are up to date on disk", () => {
+    for (const [path, content] of files) {
+      const full = join(repoRoot, path);
+      expect(existsSync(full), `${path} is missing. Run pnpm exec tsx scripts/salesforce/generate.ts`).toBe(true);
+      expect(readFileSync(full, "utf8"), `${path} ${stale}`).toBe(content);
+    }
+  });
+
+  it("have one rule record per rule and no leftovers", () => {
+    const onDisk = readdirSync(join(repoRoot, ruleDir)).filter((n) => n.startsWith(rulePrefix));
+    const generated = [...files.keys()].filter((p) => p.startsWith(`${ruleDir}/${rulePrefix}`));
+    expect(generated).toHaveLength(documentRules.length);
+    expect(onDisk.map((n) => `${ruleDir}/${n}`).sort()).toEqual(generated.sort());
+  });
+
+  it("are the same bytes every time", () => {
+    const again = generateFiles();
+    expect([...again.keys()]).toEqual([...files.keys()]);
+    for (const [path, content] of again) expect(content).toBe(files.get(path));
+  });
+
+  it("carry the eight main households and the rules version", () => {
+    const data = samples();
+    expect(data.rulesVersion).toBe(rulesVersion);
+    expect(data.households.map((h) => h.ref)).toEqual(["0027", "0058", "0073", "0069", "0107", "0219", "0167", "0081"]);
+    for (const h of data.households) expect(documentCases.some((c) => c.ref === h.ref)).toBe(true);
+    const after = data.households.filter((h) => h.after).map((h) => h.ref);
+    expect(after).toEqual(["0073", "0069", "0219"]);
+  });
+
+  it("keep every rule text field within Salesforce's 255 characters", () => {
+    for (const [path, content] of files) {
+      if (!path.startsWith(`${ruleDir}/`)) continue;
+      for (const [, value] of content.matchAll(/<value xsi:type="xsd:string">([^<]*)<\/value>/g))
+        expect(value.length, `${path}: ${value.slice(0, 40)}`).toBeLessThanOrEqual(255);
+    }
+  });
+});
+
+describe("Salesforce project text", () => {
+  const root = join(repoRoot, "salesforce");
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
+    );
+  const all = walk(root).map((path) => ({ path, text: readFileSync(path, "utf8") }));
+
+  it("uses no em dashes and no real organisation names", () => {
+    for (const { path, text } of all) {
+      expect(text.includes("—"), `${path} has an em dash`).toBe(false);
+      expect(/groundswell|gratava|community catalysts/i.test(text), `${path} names a real organisation`).toBe(false);
+    }
+  });
+
+  it("has no full social security numbers", () => {
+    for (const { path, text } of all) expect(/\b\d{3}-\d{2}-\d{4}\b/.test(text), path).toBe(false);
+  });
+
+  it("never uses WITH SECURITY_ENFORCED, which API 67.0 removed", () => {
+    for (const { path, text } of all.filter((f) => f.path.endsWith(".cls")))
+      expect(/SECURITY_ENFORCED/i.test(text), path).toBe(false);
+  });
+
+  it("declares sharing on every Apex class", () => {
+    for (const { path, text } of all.filter((f) => f.path.endsWith(".cls"))) {
+      const isTest = /^@IsTest/m.test(text);
+      const isInterface = /public interface /.test(text);
+      expect(isTest || isInterface || /\bwith sharing class\b/.test(text), `${path} lacks with sharing`).toBe(true);
+    }
+  });
+
+  it("says plainly that it has not run in an org", () => {
+    for (const doc of ["README.md", "DEPLOY.md"])
+      expect(readFileSync(join(root, doc), "utf8")).toContain("written, not yet run in an org");
+  });
+});
