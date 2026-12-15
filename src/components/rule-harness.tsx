@@ -13,7 +13,7 @@ import {
 } from "@/lib/engine";
 
 const deferralOptions = ["roof_leak", "mold", "knob_and_tube", "structural"];
-const benefitOptions = ["SNAP", "TANF", ...categoricalBenefits];
+const benefitOptions = [...categoricalBenefits];
 
 type Facts = Pick<
   Household,

@@ -7,7 +7,7 @@ import CheckList from "@/components/check-list";
 import { makeSyntheticDocument, type DocKind } from "@/components/synthetic-doc";
 
 type Draft = Omit<Household, "id" | "status" | "verified" | "created">;
-const benefitOptions = ["SNAP", "TANF", ...categoricalBenefits];
+const benefitOptions = [...categoricalBenefits];
 const deferralOptions = ["roof_leak", "mold", "knob_and_tube", "structural"];
 const toggle = (list: string[], v: string) =>
   list.includes(v) ? list.filter((x) => x !== v) : [...list, v];

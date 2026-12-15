@@ -32,7 +32,7 @@ Start with `/app/households/HH-0058?tab=documents` (one W-2, judged by four prog
 - **Nothing is sent:** approving a request saves it in this browser only.
 - **Not confirmed by program staff:** the document rules come from published pages and guides, some of them old. Each shows its source and date. Open questions are listed on the Programs & rules page.
 - **Roles are a demo setting in the browser.** Auditors cannot open papers in the app, but the sample pictures are ordinary public files, so this is not a security boundary.
-- **Benefits:** the eligibility engine does not yet count SNAP or TANF by itself, so a household can have a usable SNAP letter and still say "needs info".
+- **Benefits:** SNAP, TANF or SSI meets the income test for LIHEAP, the modeled bill discount, Efficiency and Solar. It settles income, not paperwork, so LIHEAP can say "eligible" and still need papers. Weatherization does not count them, because the sources disagree.
 - **Nothing has been measured.** The app makes no claim about time saved.
 
 ### Rebuild the generated files

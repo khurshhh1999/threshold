@@ -103,7 +103,7 @@ describe("income tables", () => {
       63024, 82416, 101808, 121200, 140592, 159984, 163620, 167256, 170892,
     ]);
     expect(Array.from({ length: 9 }, (_, i) => ami(i + 1))).toEqual([
-      91800, 104900, 118000, 131100, 144250, 157350, 170450, 183550, 196650,
+      93050, 106350, 119650, 132900, 146200, 159500, 172800, 186100, 199350,
     ]);
   });
 });
@@ -134,11 +134,11 @@ describe("eligibility examples", () => {
       "utility-discount": "ineligible",
       "home-repair": "eligible",
     }));
-  it("C: SSI benefit qualifies for efficiency", () =>
+  it("C: SSI meets the income test for LIHEAP, solar and efficiency, not weatherization", () =>
     expect(check({ size: 2, income: 110000, benefits: ["SSI"] })).toMatchObject(
       {
-        "dc-liheap": "ineligible",
-        "dc-solar-for-all": "ineligible",
+        "dc-liheap": "eligible",
+        "dc-solar-for-all": "eligible",
         "dc-wap": "ineligible",
         "dcseu-iq": "eligible",
       },
@@ -186,4 +186,38 @@ describe("eligibility examples", () => {
     expect(check({ size: 6, income: 100000, tenure: "owner" })["dc-wap"]).toBe(
       "eligible",
     ));
+});
+
+describe("benefits that meet the income test", () => {
+  it.each(["SNAP", "TANF", "SSI"])("%s settles income for LIHEAP, bill discount, efficiency and solar", (benefit) =>
+    expect(check({ income: null, benefits: [benefit] })).toMatchObject({
+      "dc-liheap": "eligible",
+      "utility-discount": "eligible",
+      "dcseu-iq": "eligible",
+      "dc-solar-for-all": "eligible",
+      "dc-wap": "needs_info",
+      "home-repair": "ineligible",
+    }));
+  it("other benefits still settle only efficiency", () => {
+    for (const benefit of ["LIHEAP", "CRIAC_CAP", "LRP", "UTILITY_DISCOUNT"])
+      expect(check({ income: null, benefits: [benefit] })).toMatchObject({
+        "dc-liheap": "needs_info",
+        "dcseu-iq": "eligible",
+        "dc-solar-for-all": "needs_info",
+      });
+  });
+  it("a benefit never replaces living in the District or the utility rule", () => {
+    expect(check({ income: null, resident: false, benefits: ["SNAP"] })["dc-liheap"]).toBe("ineligible");
+    expect(check({ income: null, utility: "other", benefits: ["SNAP"] })).toMatchObject({
+      "dc-liheap": "eligible",
+      "utility-discount": "ineligible",
+      "dc-solar-for-all": "ineligible",
+    });
+  });
+  it("among households with no income on file, a benefit decides LIHEAP for exactly five", () => {
+    const ids = seed()
+      .filter((h) => h.income === null && evaluate(h)[0].outcome === "eligible")
+      .map((h) => h.id);
+    expect(ids).toEqual(["HH-0008", "HH-0010", "HH-0044", "HH-0126", "HH-0167"]);
+  });
 });

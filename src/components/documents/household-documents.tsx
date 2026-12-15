@@ -344,7 +344,6 @@ export default function HouseholdDocuments({ household, role, ready, update, log
         )}
         <ProgramAnswers
           check={check}
-          papers={packet.papers}
           eligibility={evaluate(household)}
           confirmed={locked}
         />

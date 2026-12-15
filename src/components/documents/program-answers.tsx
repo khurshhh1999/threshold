@@ -1,15 +1,13 @@
 import { ChevronRight } from "lucide-react";
 import { formatCents, formatDate } from "@/lib/documents/dates";
-import { benefitNames } from "@/lib/documents/papers";
 import { docPrograms, programsWithoutRules } from "@/lib/documents/rules";
-import type { BenefitProgram, HouseholdCheck, Paper } from "@/lib/documents/types";
-import { categoricalBenefits, type Result } from "@/lib/engine";
+import type { HouseholdCheck } from "@/lib/documents/types";
+import type { Result } from "@/lib/engine";
 import { AnswerTag, EligibilityBadge } from "./answer";
 import { RuleDetail, SourceLine } from "./rule-source";
 
 type Props = {
   check: HouseholdCheck;
-  papers: Paper[];
   eligibility: Result[];
   confirmed: boolean;
 };
@@ -20,7 +18,7 @@ type Props = {
  * apart: "Papers" is whether the papers count as evidence, "Eligibility" is
  * whether the household meets the program's rules.
  */
-export default function ProgramAnswers({ check, papers, eligibility, confirmed }: Props) {
+export default function ProgramAnswers({ check, eligibility, confirmed }: Props) {
   const outcome = (id: string) => eligibility.find((r) => r.program.id === id)?.outcome;
   return (
     <section className="doc-col doc-programs" aria-labelledby="doc-programs-title">
@@ -33,7 +31,10 @@ export default function ProgramAnswers({ check, papers, eligibility, confirmed }
         {docPrograms.map((p) => {
           const a = check.programs.find((x) => x.program === p.id)!;
           const o = p.referenceOnly ? undefined : outcome(p.id);
-          const note = o === "needs_info" ? benefitNote(check, papers, p.id, a.answer, confirmed) : null;
+          const note =
+            o === "needs_info" && a.answer === "usable" && !confirmed
+              ? "Eligibility updates when a caseworker confirms income below."
+              : null;
           return (
             <li key={p.id} className={p.referenceOnly ? "reference" : undefined}>
               <div className="doc-program-head">
@@ -109,41 +110,4 @@ export default function ProgramAnswers({ check, papers, eligibility, confirmed }
       )}
     </section>
   );
-}
-
-/**
- * When a benefit letter is accepted as a paper but the existing badge still
- * says "needs info", say why plainly: the paper counts, and Threshold's
- * eligibility rules don't yet count that benefit by itself.
- */
-function benefitNote(
-  check: HouseholdCheck,
-  papers: Paper[],
-  program: string,
-  answer: string,
-  confirmed: boolean,
-): string | null {
-  const letters = check.papers.filter((r) => {
-    const label = r.answers[program as keyof typeof r.answers]?.label;
-    return r.kind === "benefit_letter" && (label === "usable" || label === "more_needed");
-  });
-  const benefits = [
-    ...new Set(
-      letters
-        .map((r) => papers.find((p) => p.id === r.paperId))
-        .flatMap((p) => (p?.kind === "benefit_letter" ? [p.printed.benefit] : [])),
-    ),
-    // Only benefits the existing rules never count. Others are read from the household record.
-  ].filter(
-    (b): b is BenefitProgram =>
-      b !== "SOCIAL_SECURITY" && !(categoricalBenefits as readonly string[]).includes(b),
-  );
-  if (benefits.length) {
-    const names = benefits.map((b) => benefitNames[b]).join(" or ");
-    return answer === "usable"
-      ? `The ${names} letter is accepted as a paper. Threshold's eligibility rules don't yet count ${names} by itself, so eligibility still says needs info.`
-      : `Threshold's eligibility rules don't yet count ${names} by itself, so eligibility still says needs info.`;
-  }
-  if (answer === "usable" && !confirmed) return "Eligibility updates when a caseworker confirms income below.";
-  return null;
 }
