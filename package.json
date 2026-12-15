@@ -9,7 +9,8 @@
     "lint": "eslint",
     "security:check": "node scripts/check-secrets.mjs",
     "test": "vitest run",
-    "data:build": "node scripts/data/build-dc-tracts.mjs"
+    "data:build": "node scripts/data/build-dc-tracts.mjs",
+    "papers:build": "tsx scripts/documents/build-papers.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",
@@ -57,6 +58,7 @@
     "papaparse": "^5.7.0",
     "prettier": "^3.9.10",
     "shapefile": "^0.6.6",
+    "sharp": "0.35.5",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
