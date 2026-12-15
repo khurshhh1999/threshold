@@ -5,7 +5,7 @@ import { z } from "zod";
 import { extractionSchema, type Extraction } from "@/lib/extraction";
 
 export const fastModel = "claude-haiku-5-5";
-const dailyLimitUsd = 3;
+const dailyLimitUsd = 9;
 const perIpDailyLimitUsd = 0.4;
 const perIpPerMinute = 12;
 
