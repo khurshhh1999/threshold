@@ -8,6 +8,7 @@ import {
   formatCents,
   formatDate,
   formatDates,
+  frequencyWords,
   isFuture,
   listWords,
   periodsPerYear,
@@ -432,6 +433,13 @@ export function confirm(
       checkPaper(letter, describe(letter), null);
       const year = valueOf(letter, "benefitYear");
       const monthly = valueOf(letter, "monthlyAmount");
+      // Only a monthly amount is multiplied by twelve. Read as anything else, a person looks.
+      const letterFrequency = valueOf(letter, "frequency");
+      if (monthly !== null && letterFrequency !== null && letterFrequency !== "monthly")
+        blocked(
+          `The Social Security letter was read as paid ${frequencyWords[letterFrequency]}, not monthly. A person checks the letter.`,
+          true,
+        );
       // A letter with no readable date might be the newer one.
       for (const w of source.papers)
         if (!valueOf(w, "letterDate") && valueOf(w, "monthlyAmount") !== monthly)
@@ -441,7 +449,7 @@ export function confirm(
           );
       if (year !== null && year !== Number(reviewDate.slice(0, 4)))
         blocked(`The Social Security letter is for ${year}, not ${reviewDate.slice(0, 4)}.`);
-      if (monthly !== null && year !== null)
+      if (monthly !== null && year !== null && letterFrequency === "monthly")
         parts.push(incomePart(source.memberId, "Social Security", monthly, "monthly"));
       used.push(letter);
       continue;
@@ -559,7 +567,9 @@ export function solarYearly(
     if (!latest) break;
     const rule = ruleFor(ctx, latest, program);
     const stub = latest.paper.kind === "pay_stub";
-    const frequency: PayFrequency | null = stub ? valueOf(latest, "frequency") : "monthly";
+    const read = valueOf(latest, "frequency");
+    // A letter's amount counts only as a monthly amount.
+    const frequency: PayFrequency | null = stub ? read : read === "monthly" ? "monthly" : null;
     const amount = stub ? valueOf(latest, "gross") : valueOf(latest, "monthlyAmount");
     // The rule decides whether a frequency has a published multiplier; annualize() applies it.
     if (

@@ -229,6 +229,32 @@ export function readingLabel(packet: Packet, docs: HouseholdDocs, paperId: strin
     : "Stored reading";
 }
 
+export type ConfirmationState = "none" | "valid" | "changed";
+
+/**
+ * A confirmed income counts only while the household still holds it: the same
+ * figure, saved with the caseworker-confirmed source. Anything else, for
+ * example an older copy of the household saved over it from another tab,
+ * means the saved income has changed since it was confirmed.
+ */
+export function confirmationState(docs: HouseholdDocs, household: Household): ConfirmationState {
+  if (!docs.confirmed) return "none";
+  return household.income === docs.confirmed.annual && household.provenance?.income?.source === CONFIRMED_SOURCE
+    ? "valid"
+    : "changed";
+}
+
+/** What this browser holds for a household, without a confirmation that no longer matches the household. */
+export function currentDocs(docs: HouseholdDocs, household: Household): HouseholdDocs {
+  if (confirmationState(docs, household) !== "changed") return docs;
+  const rest = { ...docs };
+  delete rest.confirmed;
+  return rest;
+}
+
+const docsFor = (state: DocumentsState, household: Household) =>
+  currentDocs(householdDocs(state, household.id), household);
+
 export type ApprovalStatus = "none" | "current" | "stale";
 
 /** An approval counts only while what is needed is exactly what was approved. */
@@ -238,7 +264,8 @@ export function approvalStatus(docs: HouseholdDocs, check: Pick<HouseholdCheck, 
 }
 
 /** Run the checker on what this browser holds for one household. */
-export function checkFor(household: Household, packet: Packet, docs: HouseholdDocs): HouseholdCheck {
+export function checkFor(household: Household, packet: Packet, saved: HouseholdDocs): HouseholdCheck {
+  const docs = currentDocs(saved, household);
   const shown = packetWithReadings(packet, docs);
   const actions = activeActions(docs);
   const first = checkHousehold(household, shown, actions);
@@ -252,11 +279,11 @@ export function checkFor(household: Household, packet: Packet, docs: HouseholdDo
 export type ActionResult = { state: DocumentsState; error: string | null };
 const refuse = (state: DocumentsState, error: string): ActionResult => ({ state, error });
 
-function canChange(state: DocumentsState, role: Role, householdId: string): string | null {
+function canChange(state: DocumentsState, role: Role, household: Household): string | null {
   const who = access(role);
   if (!who.act) return who.reason ?? "This role can't change papers.";
-  if (!caseFor(householdId)) return "No sample papers for this household.";
-  if (householdDocs(state, householdId).confirmed) return "Income is already confirmed for this household.";
+  if (!caseFor(household.id)) return "No sample papers for this household.";
+  if (docsFor(state, household).confirmed) return "Income is already confirmed for this household.";
   return null;
 }
 
@@ -264,11 +291,12 @@ function canChange(state: DocumentsState, role: Role, householdId: string): stri
 export function applyAction(
   state: DocumentsState,
   role: Role,
-  householdId: string,
+  household: Household,
   action: PersonAction,
 ): ActionResult {
-  const blocked = canChange(state, role, householdId);
+  const blocked = canChange(state, role, household);
   if (blocked) return refuse(state, blocked);
+  const householdId = household.id;
   const packet = caseFor(householdId)!;
   const docs = householdDocs(state, householdId);
   if (action.kind === "correct_value" && docs.live[action.paperId])
@@ -292,30 +320,79 @@ export function applyAction(
 export function undoCorrection(
   state: DocumentsState,
   role: Role,
-  householdId: string,
+  household: Household,
   paperId: string,
   field: string,
 ): ActionResult {
-  const blocked = canChange(state, role, householdId);
-  if (blocked) return refuse(state, blocked);
-  const docs = householdDocs(state, householdId);
-  const actions = docs.actions.filter(
-    (a) => !(a.kind === "correct_value" && a.paperId === paperId && a.field === field),
+  return removeActions(
+    state,
+    role,
+    household,
+    (a) => a.kind === "correct_value" && a.paperId === paperId && a.field === field,
+    "There is no correction to undo.",
   );
-  if (actions.length === docs.actions.length) return refuse(state, "There is no correction to undo.");
-  return { state: withHousehold(state, householdId, { ...docs, actions }), error: null };
+}
+
+export type SettledQuestion =
+  | { kind: "confirm_frequency"; memberId: string; jobId: string }
+  | { kind: "accept_name"; memberId: string; nameOnPaper: string };
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Take back a confirmed pay frequency or an accepted name. Only before income is confirmed. */
+export function undoSettled(
+  state: DocumentsState,
+  role: Role,
+  household: Household,
+  question: SettledQuestion,
+): ActionResult {
+  return question.kind === "confirm_frequency"
+    ? removeActions(
+        state,
+        role,
+        household,
+        (a) => a.kind === "confirm_frequency" && a.memberId === question.memberId && a.jobId === question.jobId,
+        "There is no confirmed pay frequency to undo.",
+      )
+    : removeActions(
+        state,
+        role,
+        household,
+        (a) =>
+          a.kind === "accept_name" && a.memberId === question.memberId && sameName(a.nameOnPaper, question.nameOnPaper),
+        "There is no accepted name to undo.",
+      );
+}
+
+function removeActions(
+  state: DocumentsState,
+  role: Role,
+  household: Household,
+  matches: (a: PersonAction) => boolean,
+  nothing: string,
+): ActionResult {
+  const blocked = canChange(state, role, household);
+  if (blocked) return refuse(state, blocked);
+  const packet = caseFor(household.id)!;
+  const docs = householdDocs(state, household.id);
+  const kept = docs.actions.filter((a) => !matches(a));
+  if (kept.length === docs.actions.length) return refuse(state, nothing);
+  // Anything that leaned on what was taken back is dropped too, as it would be when the saved data is read again.
+  const actions = kept.filter((a) => validateAction(packet, a, kept) === null);
+  return { state: withHousehold(state, household.id, { ...docs, actions }), error: null };
 }
 
 export function setLiveReading(
   state: DocumentsState,
   role: Role,
-  householdId: string,
+  household: Household,
   paperId: string,
   fields: ReadFields,
   at: string,
 ): ActionResult {
-  const blocked = canChange(state, role, householdId);
+  const blocked = canChange(state, role, household);
   if (blocked) return refuse(state, blocked);
+  const householdId = household.id;
   if (!caseFor(householdId)!.papers.some((p) => p.id === paperId)) return refuse(state, "Unknown paper.");
   const parsed = readFields.safeParse(fields);
   if (!parsed.success) return refuse(state, "The live reading wasn't in a usable form.");
@@ -329,9 +406,10 @@ export function setLiveReading(
   };
 }
 
-export function clearLiveReading(state: DocumentsState, role: Role, householdId: string, paperId: string): ActionResult {
-  const blocked = canChange(state, role, householdId);
+export function clearLiveReading(state: DocumentsState, role: Role, household: Household, paperId: string): ActionResult {
+  const blocked = canChange(state, role, household);
   if (blocked) return refuse(state, blocked);
+  const householdId = household.id;
   const docs = householdDocs(state, householdId);
   if (!docs.live[paperId]) return { state, error: null };
   const live = { ...docs.live };
@@ -360,14 +438,15 @@ export function approveRequest(
 ): ActionResult {
   const packet = caseFor(household.id);
   if (!packet) return refuse(state, "No sample papers for this household.");
-  const docs = householdDocs(state, household.id);
+  const saved = householdDocs(state, household.id);
+  const docs = currentDocs(saved, household);
   const check = checkFor(household, packet, docs);
   const blocked = approveBlocked(docs, check, role);
   if (blocked) return refuse(state, blocked);
   if (draft.signature !== requestSignature(check.stillNeeded))
     return refuse(state, "The draft no longer matches what is needed. Look at the new draft first.");
   return {
-    state: withHousehold(state, household.id, { ...docs, approved: { ...draft, at, rulesVersion } }),
+    state: withHousehold(state, household.id, { ...saved, approved: { ...draft, at, rulesVersion } }),
     error: null,
   };
 }
@@ -447,20 +526,29 @@ export type ConfirmResult = {
   changes: EligibilityChange[];
 };
 
-/** Confirm income once. A second call, or a call that isn't allowed, changes nothing. */
+export const FIGURE_CHANGED =
+  "The income figure changed after it was shown, so nothing was saved. Check the new figure and confirm again.";
+
+/**
+ * Confirm income once. `shown` is the annual figure the caseworker saw and
+ * agreed to: if the checker's figure is different now, nothing is saved.
+ * A second call, or a call that isn't allowed, changes nothing.
+ */
 export function confirmIncome(
   state: DocumentsState,
   role: Role,
   household: Household,
   at: string,
+  shown: number,
 ): ConfirmResult {
   const packet = caseFor(household.id);
   const none = (error: string): ConfirmResult => ({ state, error, patch: null, changes: [] });
   if (!packet) return none("No sample papers for this household.");
-  const docs = householdDocs(state, household.id);
+  const docs = docsFor(state, household);
   const check = checkFor(household, packet, docs);
   const blocked = confirmBlocked(docs, check, role);
   if (blocked.length) return none(blocked[0]);
+  if (check.confirmation.annual !== shown) return none(FIGURE_CHANGED);
   const patch = confirmPatch(household, check)!;
   const changes = eligibilityChanges(household, { ...household, ...patch });
   const confirmed: Confirmed = { annual: patch.income as number, at, rulesVersion, changes };
@@ -470,7 +558,15 @@ export function confirmIncome(
 // ---------------------------------------------------------------------------
 // Activity entries. Ids, field names, fixed reasons and numbers only.
 
-export type LogKind = "paper_read" | "value_corrected" | "correction_undone" | "question_settled" | "request_approved" | "income_confirmed";
+export type LogKind =
+  | "paper_read"
+  | "value_corrected"
+  | "correction_undone"
+  | "question_settled"
+  | "frequency_undone"
+  | "name_undone"
+  | "request_approved"
+  | "income_confirmed";
 
 export function logEntry(
   kind: LogKind,
@@ -511,6 +607,13 @@ export function settledDetail(action: PersonAction): string {
   }
 }
 
+/** A log line for taking a settled question back. Fixed words only: never the name itself. */
+export function undoneDetail(question: SettledQuestion): string {
+  return question.kind === "confirm_frequency"
+    ? `pay frequency undone for ${question.memberId}/${question.jobId}`
+    : `name acceptance undone for ${question.memberId}`;
+}
+
 // ---------------------------------------------------------------------------
 // The queue
 
@@ -542,8 +645,12 @@ function summariseKinds(packet: Packet) {
 }
 
 /** What the queue says is needed: one short line from the checker's own results. */
-export function neededLine(check: HouseholdCheck, docs: HouseholdDocs): string {
+export const INCOME_CHANGED = "The saved income has changed since it was confirmed.";
+
+export function neededLine(check: HouseholdCheck, docs: HouseholdDocs, changed = false): string {
   if (docs.confirmed) return "Income confirmed";
+  if (changed && check.queue === "Ready to confirm") return `${INCOME_CHANGED} Confirm it again.`;
+  if (changed) return INCOME_CHANGED;
   if (check.queue === "Done") return "Request approved. Nothing has been sent.";
   if (check.queue === "Ready to confirm") return "Confirm income";
   if (check.queue === "Needs a person") {
@@ -563,7 +670,8 @@ export function queueRows(households: Household[], state: DocumentsState): Queue
   for (const c of documentCases) {
     const h = byId.get(c.householdId);
     if (!h) continue;
-    const docs = householdDocs(state, c.householdId);
+    const saved = householdDocs(state, c.householdId);
+    const docs = currentDocs(saved, h);
     const check = checkFor(h, c, docs);
     rows.push({
       householdId: c.householdId,
@@ -573,7 +681,7 @@ export function queueRows(households: Household[], state: DocumentsState): Queue
       main: c.main,
       papers: c.papers.length,
       paperKinds: summariseKinds(c),
-      needed: neededLine(check, docs),
+      needed: neededLine(check, docs, confirmationState(saved, h) === "changed"),
       queue: check.queue,
       check,
     });

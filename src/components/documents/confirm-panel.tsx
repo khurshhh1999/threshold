@@ -14,7 +14,8 @@ type Props = {
   /** Why it can't be confirmed now; empty when it can. */
   blocked: string[];
   canAct: boolean;
-  onConfirm: () => void;
+  /** Saves the figure the caseworker agreed to; returns why not, or null. */
+  onConfirm: (shown: number) => string | null;
 };
 
 /**
@@ -22,13 +23,16 @@ type Props = {
  * saved. Eligibility is then worked out again by Threshold's existing rules.
  */
 export default function ConfirmPanel({ household, check, docs, blocked, canAct, onConfirm }: Props) {
-  const [open, setOpen] = useState(false);
+  // The figure in the dialog is the figure confirmed: kept from when the dialog opened.
+  const [shown, setShown] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const c = check.confirmation;
+  const open = shown !== null;
 
   if (docs.confirmed) {
     const changes = docs.confirmed.changes;
     return (
-      <section className="card doc-panel" aria-labelledby="doc-confirm-title">
+      <section id="doc-confirm" tabIndex={-1} className="card doc-panel" aria-labelledby="doc-confirm-title">
         <h3 id="doc-confirm-title">Income confirmed</h3>
         <p className="doc-done" role="status">
           <Lock size={13} aria-hidden="true" /> {money(docs.confirmed.annual)} a year, confirmed on{" "}
@@ -50,7 +54,7 @@ export default function ConfirmPanel({ household, check, docs, blocked, canAct, 
   }
 
   return (
-    <section className="card doc-panel" aria-labelledby="doc-confirm-title">
+    <section id="doc-confirm" tabIndex={-1} className="card doc-panel" aria-labelledby="doc-confirm-title">
       <div className="doc-panel-head">
         <div>
           <h3 id="doc-confirm-title">Confirm income</h3>
@@ -87,28 +91,45 @@ export default function ConfirmPanel({ household, check, docs, blocked, canAct, 
           )}
           {canAct && (
             <div className="doc-panel-actions">
-              <DashboardButton variant="primary" size="md" disabled={blocked.length > 0} onClick={() => setOpen(true)}>
+              <DashboardButton
+                variant="primary"
+                size="md"
+                disabled={blocked.length > 0}
+                onClick={() => {
+                  setError(null);
+                  setShown(c.annual);
+                }}
+              >
                 Confirm income
               </DashboardButton>
             </div>
           )}
+          {error && (
+            <p className="doc-error" role="alert">
+              {error}
+            </p>
+          )}
           <DashboardConfirmDialog
             open={open}
-            onOpenChange={setOpen}
-            title={`Confirm ${money(c.annual)} as this household's annual income?`}
+            onOpenChange={(o) => {
+              if (!o) setShown(null);
+            }}
+            title={`Confirm ${money(shown ?? c.annual)} as this household's annual income?`}
             description={
               <span className="documents-dialog">
                 This saves the income, its source and &quot;verified&quot; to the household&apos;s facts.{" "}
                 {nextStatus(household.status) !== household.status
                   ? "The stage moves to docs verified. "
                   : "The stage stays as it is. "}
-                Eligibility is worked out again. Changes to these papers are then locked.
+                Eligibility is worked out again. Changes to these papers are then locked. A confirmed income can only be
+                cleared here with Reset data in Settings.
               </span>
             }
             confirmLabel="Confirm income"
             onConfirm={() => {
-              setOpen(false);
-              onConfirm();
+              const figure = shown;
+              setShown(null);
+              if (figure !== null) setError(onConfirm(figure));
             }}
           />
         </>

@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronRight, ScanSearch, Undo2 } from "lucide-react";
 import { DashboardButton } from "@/components/block/dashboard-shell";
 import { frequencyWords } from "@/lib/documents/dates";
@@ -35,6 +35,8 @@ type Props = {
   onUndo: (field: ValueField) => string | null;
   onConfirmFrequency: (frequency: PayFrequency) => string | null;
   onAcceptName: (nameOnPaper: string, reason: NameReason) => string | null;
+  onUndoFrequency: () => string | null;
+  onUndoName: (nameOnPaper: string) => string | null;
   live: { busy: boolean; notice: string | null; canRead: boolean; onRead: () => void; onUseStored: () => void };
 };
 
@@ -160,6 +162,24 @@ export default function PaperValues(props: Props) {
   );
 }
 
+/**
+ * Puts keyboard focus on an element after the next render, for when the
+ * control that had focus goes away (a form closes, a question is settled).
+ */
+function useFocusAfter<T extends HTMLElement>() {
+  const target = useRef<T>(null);
+  const pending = useRef(false);
+  useEffect(() => {
+    if (!pending.current) return;
+    pending.current = false;
+    target.current?.focus();
+  });
+  const later = () => {
+    pending.current = true;
+  };
+  return [target, later] as const;
+}
+
 /** A refusal shows its published words, not only a summary. */
 function RuleQuote({ ruleId }: { ruleId: string }) {
   const rule = ruleById(ruleId);
@@ -176,9 +196,15 @@ function ValueRow({ field, ...props }: Props & { field: ValueField }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const picked = selection?.field === field;
+  // On a pay stub the frequency is never corrected, only confirmed as a settled question for the job.
+  const settledFrequency = field === "frequency" && paper.kind === "pay_stub" && v.by === "caseworker";
+  // Cancelling or saving returns focus to Correct; an undo, whose button goes away, to the value itself.
+  const [backRef, focusBackLater] = useFocusAfter<HTMLButtonElement>();
+  const [correctRef, focusCorrectLater] = useFocusAfter<HTMLButtonElement>();
   return (
     <li className={picked ? "picked" : undefined}>
       <button
+        ref={backRef}
         type="button"
         className="doc-value-button"
         aria-pressed={picked}
@@ -194,7 +220,9 @@ function ValueRow({ field, ...props }: Props & { field: ValueField }) {
         <span className="doc-value-name">{fieldLabel(field)}</span>
         <strong>{formatValue(field, v.value)}</strong>
         <span className="doc-value-how">
-          {v.by === "caseworker"
+          {settledFrequency
+            ? `Confirmed by a caseworker. Read as ${formatValue(field, v.readAs)}.`
+            : v.by === "caseworker"
             ? `Corrected by a caseworker. Read as ${formatValue(field, v.readAs)}.`
             : v.issue
               ? v.issue === "cut_off"
@@ -208,18 +236,36 @@ function ValueRow({ field, ...props }: Props & { field: ValueField }) {
       {canAct && (correctable || v.by === "caseworker") && (
         <div className="doc-value-actions">
           {correctable && !editing && (
-            <button type="button" className="doc-link-button" onClick={() => setEditing(true)}>
+            <button ref={correctRef} type="button" className="doc-link-button" onClick={() => setEditing(true)}>
               Correct
             </button>
           )}
-          {v.by === "caseworker" && (
+          {settledFrequency ? (
             <button
               type="button"
               className="doc-link-button"
-              onClick={() => setError(props.onUndo(field))}
+              onClick={() => {
+                const e = props.onUndoFrequency();
+                setError(e);
+                if (!e) focusBackLater();
+              }}
             >
-              <Undo2 size={12} aria-hidden="true" /> Undo correction
+              <Undo2 size={12} aria-hidden="true" /> Undo pay frequency
             </button>
+          ) : (
+            v.by === "caseworker" && (
+              <button
+                type="button"
+                className="doc-link-button"
+                onClick={() => {
+                  const e = props.onUndo(field);
+                  setError(e);
+                  if (!e) focusBackLater();
+                }}
+              >
+                <Undo2 size={12} aria-hidden="true" /> Undo correction
+              </button>
+            )
           )}
         </div>
       )}
@@ -229,11 +275,15 @@ function ValueRow({ field, ...props }: Props & { field: ValueField }) {
           onCancel={() => {
             setEditing(false);
             setError(null);
+            focusCorrectLater();
           }}
           onSave={(value) => {
             const e = props.onCorrect(field, value);
             setError(e);
-            if (!e) setEditing(false);
+            if (!e) {
+              setEditing(false);
+              focusCorrectLater();
+            }
           }}
           error={error}
         />
@@ -320,9 +370,20 @@ function CorrectForm({
 function CheckRow({ check, frequencyForm, ...props }: Props & { check: PaperCheck; frequencyForm: boolean }) {
   const { canAct } = props;
   const needsName = check.id === "name" && check.state === "failed" && !!check.differences?.length;
+  const acceptedName =
+    check.id === "name" && check.state === "settled"
+      ? check.differences?.find((d) => d.label === "Name")?.onPaper
+      : undefined;
   const needsFrequency = frequencyForm;
+  // Once a question is settled its form goes away, so focus moves to the check that now shows the answer.
+  const [rowRef, focusRowLater] = useFocusAfter<HTMLLIElement>();
+  const [error, setError] = useState<string | null>(null);
+  const settled = (e: string | null) => {
+    if (!e) focusRowLater();
+    return e;
+  };
   return (
-    <li>
+    <li ref={rowRef} tabIndex={-1}>
       <div className="doc-answer-row">
         <span>{check.label}</span>
         <CheckTag state={check.state} />
@@ -350,8 +411,36 @@ function CheckRow({ check, frequencyForm, ...props }: Props & { check: PaperChec
           </table>
         </div>
       )}
-      {needsName && canAct && <AcceptName check={check} {...props} />}
-      {needsFrequency && canAct && <ConfirmFrequency {...props} />}
+      {needsName && canAct && (
+        <AcceptName
+          check={check}
+          {...props}
+          onAcceptName={(name, reason) => settled(props.onAcceptName(name, reason))}
+        />
+      )}
+      {needsFrequency && canAct && (
+        <ConfirmFrequency {...props} onConfirmFrequency={(f) => settled(props.onConfirmFrequency(f))} />
+      )}
+      {acceptedName && canAct && (
+        <div className="doc-value-actions">
+          <button
+            type="button"
+            className="doc-link-button"
+            onClick={() => {
+              const e = props.onUndoName(acceptedName);
+              setError(e);
+              if (!e) focusRowLater();
+            }}
+          >
+            <Undo2 size={12} aria-hidden="true" /> Undo name acceptance
+          </button>
+        </div>
+      )}
+      {error && (
+        <p className="doc-error" role="alert">
+          {error}
+        </p>
+      )}
     </li>
   );
 }

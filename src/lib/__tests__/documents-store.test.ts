@@ -14,6 +14,8 @@ import {
   confirmBlocked,
   confirmIncome,
   confirmPatch,
+  confirmationState,
+  FIGURE_CHANGED,
   eligibilityChanges,
   emptyState,
   householdDocs,
@@ -28,9 +30,12 @@ import {
   setLiveReading,
   settledDetail,
   undoCorrection,
+  undoSettled,
+  undoneDetail,
   type DocumentsState,
 } from "../documents/store";
 import type { PersonAction } from "../documents/types";
+import type { PayFrequency } from "../extraction";
 import { buildRequestTemplate } from "../documents/wording";
 
 const households = seed();
@@ -39,7 +44,7 @@ const packet = (ref: string) => caseByRef(ref)!;
 const at = "2026-12-15T15:00:00.000Z";
 
 function act(state: DocumentsState, ref: string, action: PersonAction, role = "caseworker") {
-  return applyAction(state, role, `HH-${ref}`, action);
+  return applyAction(state, role, household(ref), action);
 }
 const check = (state: DocumentsState, ref: string, h = household(ref)) =>
   checkFor(h, packet(ref), householdDocs(state, `HH-${ref}`));
@@ -141,9 +146,9 @@ describe("who can act", () => {
     for (const role of ["program_admin", "auditor"]) {
       const state = emptyState();
       expect(act(state, "0069", fix, role)).toMatchObject({ state, error: expect.any(String) });
-      expect(undoCorrection(state, role, "HH-0069", fix.paperId, "gross").state).toBe(state);
-      expect(setLiveReading(state, role, "HH-0069", fix.paperId, {}, at).state).toBe(state);
-      expect(confirmIncome(state, role, h, at)).toMatchObject({ state, patch: null });
+      expect(undoCorrection(state, role, household("0069"), fix.paperId, "gross").state).toBe(state);
+      expect(setLiveReading(state, role, household("0069"), fix.paperId, {}, at).state).toBe(state);
+      expect(confirmIncome(state, role, h, at, 47840)).toMatchObject({ state, patch: null });
       const draft = buildRequestTemplate(check(state, "0058"));
       expect(
         approveRequest(state, role, household("0058"), { ...draft, source: "template" }, at).state,
@@ -169,7 +174,7 @@ describe("the caseworker's flows", () => {
     const after = check(fix.state, "0069");
     expect(answerCodes(after)).toBe("U/U/U/M");
     expect(after.confirmation).toMatchObject({ allowed: true, annual: 47840 });
-    const undone = undoCorrection(fix.state, "caseworker", "HH-0069", "0069-m1-a-stub-2026-12-11", "gross");
+    const undone = undoCorrection(fix.state, "caseworker", household("0069"), "0069-m1-a-stub-2026-12-11", "gross");
     expect(answerCodes(check(undone.state, "0069"))).toBe("A/A/A/A");
   });
 
@@ -222,7 +227,7 @@ describe("live readings", () => {
   it("set aside corrections made on the stored reading, and can't confirm or approve", () => {
     let state = act(emptyState(), "0069", fix).state;
     const stored = packet("0069").readings.find((r) => r.paperId === paperId)!.fields;
-    const live = setLiveReading(state, "caseworker", "HH-0069", paperId, { ...stored, gross: { value: 184000, evidence: "Gross pay $1,840.00", confidence: 0.95 } }, at);
+    const live = setLiveReading(state, "caseworker", household("0069"), paperId, { ...stored, gross: { value: 184000, evidence: "Gross pay $1,840.00", confidence: 0.95 } }, at);
     expect(live.error).toBeNull();
     state = live.state;
     const docs = householdDocs(state, "HH-0069");
@@ -231,9 +236,9 @@ describe("live readings", () => {
     const c = check(state, "0069");
     expect(answerCodes(c)).toBe("U/U/U/M");
     expect(confirmBlocked(docs, c, "caseworker")[0]).toMatch(/live reading/);
-    expect(confirmIncome(state, "caseworker", household("0069"), at).patch).toBeNull();
+    expect(confirmIncome(state, "caseworker", household("0069"), at, 47840).patch).toBeNull();
     expect(act(state, "0069", fix).error).toMatch(/stored reading/);
-    const back = clearLiveReading(state, "caseworker", "HH-0069", paperId).state;
+    const back = clearLiveReading(state, "caseworker", household("0069"), paperId).state;
     expect(readingLabel(packet("0069"), householdDocs(back, "HH-0069"), paperId)).toBe(
       "Stored reading with a planted mistake",
     );
@@ -241,7 +246,7 @@ describe("live readings", () => {
   });
 
   it("refuses a live reading that isn't in the reading shape", () => {
-    const r = setLiveReading(emptyState(), "caseworker", "HH-0069", paperId, { gross: { value: 1 } } as never, at);
+    const r = setLiveReading(emptyState(), "caseworker", household("0069"), paperId, { gross: { value: 1 } } as never, at);
     expect(r.error).toMatch(/usable form/);
   });
 
@@ -287,7 +292,7 @@ describe("confirming income", () => {
   it("0027: saves $47,840 with its source and verified, and every program but Home repair becomes eligible", () => {
     const h = household("0027");
     expect(h.status).toBe("screened");
-    const result = confirmIncome(emptyState(), "caseworker", h, at);
+    const result = confirmIncome(emptyState(), "caseworker", h, at, 47840);
     expect(result.error).toBeNull();
     expect(result.patch).toMatchObject({
       income: 47840,
@@ -312,22 +317,23 @@ describe("confirming income", () => {
 
   it("does nothing the second time", () => {
     const h = household("0027");
-    const first = confirmIncome(emptyState(), "caseworker", h, at);
-    const second = confirmIncome(first.state, "caseworker", { ...h, ...first.patch }, at);
+    const first = confirmIncome(emptyState(), "caseworker", h, at, 47840);
+    const second = confirmIncome(first.state, "caseworker", { ...h, ...first.patch }, at, 47840);
     expect(second.patch).toBeNull();
     expect(second.state).toBe(first.state);
     expect(second.error).toMatch(/already confirmed/);
   });
 
   it("locks the papers after confirming", () => {
-    const first = confirmIncome(emptyState(), "caseworker", household("0027"), at);
-    const later = act(first.state, "0027", { kind: "correct_value", paperId: "0027-m1-a-stub-2026-12-11", field: "gross", value: 100 });
+    const first = confirmIncome(emptyState(), "caseworker", household("0027"), at, 47840);
+    const confirmed = { ...household("0027"), ...first.patch };
+    const later = applyAction(first.state, "caseworker", confirmed, { kind: "correct_value", paperId: "0027-m1-a-stub-2026-12-11", field: "gross", value: 100 });
     expect(later.error).toMatch(/already confirmed/);
   });
 
   it("is refused while anything is unresolved, with the checker's reasons", () => {
     for (const ref of ["0058", "0069", "0073", "0107", "0167", "0081", "0219"]) {
-      const r = confirmIncome(emptyState(), "caseworker", household(ref), at);
+      const r = confirmIncome(emptyState(), "caseworker", household(ref), at, 47840);
       expect(r.patch, ref).toBeNull();
       expect(r.error, ref).toBeTruthy();
     }
@@ -390,8 +396,117 @@ describe("the queue", () => {
   });
 
   it("shows a confirmed household as Done", () => {
-    const first = confirmIncome(emptyState(), "caseworker", household("0027"), at);
-    const rows = queueRows(households, first.state);
+    const first = confirmIncome(emptyState(), "caseworker", household("0027"), at, 47840);
+    const saved = households.map((h) => (h.id === "HH-0027" ? { ...h, ...first.patch } : h));
+    const rows = queueRows(saved, first.state);
     expect(rows.find((r) => r.ref === "0027")).toMatchObject({ queue: "Done", needed: "Income confirmed" });
+  });
+
+  it("stops counting a confirmation once the saved income has changed", () => {
+    const first = confirmIncome(emptyState(), "caseworker", household("0027"), at, 47840);
+    // An older copy of the household, saved over the confirmed one from another tab.
+    const rows = queueRows(households, first.state);
+    expect(rows.find((r) => r.ref === "0027")).toMatchObject({
+      queue: "Ready to confirm",
+      needed: "The saved income has changed since it was confirmed. Confirm it again.",
+    });
+  });
+});
+
+describe("a confirmation the household no longer holds", () => {
+  const h = household("0027");
+  const first = confirmIncome(emptyState(), "caseworker", h, at, 47840);
+  const confirmed = { ...h, ...first.patch } as Household;
+
+  it("counts while the household holds the same figure with the confirmed source", () => {
+    const docs = householdDocs(first.state, "HH-0027");
+    expect(confirmationState(docs, confirmed)).toBe("valid");
+    expect(check(first.state, "0027", confirmed).queue).toBe("Done");
+  });
+
+  it("stops counting when an older copy of the household is saved over it, and can be confirmed again", () => {
+    const docs = householdDocs(first.state, "HH-0027");
+    // Income missing again, as a stale tab would save it.
+    expect(confirmationState(docs, h)).toBe("changed");
+    // The same figure without the confirmed source doesn't count either.
+    expect(confirmationState(docs, { ...confirmed, provenance: {} })).toBe("changed");
+    expect(confirmationState(docs, { ...confirmed, income: 40000 })).toBe("changed");
+    expect(check(first.state, "0027", h).queue).toBe("Ready to confirm");
+    expect(confirmBlocked(householdDocs(emptyState(), "HH-0027"), check(first.state, "0027", h), "caseworker")).toEqual([]);
+    // Unlocked: values can change again.
+    expect(act(first.state, "0027", { kind: "correct_value", paperId: "0027-m1-a-stub-2026-12-11", field: "gross", value: 184000 }).error).toBeNull();
+    const again = confirmIncome(first.state, "caseworker", h, at, 47840);
+    expect(again.error).toBeNull();
+    expect(again.patch).toMatchObject({ income: 47840, provenance: { income: { source: "caseworker_confirmed" } } });
+  });
+});
+
+describe("confirming what was on screen", () => {
+  it("refuses when the figure shown differs from the figure worked out now", () => {
+    const r = confirmIncome(emptyState(), "caseworker", household("0027"), at, 48000);
+    expect(r).toMatchObject({ patch: null, error: FIGURE_CHANGED });
+    expect(r.state).toEqual(emptyState());
+  });
+});
+
+describe("taking back a settled question", () => {
+  it("0073: undoing the confirmed pay frequency puts the question back", () => {
+    const right = act(emptyState(), "0073", packet("0073").after!.actions[0]);
+    expect(answerCodes(check(right.state, "0073"))).toBe("U/U/U/M");
+    const q = { kind: "confirm_frequency" as const, memberId: "m1", jobId: "a" };
+    const undone = undoSettled(right.state, "caseworker", household("0073"), q);
+    expect(undone.error).toBeNull();
+    expect(householdDocs(undone.state, "HH-0073").actions).toEqual([]);
+    expect(answerCodes(check(undone.state, "0073"))).toBe("A/U/A/M");
+    expect(undoSettled(undone.state, "caseworker", household("0073"), q).error).toMatch(/no confirmed pay frequency/);
+    expect(undoneDetail(q)).toBe("pay frequency undone for m1/a");
+  });
+
+  it("0219: undoing an accepted name puts the papers back with a person", () => {
+    const ok = act(emptyState(), "0219", packet("0219").after!.actions[0]);
+    const accepted = packet("0219").after!.actions[0];
+    if (accepted.kind !== "accept_name") throw new Error("expected a name");
+    const q = { kind: "accept_name" as const, memberId: accepted.memberId, nameOnPaper: accepted.nameOnPaper };
+    const undone = undoSettled(ok.state, "caseworker", household("0219"), q);
+    expect(undone.error).toBeNull();
+    expect(answerCodes(check(undone.state, "0219"))).toBe("A/A/A/A");
+    expect(undoneDetail(q)).toBe(`name acceptance undone for ${accepted.memberId}`);
+    expect(undoneDetail(q)).not.toContain(accepted.nameOnPaper);
+  });
+
+  it("is refused for other roles and after income is confirmed", () => {
+    const right = act(emptyState(), "0073", packet("0073").after!.actions[0]);
+    const q = { kind: "confirm_frequency" as const, memberId: "m1", jobId: "a" };
+    for (const role of ["program_admin", "auditor"])
+      expect(undoSettled(right.state, role, household("0073"), q).state).toBe(right.state);
+    const done = confirmIncome(right.state, "caseworker", household("0073"), at, 48000);
+    expect(done.error).toBeNull();
+    const saved = { ...household("0073"), ...done.patch } as Household;
+    expect(undoSettled(done.state, "caseworker", saved, q).error).toMatch(/already confirmed/);
+  });
+});
+
+describe("a Social Security letter's frequency", () => {
+  const withFrequency = (f: PayFrequency | null) => {
+    const c = structuredClone(caseByRef("0125")!);
+    for (const r of c.readings)
+      if (r.fields.monthlyAmount)
+        r.fields.frequency = f ? { value: f, evidence: `Paid ${f}`, confidence: 0.97 } : undefined;
+    return checkFor(household("0125"), c, householdDocs(emptyState(), "HH-0125"));
+  };
+
+  it("confirms a monthly amount at twelve a year", () => {
+    expect(withFrequency("monthly").confirmation).toMatchObject({ allowed: true, annual: 16820 });
+  });
+
+  it.each(["weekly", "annual", "biweekly"] as const)("goes to a person when read as %s", (f) => {
+    const r = withFrequency(f);
+    if (r.confirmation.allowed) throw new Error("expected a refusal");
+    expect(r.confirmation.reasons.join(" ")).toMatch(/not monthly/);
+    expect(r.queue).toBe("Needs a person");
+  });
+
+  it("doesn't confirm when the frequency can't be read", () => {
+    expect(withFrequency(null).confirmation.allowed).toBe(false);
   });
 });

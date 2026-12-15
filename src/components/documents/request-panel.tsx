@@ -72,7 +72,7 @@ export default function RequestPanel({ householdId, check, docs, approval, block
   };
 
   return (
-    <section className="card doc-panel" aria-labelledby="doc-request-title">
+    <section id="doc-request" tabIndex={-1} className="card doc-panel" aria-labelledby="doc-request-title">
       <div className="doc-panel-head">
         <div>
           <h3 id="doc-request-title">Request for the household</h3>

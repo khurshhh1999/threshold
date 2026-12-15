@@ -197,7 +197,7 @@ function accepted(
     const band = terms.age.bands.find((b) => n <= b.withinDays);
     const label = band?.label ?? terms.age.otherwise;
     if (label !== "usable") {
-      const what = w.paper.kind === "pay_stub" ? "Paid" : "Dated";
+      const what = w.paper.kind === "pay_stub" ? "Pay stub paid" : "Dated";
       const limit = band
         ? `outside the last ${terms.windowDays ?? terms.age.bands[0].withinDays} days`
         : `older than ${terms.age.bands.at(-1)!.withinDays} days`;

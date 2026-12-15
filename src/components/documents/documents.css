@@ -6,7 +6,8 @@
 .documents {
   --doc-text: #19352c;
   --doc-heading: #173b2d;
-  --doc-muted: #5d7762;
+  /* At least 4.5:1 on every background used here, including the soft table header. */
+  --doc-muted: #4f6a55;
   --doc-border: #dce7d7;
   --doc-soft: #f3f6ef;
   --doc-accent: #245b3d;
@@ -20,6 +21,19 @@
 .documents h3,
 .documents h4 {
   color: var(--doc-heading);
+}
+
+/* Shared classes that are smaller or lighter elsewhere: 12px and 4.5:1 at least inside .documents. */
+.documents .section-head p,
+.documents .muted {
+  color: var(--doc-muted);
+}
+.documents th {
+  font-size: 12px;
+  color: var(--doc-muted);
+}
+.documents .badge {
+  font-size: 12px;
 }
 .documents .doc-title {
   font-family: var(--font-fraunces);
@@ -52,9 +66,22 @@
   color: var(--doc-accent-hover);
   text-decoration: underline;
 }
-.documents :is(a, button, summary, input, select, textarea):focus-visible {
+.documents :is(a, button, summary, input, select, textarea):focus-visible,
+.documents [tabindex="-1"]:focus {
   outline: 2px solid var(--doc-ring);
   outline-offset: 2px;
+}
+.documents [tabindex="-1"] {
+  scroll-margin-top: 16px;
+}
+.documents .doc-next {
+  margin: 2px 0 6px;
+  font-size: 14px;
+  color: var(--doc-text);
+}
+.documents .doc-next a {
+  font-weight: 600;
+  text-decoration: underline;
 }
 
 .documents .doc-hint {
