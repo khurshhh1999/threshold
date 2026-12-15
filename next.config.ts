@@ -4,6 +4,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
+  // The live reading route loads prepared paper pictures from disk on the server.
+  outputFileTracingIncludes: {
+    "/api/documents/read": ["./public/papers/*.png"],
+  },
   async headers() {
     return [
       {

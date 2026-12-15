@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Past_Years_Same_Employer__c</fullName>
+    <defaultValue>false</defaultValue>
+    <description>The W-2s must be from one employer.</description>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <label>Past Years Same Employer</label>
+    <type>Checkbox</type>
+</CustomField>

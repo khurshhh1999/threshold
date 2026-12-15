@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Yearly_Otherwise__c</fullName>
+    <description>Label for a pay frequency with no published method.</description>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <label>Yearly Otherwise</label>
+    <length>255</length>
+    <required>false</required>
+    <type>Text</type>
+</CustomField>

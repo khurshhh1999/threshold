@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Past_Years_Count__c</fullName>
+    <description>W-2s needed for the years before the review year.</description>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <label>Past Years Count</label>
+    <precision>4</precision>
+    <required>false</required>
+    <scale>0</scale>
+    <type>Number</type>
+</CustomField>

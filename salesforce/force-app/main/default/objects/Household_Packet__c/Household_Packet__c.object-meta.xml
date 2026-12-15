@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>One household and the papers staff hold for it. Made-up sample data only.</description>
+    <label>Household Packet</label>
+    <nameField>
+        <label>Household Reference</label>
+        <type>Text</type>
+    </nameField>
+    <pluralLabel>Household Packets</pluralLabel>
+    <sharingModel>Private</sharingModel>
+</CustomObject>

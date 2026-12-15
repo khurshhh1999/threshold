@@ -1,0 +1,593 @@
+import type { PayFrequency } from "../extraction";
+import type { BenefitProgram, DocProgramId, IsoDate, PaperKind, PaperLabel, ValueField } from "./types";
+
+/**
+ * Document rules as data. The checker reads every outcome, age limit and
+ * multiplier from here, so changing a rule changes the answer. Nothing below
+ * has been confirmed by program staff.
+ */
+
+export const rulesVersion = "documents-2026-12-15.2";
+
+/** Fixed review date. Every age and window is measured from it. */
+export const reviewDate: IsoDate = "2026-12-15";
+const checkedOn: IsoDate = "2026-12-15";
+
+export type DocProgram = {
+  id: DocProgramId;
+  short: string;
+  name: string;
+  referenceOnly: boolean;
+  note?: string;
+};
+
+export const docPrograms: DocProgram[] = [
+  { id: "dc-liheap", short: "LIHEAP", name: "Energy Bill Assistance", referenceOnly: false },
+  { id: "dcseu-iq", short: "Efficiency", name: "Income-Qualified Efficiency Upgrades", referenceOnly: false },
+  { id: "dc-solar-for-all", short: "Solar", name: "Community Solar", referenceOnly: false },
+  {
+    id: "dc-lead-reduction",
+    short: "Lead",
+    name: "Lead Reduction",
+    referenceOnly: true,
+    note: "Not one of Threshold's six programs. Shown because it accepts W-2s.",
+  },
+];
+
+/** Threshold programs with no document rules yet. Nothing is invented for them. */
+export const programsWithoutRules = [
+  { id: "utility-discount", short: "Bill discount", text: "No document rules added yet" },
+  { id: "home-repair", short: "Home repair", text: "No document rules added yet" },
+  { id: "dc-wap", short: "Weatherization", text: "No document rules added yet" },
+] as const;
+
+type Source = {
+  sourceTitle: string;
+  url: string;
+  /** As precise as the source allows: a day, a month or a year. */
+  sourceDate: string | null;
+  /** Why there is no source date, when there isn't one. */
+  sourceDateNote?: string;
+  checkedOn: IsoDate;
+  caveat?: string;
+};
+
+const sources = {
+  liheapPlan: {
+    sourceTitle: "DC LIHEAP detailed model plan, FY27",
+    url: "https://doee.dc.gov/sites/default/files/dc/sites/doee/documents/DETAILED%20MODEL%20PLAN%20%28LIHEAP%29_10_01_2026-Final.pdf",
+    sourceDate: "2026-10-01",
+    checkedOn,
+  },
+  liheapFaq: {
+    sourceTitle: "DC LIHEAP FAQ, FY25",
+    url: "https://doee.dc.gov/sites/default/files/dc/sites/doee/service_content/attachments/LIHEAP%20FAQ%20FY%2025--10.1.24.pdf",
+    sourceDate: "2024-10-01",
+    checkedOn,
+    caveat: "FY25 wording, confirm it still applies",
+  },
+  liheapZeroIncome: {
+    sourceTitle: "DOEE Income Statement form (LIHEAP zero income)",
+    url: "https://doee.dc.gov/sites/default/files/dc/sites/doee/documents/Zero%20Income%20form%20%28LIHEAP%29.pdf",
+    sourceDate: null,
+    sourceDateNote: "No date recorded for this form",
+    checkedOn,
+  },
+  dcseu: {
+    sourceTitle: "DCSEU: how to qualify",
+    url: "https://www.dcseu.com/homeowners-renters/qualify",
+    sourceDate: null,
+    sourceDateNote: "Web page with no publication date recorded",
+    checkedOn,
+  },
+  solar: {
+    sourceTitle: "Solar for All income verification guidance",
+    url: "https://doee.dc.gov/sites/default/files/dc/sites/ddoe/service_content/attachments/Solar%20for%20All%20-%20Income%20Verification%20Guidance_3.1_update%20FINAL.pdf",
+    sourceDate: "2022-07",
+    checkedOn,
+    caveat: "July 2022 guidance, may have been replaced",
+  },
+  lead: {
+    sourceTitle: "Lead Reduction Program income and asset documentation guide",
+    url: "https://doee.dc.gov/sites/default/files/dc/sites/ddoe/service_content/attachments/LRP%20Income%20and%20Asset%20Documentation%20Guide.pdf",
+    sourceDate: "2021",
+    checkedOn,
+    caveat: "2021 guide, confirm before use",
+  },
+} satisfies Record<string, Source>;
+
+/**
+ * accepted: the paper counts when its terms are met.
+ * more_needed: right kind, never enough on its own.
+ * refused: published as not acceptable.
+ * ask: not named in the published documents. Not listed is not refused.
+ * supporting: needed alongside proof of income, never proof by itself.
+ * not_used: this program does not look at this kind of paper.
+ */
+export type RuleOutcome = "accepted" | "more_needed" | "refused" | "ask" | "supporting" | "not_used";
+
+export type RuleTerms = {
+  /** Values the program reads from the paper. A failed check on any of them goes to a person. */
+  uses: ValueField[];
+  /**
+   * Answer by age of the pay date or letter date, counting the review date as day 1.
+   * `assumption` is set when the limit is Threshold's reading rather than published.
+   */
+  age?: { bands: { withinDays: number; label: PaperLabel }[]; otherwise: PaperLabel; assumption?: string };
+  /** Every payday in the last N days needs a stub (LIHEAP). */
+  windowDays?: number;
+  /** Set when the window rule is Threshold's reading rather than published. */
+  windowAssumption?: string;
+  /** Pay periods per year the program publishes. Other frequencies get `otherwise`. */
+  yearly?: { perYear: Partial<Record<PayFrequency, number>>; otherwise: PaperLabel };
+  /** Stubs in a row needed from one job, and whether the Employment Verification Form must come too. */
+  consecutive?: { min: number; needsForm: boolean };
+  /** W-2s for the years before the review year, from one employer. */
+  pastYears?: { count: number; sameEmployer: boolean; needsForm: boolean };
+  /** The statement must cover the review date's calendar year. */
+  calendarYear?: boolean;
+  /** The letter alone satisfies the program for the whole household. */
+  coversHousehold?: boolean;
+};
+
+type RuleBase = Source & {
+  id: string;
+  program: DocProgramId;
+  reason: string;
+  quote?: string;
+  section?: string;
+  /** A published source that disagrees. Shown, never hidden. */
+  conflict?: string;
+  /** Other rules this answer also rests on, cited beside it. */
+  alsoCites?: string[];
+  confirmedByStaff: false;
+};
+
+export type PaperRule = RuleBase & {
+  role: "paper";
+  paper: PaperKind;
+  /** For benefit letters: which letters this rule covers. */
+  benefits?: BenefitProgram[];
+  outcome: RuleOutcome;
+  terms: RuleTerms;
+};
+
+export type CitationRule = RuleBase & { role: "citation" };
+
+export type ZeroIncomeRule = RuleBase & { role: "zero_income"; form: string };
+
+export type DocumentRule = PaperRule | CitationRule | ZeroIncomeRule;
+
+const categorical: BenefitProgram[] = ["SNAP", "TANF", "SSI"];
+
+/** Limits the checker applies across programs. Changing one here changes the answers. */
+export const policy = {
+  /** LIHEAP's window for gross pay, in days counting the review date as day 1. */
+  liheapWindowDays: 30,
+  /** LIHEAP: papers older than this don't count. */
+  liheapValidDays: 90,
+  /** Current income comes only from stubs paid within this many days (section 7). */
+  currentDays: 30,
+  /** A value read with less confidence than this goes to a person. */
+  minConfidence: 0.6,
+} as const;
+const { liheapWindowDays, liheapValidDays, currentDays } = policy;
+
+const windowAssumption =
+  "That every expected payday in the 30 days needs a stub is Threshold's assumption; the plan and FAQ don't say so.";
+const letterAgeAssumption =
+  "The 90-day limit for an award letter is Threshold's assumption, read from FAQ wording about a payroll stub or other proof.";
+
+const leadQuote =
+  "Most recent 4-6 consecutive paystubs, or W-2 forms for the past two years (only if with same employer)";
+
+export const documentRules: DocumentRule[] = [
+  // LIHEAP ------------------------------------------------------------------
+  {
+    ...sources.liheapPlan,
+    id: "liheap-pay-stub",
+    role: "paper",
+    program: "dc-liheap",
+    paper: "pay_stub",
+    outcome: "accepted",
+    section: "17.4",
+    reason:
+      "Pay stubs are ticked in the plan's list, and papers older than 90 days don't count. Threshold assumes every payday in the last 30 days needs a stub; that is not published.",
+    terms: {
+      uses: ["name", "gross", "payDate", "frequency"],
+      age: {
+        bands: [
+          { withinDays: liheapWindowDays, label: "usable" },
+          { withinDays: liheapValidDays, label: "more_needed" },
+        ],
+        otherwise: "not_usable",
+      },
+      windowDays: liheapWindowDays,
+      windowAssumption,
+    },
+    alsoCites: ["liheap-period"],
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.liheapFaq,
+    id: "liheap-period",
+    role: "citation",
+    program: "dc-liheap",
+    reason: "Income is the gross pay for the last 30 days, on papers from the last 90 days.",
+    quote: "current gross income for the last 30 days and is valid within the last 90 days.",
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.liheapPlan,
+    id: "liheap-w2",
+    role: "paper",
+    program: "dc-liheap",
+    paper: "w2",
+    outcome: "ask",
+    section: "17.4",
+    reason: "W-2s aren't named in the plan's list and tax statements are not ticked. A person decides.",
+    terms: { uses: [] },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.liheapPlan,
+    id: "liheap-social-security",
+    role: "paper",
+    program: "dc-liheap",
+    paper: "benefit_letter",
+    benefits: ["SOCIAL_SECURITY"],
+    outcome: "accepted",
+    section: "17.4",
+    reason:
+      "Social Security award letters are ticked in the plan's list. Threshold assumes the letter must be from the last 90 days, reading the FAQ's wording about a payroll stub or other proof; that is not published for letters.",
+    terms: {
+      uses: ["name", "monthlyAmount", "letterDate"],
+      age: {
+        bands: [{ withinDays: liheapValidDays, label: "usable" }],
+        otherwise: "not_usable",
+        assumption: letterAgeAssumption,
+      },
+    },
+    alsoCites: ["liheap-period"],
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.liheapPlan,
+    id: "liheap-categorical",
+    role: "paper",
+    program: "dc-liheap",
+    paper: "benefit_letter",
+    benefits: categorical,
+    outcome: "more_needed",
+    section: "1.4a",
+    reason:
+      "SNAP, TANF or SSI settles income eligibility but not the paperwork. Income papers are still needed.",
+    quote:
+      "Categorical eligibility is used only to confirm income eligibility and does not alter benefit levels, documentation standards, or processing requirements.",
+    terms: { uses: ["name", "benefitProgram"] },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.liheapPlan,
+    id: "liheap-own-letter",
+    role: "paper",
+    program: "dc-liheap",
+    paper: "benefit_letter",
+    benefits: ["LIHEAP"],
+    outcome: "not_used",
+    section: "17.4",
+    reason: "A past LIHEAP letter is not one of the plan's income papers.",
+    terms: { uses: [] },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.liheapPlan,
+    id: "liheap-employment-form",
+    role: "paper",
+    program: "dc-liheap",
+    paper: "employment_verification",
+    outcome: "not_used",
+    section: "17.4",
+    reason:
+      "The Employment Verification Form supports pay papers for Lead Reduction. It is not proof of income.",
+    terms: { uses: [] },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.liheapZeroIncome,
+    id: "liheap-zero-income",
+    role: "zero_income",
+    program: "dc-liheap",
+    form: "DOEE's signed, notarized Income Statement form",
+    reason: "A household with no income signs DOEE's Income Statement form before a notary.",
+    confirmedByStaff: false,
+  },
+
+  // Efficiency (DCSEU) ------------------------------------------------------
+  {
+    ...sources.dcseu,
+    id: "dcseu-pay-stub",
+    role: "paper",
+    program: "dcseu-iq",
+    paper: "pay_stub",
+    outcome: "accepted",
+    reason:
+      "Pay stubs are accepted for every earner. The page doesn't say how recent, so paid in the last 30 days counts as current and older goes to a person.",
+    terms: {
+      uses: ["name", "gross", "payDate"],
+      age: { bands: [{ withinDays: currentDays, label: "usable" }], otherwise: "ask" },
+    },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.dcseu,
+    id: "dcseu-w2",
+    role: "paper",
+    program: "dcseu-iq",
+    paper: "w2",
+    outcome: "refused",
+    reason: "DCSEU does not accept W-2s as proof of income.",
+    quote:
+      "1040s and 1099s are only acceptable documents for proof of self-employment income. All other tax documents, including W2s are not acceptable for proof of income.",
+    terms: { uses: [] },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.dcseu,
+    id: "dcseu-benefit-letter",
+    role: "paper",
+    program: "dcseu-iq",
+    paper: "benefit_letter",
+    benefits: [...categorical, "LIHEAP"],
+    outcome: "accepted",
+    reason: "A certification letter for SNAP, TANF, SSI, LIHEAP or another listed program is accepted.",
+    terms: { uses: ["name", "benefitProgram"], coversHousehold: true },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.dcseu,
+    id: "dcseu-social-security",
+    role: "paper",
+    program: "dcseu-iq",
+    paper: "benefit_letter",
+    benefits: ["SOCIAL_SECURITY"],
+    outcome: "ask",
+    reason:
+      "Social Security income is listed under account statements. An award letter isn't named, so a person decides.",
+    terms: { uses: [] },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.dcseu,
+    id: "dcseu-employment-form",
+    role: "paper",
+    program: "dcseu-iq",
+    paper: "employment_verification",
+    outcome: "not_used",
+    reason:
+      "The Employment Verification Form supports pay papers for Lead Reduction. It is not proof of income.",
+    terms: { uses: [] },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.dcseu,
+    id: "dcseu-zero-income",
+    role: "zero_income",
+    program: "dcseu-iq",
+    form: "the Income Affidavit, which DOEE must approve",
+    reason: "A household with no income completes the Income Affidavit. DOEE must approve it.",
+    confirmedByStaff: false,
+  },
+
+  // Solar for All -------------------------------------------------------------
+  {
+    ...sources.solar,
+    id: "solar-pay-stub",
+    role: "paper",
+    program: "dc-solar-for-all",
+    paper: "pay_stub",
+    outcome: "accepted",
+    reason:
+      "A current pay stub. The gross is multiplied by 26 or 24 by pay period. Weekly and monthly pay have no published method, so a person decides.",
+    quote:
+      "will multiply the gross total amount on the paycheck/paystub by 26 or 24, depending on the length of the pay period.",
+    terms: {
+      uses: ["name", "gross", "payDate", "frequency"],
+      age: { bands: [{ withinDays: currentDays, label: "usable" }], otherwise: "ask" },
+      yearly: { perYear: { biweekly: 26, semimonthly: 24 }, otherwise: "ask" },
+    },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.solar,
+    id: "solar-social-security",
+    role: "paper",
+    program: "dc-solar-for-all",
+    paper: "benefit_letter",
+    benefits: ["SOCIAL_SECURITY"],
+    outcome: "accepted",
+    reason:
+      "A Social Security statement from the current calendar year. The gross monthly amount is multiplied by 12.",
+    terms: {
+      uses: ["name", "monthlyAmount", "benefitYear"],
+      calendarYear: true,
+      yearly: { perYear: { monthly: 12 }, otherwise: "ask" },
+    },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.solar,
+    id: "solar-benefit-letter",
+    role: "paper",
+    program: "dc-solar-for-all",
+    paper: "benefit_letter",
+    benefits: [...categorical, "LIHEAP"],
+    outcome: "accepted",
+    reason: "Proof of SNAP, TANF, SSI or LIHEAP from the past year is enough without pay papers.",
+    terms: {
+      uses: ["name", "benefitProgram", "letterDate"],
+      age: { bands: [{ withinDays: 365, label: "usable" }], otherwise: "not_usable" },
+      coversHousehold: true,
+    },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.solar,
+    id: "solar-w2",
+    role: "paper",
+    program: "dc-solar-for-all",
+    paper: "w2",
+    outcome: "ask",
+    reason: "W-2s are not listed. A person decides.",
+    conflict: "DCSEU's page also covers Solar for All and refuses W-2s.",
+    terms: { uses: [] },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.solar,
+    id: "solar-employment-form",
+    role: "paper",
+    program: "dc-solar-for-all",
+    paper: "employment_verification",
+    outcome: "not_used",
+    reason:
+      "The Employment Verification Form supports pay papers for Lead Reduction. It is not proof of income.",
+    terms: { uses: [] },
+    confirmedByStaff: false,
+  },
+
+  // Lead Reduction (reference only) -------------------------------------------
+  {
+    ...sources.lead,
+    id: "lead-pay-stub",
+    role: "paper",
+    program: "dc-lead-reduction",
+    paper: "pay_stub",
+    outcome: "accepted",
+    reason:
+      "Four to six pay stubs in a row from each job, with the first page of the Employment Verification Form.",
+    quote: leadQuote,
+    terms: { uses: ["name", "employer", "gross", "payDate"], consecutive: { min: 4, needsForm: true } },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.lead,
+    id: "lead-w2",
+    role: "paper",
+    program: "dc-lead-reduction",
+    paper: "w2",
+    outcome: "accepted",
+    reason:
+      "W-2s for the past two years from the same employer, with the first page of the Employment Verification Form.",
+    quote: leadQuote,
+    terms: {
+      uses: ["name", "gross", "taxYear", "employer"],
+      pastYears: { count: 2, sameEmployer: true, needsForm: true },
+    },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.lead,
+    id: "lead-employment-form",
+    role: "paper",
+    program: "dc-lead-reduction",
+    paper: "employment_verification",
+    outcome: "supporting",
+    reason:
+      "The first page of the Employment Verification Form goes with pay stubs or W-2s. It is not proof of income by itself.",
+    terms: { uses: ["name", "employer"] },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.lead,
+    id: "lead-award-letter",
+    role: "paper",
+    program: "dc-lead-reduction",
+    paper: "benefit_letter",
+    benefits: ["SOCIAL_SECURITY", "SSI", "TANF"],
+    outcome: "accepted",
+    reason:
+      "The guide lists Social Security, SSI and TANF letters as proof of unearned income when they show the gross amount and how often it is paid.",
+    terms: { uses: ["name", "monthlyAmount", "frequency"] },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.lead,
+    id: "lead-benefit-letter",
+    role: "paper",
+    program: "dc-lead-reduction",
+    paper: "benefit_letter",
+    benefits: ["SNAP", "LIHEAP"],
+    outcome: "not_used",
+    reason: "No shortcut through other benefits.",
+    terms: { uses: [] },
+    confirmedByStaff: false,
+  },
+  {
+    ...sources.lead,
+    id: "lead-zero-income",
+    role: "zero_income",
+    program: "dc-lead-reduction",
+    form: "a notarized Income Affidavit",
+    reason: "A household with no income signs an Income Affidavit before a notary.",
+    confirmedByStaff: false,
+  },
+];
+
+/** What each program asks of a household with no income. Solar publishes nothing. */
+export const zeroIncome: Record<DocProgramId, { ruleId: string } | { ruleId: null; note: string }> = {
+  "dc-liheap": { ruleId: "liheap-zero-income" },
+  "dcseu-iq": { ruleId: "dcseu-zero-income" },
+  "dc-solar-for-all": { ruleId: null, note: "Solar's guidance names no zero-income form. A person decides." },
+  "dc-lead-reduction": { ruleId: "lead-zero-income" },
+};
+
+export const openQuestions = [
+  "Do LIHEAP's 30-day and 90-day rules still apply for FY27?",
+  "Is the July 2022 Solar guidance still in force?",
+  "Does SNAP alone qualify a household for weatherization?",
+  "Does DCSEU accept a Social Security award letter?",
+  "Who owns each rule and reviews it when a program changes?",
+] as const;
+
+export const assumptions = [
+  "The review date is fixed at 15 December 2026. The 30-day window is 16 November to 15 December, inclusive. Both date tests use the pay date.",
+  "LIHEAP's 30 days are covered when every expected payday in the window has a stub. The plan and FAQ don't say this.",
+  "LIHEAP's 90-day limit is FAQ wording about a payroll stub or other proof. Applying it to Social Security award letters is Threshold's reading.",
+  "The LIHEAP plan asks for income documentation for all adult household members. Threshold records household size but not ages, so a person must confirm that no one else has income.",
+  "Every person listed with the papers needs their own income papers before any total is shown.",
+  "Papers dated after the review date, two different stubs for one payday, a printed pay frequency that disagrees with the reading, and values read with confidence below 0.6 all go to a person.",
+  "A copy of the same stub or letter is counted once. Of several Social Security letters for one person, only the newest is used.",
+  "A paper with a problem holds a program only when it could change that program's answer. A current pay stub always could.",
+  "Twice-a-month and monthly pay may move to the weekday before a weekend payday, and month-end pay may fall on the 28th to the 31st.",
+  "Efficiency and Solar don't say how recent a stub must be. Paid in the last 30 days counts as current; older goes to a person.",
+  "A name mismatch always goes to a person. That's caution, not a published rule.",
+  "Days are counted with the review date as day 1, so 16 November is day 30 and 17 September is day 90.",
+  "Efficiency and Solar need one current stub from each job.",
+  "Lead's guide gives no age for its most recent stubs, so Lead does not age them. Stubs are in a row when they fall on consecutive paydays of the job's pay frequency. While the frequency is unsettled, stubs are in a row when no gap is longer than one and a half times the shortest.",
+  "With only one pay date, the printed pay frequency can't be compared with the gaps, so it is used as read.",
+  "A Social Security letter counts as one month's gross toward LIHEAP's 30 days.",
+] as const;
+
+export function ruleById(id: string, rules: DocumentRule[] = documentRules) {
+  const rule = rules.find((r) => r.id === id);
+  if (!rule) throw new Error(`Unknown document rule ${id}`);
+  return rule;
+}
+
+export function paperRule(
+  program: DocProgramId,
+  paper: PaperKind,
+  benefit: BenefitProgram | null,
+  rules: DocumentRule[] = documentRules,
+): PaperRule {
+  const found = rules.find(
+    (r): r is PaperRule =>
+      r.role === "paper" &&
+      r.program === program &&
+      r.paper === paper &&
+      (paper !== "benefit_letter" || (!!benefit && !!r.benefits?.includes(benefit))),
+  );
+  if (!found) throw new Error(`No ${program} rule for ${paper}${benefit ? ` (${benefit})` : ""}`);
+  return found;
+}

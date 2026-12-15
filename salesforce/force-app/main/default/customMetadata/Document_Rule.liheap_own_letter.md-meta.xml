@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>liheap-own-letter</label>
+    <protected>false</protected>
+    <values>
+        <field>Benefits__c</field>
+        <value xsi:type="xsd:string">LIHEAP</value>
+    </values>
+    <values>
+        <field>Calendar_Year__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Checked_On__c</field>
+        <value xsi:type="xsd:string">2026-12-15</value>
+    </values>
+    <values>
+        <field>Confirmed_By_Staff__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Consecutive_Needs_Form__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Covers_Household__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Outcome__c</field>
+        <value xsi:type="xsd:string">not_used</value>
+    </values>
+    <values>
+        <field>Paper__c</field>
+        <value xsi:type="xsd:string">benefit_letter</value>
+    </values>
+    <values>
+        <field>Past_Years_Needs_Form__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Past_Years_Same_Employer__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Program__c</field>
+        <value xsi:type="xsd:string">dc-liheap</value>
+    </values>
+    <values>
+        <field>Reason__c</field>
+        <value xsi:type="xsd:string">A past LIHEAP letter is not one of the plan's income papers.</value>
+    </values>
+    <values>
+        <field>Role__c</field>
+        <value xsi:type="xsd:string">paper</value>
+    </values>
+    <values>
+        <field>Rule_Id__c</field>
+        <value xsi:type="xsd:string">liheap-own-letter</value>
+    </values>
+    <values>
+        <field>Rules_Version__c</field>
+        <value xsi:type="xsd:string">documents-2026-12-15.2</value>
+    </values>
+    <values>
+        <field>Section__c</field>
+        <value xsi:type="xsd:string">17.4</value>
+    </values>
+    <values>
+        <field>Sort_Order__c</field>
+        <value xsi:type="xsd:double">6</value>
+    </values>
+    <values>
+        <field>Source_Date__c</field>
+        <value xsi:type="xsd:string">2026-10-01</value>
+    </values>
+    <values>
+        <field>Source_Title__c</field>
+        <value xsi:type="xsd:string">DC LIHEAP detailed model plan, FY27</value>
+    </values>
+    <values>
+        <field>Source_URL__c</field>
+        <value xsi:type="xsd:string">https://doee.dc.gov/sites/default/files/dc/sites/doee/documents/DETAILED%20MODEL%20PLAN%20%28LIHEAP%29_10_01_2026-Final.pdf</value>
+    </values>
+</CustomMetadata>

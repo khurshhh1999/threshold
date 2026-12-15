@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>Log entry saved when a request is approved. Approving sends nothing.</description>
+    <label>Document Check</label>
+    <nameField>
+        <displayFormat>LOG-{000000}</displayFormat>
+        <label>Log Number</label>
+        <type>AutoNumber</type>
+    </nameField>
+    <pluralLabel>Document Checks</pluralLabel>
+    <sharingModel>ControlledByParent</sharingModel>
+</CustomObject>

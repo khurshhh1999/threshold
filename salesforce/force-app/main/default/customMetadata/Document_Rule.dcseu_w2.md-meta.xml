@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>dcseu-w2</label>
+    <protected>false</protected>
+    <values>
+        <field>Calendar_Year__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Checked_On__c</field>
+        <value xsi:type="xsd:string">2026-12-15</value>
+    </values>
+    <values>
+        <field>Confirmed_By_Staff__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Consecutive_Needs_Form__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Covers_Household__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Outcome__c</field>
+        <value xsi:type="xsd:string">refused</value>
+    </values>
+    <values>
+        <field>Paper__c</field>
+        <value xsi:type="xsd:string">w2</value>
+    </values>
+    <values>
+        <field>Past_Years_Needs_Form__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Past_Years_Same_Employer__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Program__c</field>
+        <value xsi:type="xsd:string">dcseu-iq</value>
+    </values>
+    <values>
+        <field>Quote__c</field>
+        <value xsi:type="xsd:string">1040s and 1099s are only acceptable documents for proof of self-employment income. All other tax documents, including W2s are not acceptable for proof of income.</value>
+    </values>
+    <values>
+        <field>Reason__c</field>
+        <value xsi:type="xsd:string">DCSEU does not accept W-2s as proof of income.</value>
+    </values>
+    <values>
+        <field>Role__c</field>
+        <value xsi:type="xsd:string">paper</value>
+    </values>
+    <values>
+        <field>Rule_Id__c</field>
+        <value xsi:type="xsd:string">dcseu-w2</value>
+    </values>
+    <values>
+        <field>Rules_Version__c</field>
+        <value xsi:type="xsd:string">documents-2026-12-15.2</value>
+    </values>
+    <values>
+        <field>Sort_Order__c</field>
+        <value xsi:type="xsd:double">10</value>
+    </values>
+    <values>
+        <field>Source_Date_Note__c</field>
+        <value xsi:type="xsd:string">Web page with no publication date recorded</value>
+    </values>
+    <values>
+        <field>Source_Title__c</field>
+        <value xsi:type="xsd:string">DCSEU: how to qualify</value>
+    </values>
+    <values>
+        <field>Source_URL__c</field>
+        <value xsi:type="xsd:string">https://www.dcseu.com/homeowners-renters/qualify</value>
+    </values>
+</CustomMetadata>

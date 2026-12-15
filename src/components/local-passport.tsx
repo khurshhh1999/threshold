@@ -18,8 +18,12 @@ function readStored() {
   }
 }
 
-/** Households added in intake live only in this browser, so their passport is read here. */
-export default function LocalPassport({ token }: { token: string }) {
+/**
+ * Households added in intake live only in this browser, so their passport is read here.
+ * A seeded household passes its seed as `initial`: that is the server render, and a
+ * version saved in this browser (for example with a confirmed income) replaces it after.
+ */
+export default function LocalPassport({ token, initial }: { token: string; initial?: Household }) {
   // undefined means the server render, before the browser's records can be read.
   const stored = useSyncExternalStore(subscribe, readStored, () => undefined);
   const household = useMemo(() => {
@@ -32,6 +36,8 @@ export default function LocalPassport({ token }: { token: string }) {
     }
   }, [stored, token]);
 
+  if (household) return <PassportView household={household} />;
+  if (initial) return <PassportView household={initial} />;
   if (stored === undefined) return <main className="passport" />;
-  return household ? <PassportView household={household} /> : <PassportNotFound />;
+  return <PassportNotFound />;
 }
