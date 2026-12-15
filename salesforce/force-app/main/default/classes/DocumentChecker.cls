@@ -1204,7 +1204,7 @@ public with sharing class DocumentChecker {
             }
             String label = band != null ? rule.ageLabels[band] : rule.ageOtherwise;
             if (label != 'usable') {
-                String what = w.kind() == 'pay_stub' ? 'Paid' : 'Dated';
+                String what = w.kind() == 'pay_stub' ? 'Pay stub paid' : 'Dated';
                 String limitText = band != null
                     ? 'outside the last ' + String.valueOf(rule.windowDays != null ? rule.windowDays : rule.ageDays[0]) + ' days'
                     : 'older than ' + String.valueOf(rule.ageDays[rule.ageDays.size() - 1]) + ' days';
