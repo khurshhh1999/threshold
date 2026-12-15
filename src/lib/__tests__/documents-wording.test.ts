@@ -9,6 +9,7 @@ import {
   buildRequestTemplate,
   composeRequest,
   requestSignature,
+  wordingInput,
   safeEmployer,
   verifyWording,
   type RequestWording,
@@ -207,6 +208,79 @@ describe("request template, shaped for the household", () => {
     expect(zero.map((l) => l.referenceOnly)).toEqual([false, false, false, false, true]);
     expect(zero.at(-1)!.programs).toEqual(["dc-lead-reduction"]);
     for (const c of documentCases) expect(templateOf(c.ref).text, c.ref).not.toMatch(/reference only/i);
+  });
+});
+
+describe("wording seen from real Claude responses", () => {
+  const wordingFor = (ref: string, opening: string, texts: string[]): RequestWording => ({
+    opening,
+    items: itemsOf(ref).map((item, i) => ({ id: item.id, text: texts[i] })),
+  });
+
+  it("accepts an ordinary sentence opener such as 'Last,' but not an unknown name", () => {
+    const good = (lead: string) =>
+      wordingFor("0027", "Thank you for taking the time to work through this with us.", [
+        "Please send us two more pay stubs in a row, paid on 30 Oct 2026 and 13 Nov 2026, from Larkspur Linen " +
+          `Service. ${lead} please send the first page of the Employment Verification Form. Both are for lead repairs.`,
+      ]);
+    expect(verifyWording(itemsOf("0027"), good("Last,")).ok).toBe(true);
+    expect(verifyWording(itemsOf("0027"), good("Also,")).ok).toBe(true);
+    expect(verifyWording(itemsOf("0027"), good("Last, Jordan,")).ok).toBe(false);
+    expect(verifyWording(itemsOf("0027"), good("Lastly, by Friday,")).ok).toBe(false);
+    expect(verifyWording(itemsOf("0027"), good("Last, you will be approved, so")).ok).toBe(false);
+  });
+
+  it("accepts an opening that names help the request is for, not other help", () => {
+    const items = itemsOf("0058");
+    const { wording } = templateOf("0058");
+    const opening = (o: string) => ({ ...wording, opening: o });
+    expect(verifyWording(items, opening("We are glad to help with your energy bill help request.")).ok).toBe(true);
+    expect(verifyWording(items, opening("We are glad to help with your weatherization request.")).ok).toBe(false);
+    expect(verifyWording(itemsOf("0027"), opening("We are glad to help with community solar.")).ok).toBe(false);
+    expect(verifyWording(items, opening("We are glad to help with your two requests.")).ok).toBe(false);
+  });
+
+  it("gives Claude the household's own lines for a zero-income item, without staff wording", () => {
+    const sent = JSON.stringify(wordingInput(itemsOf("0081"), { noPapers: true }));
+    expect(sent).not.toMatch(/reference only|a person decides|If no, for /);
+    expect(sent).toContain("there is no form to send, so please tell the person helping you");
+    expect(sent).toContain("a notarized Income Affidavit");
+  });
+
+  it("accepts real zero-income wording and rejects 'a person will decide' or 'reference only'", () => {
+    const text = (solar: string, lead: string) =>
+      "If you have income, please send a pay stub for every payday from 16 Nov 2026 to 15 Dec 2026, or a 2026 " +
+      "Social Security award letter dated 17 Sep 2026 or later. This is needed for energy bill help, home energy " +
+      "upgrades, community solar, and lead repairs. If no one in your home has income, please send DOEE's signed, " +
+      "notarized Income Statement form for energy bill help. For home energy upgrades, please send the Income " +
+      `Affidavit, which DOEE must approve. For community solar, ${solar} For lead repairs, ${lead}`;
+    const check = (solar: string, lead: string) =>
+      verifyWording(itemsOf("0081"), wordingFor("0081", "Thank you for working with us on this.", [text(solar, lead)]), {
+        noPapers: true,
+      }).ok;
+    const solar = "there is no form to send, so please tell the person helping you.";
+    const lead = "please send a notarized Income Affidavit.";
+    expect(check(solar, lead)).toBe(true);
+    expect(check("there is no published form, so a person will decide what to use.", lead)).toBe(false);
+    expect(check(solar, "this is for reference only, so please send a notarized Income Affidavit.")).toBe(false);
+    expect(check(solar, "please send an Income Affidavit.")).toBe(false);
+  });
+
+  it("still rejects 'must' and a dropped employer in otherwise accepted 0107 wording", () => {
+    const a =
+      "Please send us two more pay stubs in a row, paid on 30 Oct and 13 Nov 2026. These are needed for the lead " +
+      "repairs request. Please also send the first page of the Employment Verification Form from Thistledown Grocers.";
+    const b = (readable: string) =>
+      "Please send us both pages of the pay stub paid on 11 Dec 2026 from Marrowbone Print Shop. " +
+      `${readable} This is for energy bill help, home energy upgrades, community solar, and lead repairs. ` +
+      "Please also send the pay stub paid on 27 Nov 2026. This is for energy bill help and lead repairs. Please send " +
+      "two more pay stubs in a row, paid on 30 Oct and 13 Nov 2026. These are for lead repairs. Last, please send " +
+      "the first page of the Employment Verification Form. This is also for lead repairs.";
+    const opening = "Thank you for taking the time to work through these papers with us.";
+    const ok = (texts: string[]) => verifyWording(itemsOf("0107"), wordingFor("0107", opening, texts)).ok;
+    expect(ok([a, b("The gross pay and the deductions total need to be easy to read.")])).toBe(true);
+    expect(ok([a, b("The gross pay and the deductions total must be readable.")])).toBe(false);
+    expect(ok([a.replace(" from Thistledown Grocers", ""), b("The gross pay and the deductions total need to be easy to read.")])).toBe(false);
   });
 });
 

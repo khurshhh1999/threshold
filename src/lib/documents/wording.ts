@@ -354,9 +354,10 @@ export function wordingInput(items: NeedItem[], context: WordingContext = {}) {
         id: item.id,
         addressedTo: a.you ? "you" : (a.who ?? "another person in the home"),
         employer: a.employer,
-        asks: (item.kind === "income_or_zero" ? item.parts : a.asks).map((p) => ({
-          text: p.text,
-          for: p.programs.map((id) => plainProgram[id]),
+        // The household's own lines, not the checker's staff wording ("Lead (reference only)", "a person decides").
+        asks: templateItem(a).lines.map((l) => ({
+          text: l.text.replace(/ \(for [^)]*\)$/, ""),
+          for: l.programs.map((id) => plainProgram[id]),
         })),
         ...(item.kind === "member_income" && {
           alsoSay: "If this person has no income, ask the household to tell the person helping them.",
@@ -485,7 +486,8 @@ const starters = new Set(
     "each any all both when once send bring include make ask let our us copies copy as at in on of with so then " +
     "here there what which how just only most more recent finally first second after before because since or but " +
     "no yes even every they their them can could would may might do does is are was be have has not kindly good " +
-    "sure one another anyone someone some besides lastly next pay"
+    "sure one another anyone someone some besides lastly next pay last also could would note keep make use " +
+    "attach share give show check remember while where why who whose by into until than"
   ).split(" "),
 );
 
@@ -545,6 +547,8 @@ function checkItem(a: About, text: string, others: About[], context: WordingCont
   const names = strangeNames(said, allowed);
   if (names.length) say(`a name that isn't in the item (${names.slice(0, 3).join(", ")})`);
 
+  // Staff-only words, even when copied from the checker's parts.
+  if (/\breference only\b/i.test(said)) say("staff-only wording");
   const own = removeAll(said, [...a.need, ...a.parts, ...a.forms]);
   for (const why of forbiddenIn(own)) say(why);
   if (context.noPapers && thanksForPapers.test(own)) say("thanks for papers that were never sent");
@@ -574,8 +578,11 @@ export function verifyWording(items: NeedItem[], input: unknown, context: Wordin
   if (!open || open.length > 200 || /\n/.test(wording.opening)) reasons.push("opening: not one short line");
   const all = items.map(about);
   const o = facts(open);
-  if (o.papers.size || o.dates.size || o.months.size || o.years.size || o.numbers.size || o.oddDates || o.programs.size)
+  if (o.papers.size || o.dates.size || o.months.size || o.years.size || o.numbers.size || o.oddDates)
     reasons.push("opening: has facts in it");
+  // A general word for the help asked about is fine; a program no item asks for is not.
+  const asked = new Set<string>(items.flatMap((i) => i.programs));
+  if (extra(o.programs, asked).length) reasons.push("opening: a program that isn't in the request");
   if (all.some((a) => (a.employer && contains(open, a.employer)) || (a.who && contains(open, a.who))))
     reasons.push("opening: names an employer or person");
   if (strangeNames(open, new Set()).length) reasons.push("opening: has a name in it");

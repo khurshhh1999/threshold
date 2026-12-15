@@ -81,7 +81,7 @@ const wordSystem =
   "text word for word. Name the employer when one is given, and the person when addressedTo is a name. " +
   "Add nothing else: no other papers, dates, numbers, names, amounts or programs; no links, phone numbers, " +
   "emails or addresses; no deadlines or time limits; no promises, and nothing about whether anyone " +
-  "qualifies or is approved. Never use the word 'will'. No em dashes, exclamation marks, lists or markdown. " +
+  "qualifies or is approved. Never use the words 'will' or 'must'. No em dashes, exclamation marks, lists or markdown. " +
   "The opening is one short friendly sentence with no facts in it. If 'received' says nothing has been " +
   "received, do not thank the household for papers or say they sent any. " +
   "Call record_request_wording exactly once.";
