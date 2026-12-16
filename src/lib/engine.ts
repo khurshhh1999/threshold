@@ -69,13 +69,21 @@ export type Result = {
   checks: Check[];
   assumption?: boolean;
 };
+/** Benefits that meet the Efficiency program's income test by themselves. */
 export const categoricalBenefits = [
+  "SNAP",
+  "TANF",
   "SSI",
   "LIHEAP",
   "CRIAC_CAP",
   "LRP",
   "UTILITY_DISCOUNT",
 ] as const;
+/**
+ * Benefits that meet the income test for LIHEAP (FY27 plan, question 1.4) and
+ * Solar for All (2022 guidance). Weatherization is left out: sources disagree.
+ */
+export const incomeBenefits = ["SNAP", "TANF", "SSI"] as const;
 export function fpg(size: number) {
   return 15960 + Math.max(0, size - 1) * 5680;
 }
@@ -87,15 +95,15 @@ export function smi(size: number) {
         : 1.32 + 0.03 * (size - 6)),
   );
 }
-export function ami(size: number) {
-  return (
-    Math.ceil(
-      (131100 *
-        (size <= 4 ? [0.0, 0.7, 0.8, 0.9, 1][size] : 1 + 0.1 * (size - 4))) /
-        50,
-    ) * 50
-  );
-}
+const amiFrom = (base: number, size: number) =>
+  Math.ceil(
+    (base * (size <= 4 ? [0.0, 0.7, 0.8, 0.9, 1][size] : 1 + 0.1 * (size - 4))) /
+      50,
+  ) * 50;
+/** 80% AMI limits from DCSEU's table, effective July 2026. */
+export const ami = (size: number) => amiFrom(132900, size);
+/** The earlier base, kept only so the seeded households never change. */
+const seedAmi = (size: number) => amiFrom(131100, size);
 const tri = (checks: Check[], mode: "all" | "any"): boolean | null => {
   const values = checks.map((c) => c.pass);
   if (mode === "all") {
@@ -134,8 +142,23 @@ export function evaluate(h: Household): Result[] {
     pass: h.deferrals.length > 0,
   };
 
-  const liheapChecks = [resident, incomeCheck(smiLimit, "60% SMI")];
-  const liheap = toOutcome(tri(liheapChecks, "all"));
+  const incomeBenefitsHeld = h.benefits.filter((b) =>
+    (incomeBenefits as readonly string[]).includes(b),
+  );
+  const incomeBenefit: Check = {
+    label: incomeBenefitsHeld.length
+      ? `Receives a benefit that meets the income test (${incomeBenefitsHeld.join(", ")})`
+      : "Receives a benefit that meets the income test (SNAP, TANF, SSI)",
+    pass: incomeBenefitsHeld.length > 0,
+  };
+
+  const liheapPath: Check[] = [incomeCheck(smiLimit, "60% SMI"), incomeBenefit];
+  const liheapChecks: Check[] = [
+    resident,
+    { label: "Either income or benefit path is met", pass: tri(liheapPath, "any") },
+    ...liheapPath.map((c) => ({ ...c, label: "  · " + c.label })),
+  ];
+  const liheap = toOutcome(tri(liheapChecks.slice(0, 2), "all"));
 
   const discountChecks: Check[] = [
     resident,
@@ -182,7 +205,7 @@ export function evaluate(h: Household): Result[] {
     {
       label: benefitsHeld.length
         ? `Receives a qualifying benefit (${benefitsHeld.join(", ")})`
-        : "Receives a qualifying benefit (SSI, LIHEAP, CRIAC CAP, LRP, utility discount)",
+        : "Receives a qualifying benefit (SNAP, TANF, SSI, LIHEAP, CRIAC CAP, LRP, utility discount)",
       pass: benefitsHeld.length > 0,
     },
   ];
@@ -199,11 +222,12 @@ export function evaluate(h: Household): Result[] {
       label: "LIHEAP certified within the past 12 months",
       pass: h.certified,
     },
+    incomeBenefit,
   ];
   const solarChecks: Check[] = [
     resident,
     utility,
-    { label: "Either income or LIHEAP path is met", pass: tri(solarPath, "any") },
+    { label: "One of the income, LIHEAP or benefit paths is met", pass: tri(solarPath, "any") },
     ...solarPath.map((c) => ({ ...c, label: "  · " + c.label })),
   ];
   const solar = toOutcome(tri(solarChecks.slice(0, 3), "all"));
@@ -387,7 +411,7 @@ export function seed(): Household[] {
       const drawn = Math.round(
         ((high?.avgIncome ?? 0) * (0.8 + vary() * 0.4) * sizeMultiplier) / 10,
       ) * 10;
-      const floor = Math.round((ami(size) * (1.15 + vary() * 0.3)) / 10) * 10;
+      const floor = Math.round((seedAmi(size) * (1.15 + vary() * 0.3)) / 10) * 10;
       household.income = Math.max(drawn, floor);
       household.benefits = [];
       household.certified = false;

@@ -4,7 +4,7 @@ import { categoricalBenefits, evaluate, programs, seed } from "@/lib/engine";
 import { errorType, explainWithClaude, ruleSummary, UsageLimitError } from "@/server/claude";
 import { clientIp, readCapped, sameOrigin } from "@/server/request";
 
-const benefit = z.enum(["SNAP", "TANF", ...categoricalBenefits]);
+const benefit = z.enum(categoricalBenefits);
 const requestSchema = z.object({
   programId: z.enum(programs.map((p) => p.id) as [string, ...string[]]),
   household: z.object({

@@ -29,4 +29,10 @@ The document checker uses these published sources, checked on December 15, 2026.
 
 Where a program's documents do not mention a paper, the app says "Ask a person", not "refused". Threshold's own working assumptions, such as the fixed review date and how paydays are counted, are labelled as assumptions on the Programs & rules page.
 
-The 80% AMI limits in the eligibility engine have not been changed by this feature. DCSEU's page now lists higher limits, effective July 2026 ($93,050 for one person to $186,100 for eight).
+## Income limits and benefits in the eligibility engine
+
+- **80% AMI limits:** DCSEU's table, effective July 2026: $93,050, $106,350, $119,650, $132,900, $146,200, $159,500, $172,800 and $186,100 for one to eight people. Larger households use the same formula, which is not published. The sample households were generated with the earlier limits and have not changed.
+- **LIHEAP:** SNAP, TANF or SSI meets the income test (FY27 detailed model plan, question 1.4).
+- **Efficiency:** SNAP, TANF and SSI are on DCSEU's list of qualifying programs.
+- **Solar:** SNAP, TANF and SSI are listed in DOEE's July 2022 guidance, which may have been replaced.
+- **Weatherization:** unchanged. The FY27 plan counts SNAP, while an older DC page says SNAP alone is not enough.

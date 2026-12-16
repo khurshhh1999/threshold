@@ -29,16 +29,18 @@ describe("rule traces", () => {
       expect(result.checks.every((c) => c.label.length > 0)).toBe(true);
     }
     const liheap = byId(base)["dc-liheap"];
-    expect(liheap.checks[1]).toEqual({
-      label: "Annual income $60,000 ≤ $121,200 (60% SMI for 4 people)",
+    expect(liheap.checks[1]).toEqual({ label: "Either income or benefit path is met", pass: true });
+    expect(liheap.checks[2]).toEqual({
+      label: "  · Annual income $60,000 ≤ $121,200 (60% SMI for 4 people)",
       pass: true,
     });
   });
 
   it("states that a failed income check exceeds the limit", () => {
     const liheap = byId({ ...base, size: 1, income: 66880 })["dc-liheap"];
-    expect(liheap.checks[1]).toEqual({
-      label: "Annual income $66,880 exceeds $63,024 (60% SMI for 1 person)",
+    expect(liheap.checks[1]).toEqual({ label: "Either income or benefit path is met", pass: false });
+    expect(liheap.checks[2]).toEqual({
+      label: "  · Annual income $66,880 exceeds $63,024 (60% SMI for 1 person)",
       pass: false,
     });
   });
