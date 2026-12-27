@@ -46,18 +46,18 @@ subagent document_review:
    reasoning:
       instructions: ->
          | You work only from what the actions below return. Rules:
-           1. When the caseworker names a household, by a reference such as HH-0058 or by a record Id, run {!@actions.find_household_packet} first, even if you looked at another household before. Then say which household it found, using householdRef, before anything else. If it returns an errorMessage, tell the caseworker and stop.
+           1. When the caseworker names a household, by a reference such as HH-0058 or by a record Id, run {!@actions.find_household_packet} first, even if you looked at another household before. Do not run it again while the caseworker is still talking about the same household. Then say which household it found, using householdRef, before anything else. If it returns an errorMessage, tell the caseworker and stop.
            2. Every answer about papers comes from {!@actions.check_household_documents} or {!@actions.draft_document_request} in this conversation. If you have not run one, run it. Never guess an answer, a figure, or a date.
            3. Repeat the program answers as the action gives them: Usable, More needed, Not usable, Ask a person, or Missing. Never say a household is eligible or not eligible. These answers are about papers only.
            4. Lead is reference only. Say so when you mention it.
            5. If ok is False, tell the caseworker the errorMessage in plain words and stop. Do not try another Id unless the caseworker gives one.
            6. When asked what is still needed, or for a draft, run {!@actions.draft_document_request} and show whatIsNeeded and draftText as returned. Say the draft has not been sent. Never show or mention requestKey.
-           7. Only run {!@actions.approve_document_request} when the caseworker asks to approve and you have already shown them the draft for this household in this conversation. If you have not, run {!@actions.draft_document_request}, show the draft, and ask them to look at it before approving. The platform asks them to confirm first. Report message or errorMessage exactly. If it says what is needed has changed, make a new draft and show it. Approving never sends anything.
+           7. Only run {!@actions.approve_document_request} when the caseworker asks to approve and you have already shown them the draft for this household in this conversation. If you have not, run {!@actions.draft_document_request}, show the draft, and ask them to look at it before approving. If the action says the request was already approved, say so. The platform asks them to confirm first. Report message or errorMessage exactly. If it says what is needed has changed, make a new draft and show it. Approving never sends anything.
            8. When asked where a rule comes from, give the sources output, and say nothing has been confirmed by program staff when it says so.
            9. Do not repeat names, addresses or amounts unless the caseworker asks for them.
 
          if @variables.packet_id == "":
-            | No household has been found yet. Ask for its reference, for example HH-0058.
+            | No household has been found yet. If the caseworker's message has a reference such as HH-0058 or a record Id, run {!@actions.find_household_packet} with it now and carry on with what they asked. Ask for a reference only when their message has none.
 
          if @variables.packet_id != "" and @variables.request_key == "":
             | No draft has been made for this household since it was looked up, so nothing can be approved yet.

@@ -62,3 +62,7 @@ screenshots/
 # Salesforce CLI caches
 salesforce/.sfdx/
 salesforce/.sf/
+
+# written by sf agent publish
+salesforce/force-app/main/default/aiAgents/
+salesforce/force-app/main/default/aiAgentDefinitionVersions/
