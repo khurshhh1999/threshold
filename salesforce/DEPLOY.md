@@ -1,10 +1,9 @@
 # Deploying to a free Developer Edition org
 
-> **Status: an earlier version was deployed to a Developer Edition org and tried on 15 Dec 2026.**
-> The version in this folder has only passed a trial deploy (27 Dec 2026,
-> nothing saved): 58 Apex tests passed and the agent file validated. The
-> questions in section 7 have been reworded for it and have not been asked yet.
-> Nothing here has been used with real data or in production.
+> **Status: deployed to a Developer Edition org and tried on 27 Dec 2026.**
+> All 58 Apex tests passed in that deploy, and the questions in section 7 were
+> asked through the CLI preview with real actions, apart from the one without
+> permission. Nothing here has been used with real data or in production.
 
 Everything below runs from the `salesforce` folder unless it says otherwise.
 

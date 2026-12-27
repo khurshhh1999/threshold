@@ -1,8 +1,7 @@
 # Spec: parts not written as deployable files
 
-**Status: an earlier version of the deployable files was deployed to a
-Developer Edition org and tried on 15 Dec 2026. The current files have only
-passed a trial deploy. The parts below are spec only and have not been built
+**Status: the deployable files were deployed to a Developer Edition org and
+tried on 27 Dec 2026. The parts below are spec only and have not been built
 or tried.** They could not be
 confirmed from an official Salesforce source on 2026-12-15, so they are
 described here instead of written as files that only look deployable.

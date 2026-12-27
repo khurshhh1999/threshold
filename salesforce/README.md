@@ -1,16 +1,16 @@
 # Threshold document review for Salesforce
 
-> **Status: an earlier version was deployed to a Developer Edition org and tried on 15 Dec 2026.**
-> All 35 Apex tests it had then passed, the eight sample households were
-> loaded, the agent was published and activated, and three questions gave the
-> expected answers through the CLI preview with real actions.
+> **Status: deployed to a Developer Edition org and tried on 27 Dec 2026.**
+> All 58 Apex tests passed in that deploy. The eight sample households were
+> loaded, the agent was published and activated, and it was tried through the
+> CLI preview with real actions: finding a household by reference, listing
+> what is needed, approving a reviewed draft, refusing to approve without a
+> draft or after switching household, and refusing to state eligibility. An
+> earlier version was deployed and tried on 15 Dec 2026.
 >
-> **The version in this folder has only passed a trial deploy** (27 Dec 2026,
-> nothing saved): its 58 Apex tests passed and the agent file validated. New
-> since the first version: finding a household by reference, approving only
-> the draft that was reviewed, the new approval access, and the longer action
-> outputs. None of that has been tried in a conversation with the agent. Nothing
-> here has been used with real data or in production.
+> Not tried: two people approving at the same moment, a conversation as a user
+> without the approval permission, and Agentforce Studio's own preview screen.
+> Nothing here has been used with real data or in production.
 
 This is a Salesforce DX project that runs the website's document check where
 staff already work. A caseworker can ask an employee agent "What's still
@@ -173,7 +173,7 @@ is reference only, and never to say a household is or isn't eligible.
   item, its parts and programs, and the whole request text with what the
   website's own code gives, word for word. `DocumentActionsTest` runs the same
   households through saved records and the actions as made-up users. Both
-  passed in the trial deploy on 27 Dec 2026, with no expected value changed.
+  passed in the deploy on 27 Dec 2026, with no expected value changed.
 - That is parity for those eight households and those checks only. The
   other 32 households, and the program reasons, are not compared.
 
@@ -182,7 +182,7 @@ compare. The checker never reads them.
 
 ### Limits measured in the org
 
-Measured inside the tests in a trial deploy on 27 Dec 2026, for 200 packets in
+Measured inside the tests in the deploy on 27 Dec 2026, for 200 packets in
 one call. "Mixed" is 25 copies of each of the eight households:
 
 | Action | CPU | Queries | Rows read | Saves | Rows saved | Heap |
