@@ -50,10 +50,11 @@ describe("Salesforce files built from the website's rules and cases", () => {
 
 describe("Salesforce project text", () => {
   const root = join(repoRoot, "salesforce");
+  // The CLI writes caches such as .sfdx here during an agent preview. They aren't project files.
   const walk = (dir: string): string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-      e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
-    );
+    readdirSync(dir, { withFileTypes: true })
+      .filter((e) => !e.name.startsWith("."))
+      .flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
   const all = walk(root).map((path) => ({ path, text: readFileSync(path, "utf8") }));
 
   it("uses no em dashes and no real organisation names", () => {
@@ -78,6 +79,22 @@ describe("Salesforce project text", () => {
       const isInterface = /public interface /.test(text);
       expect(isTest || isInterface || /\bwith sharing class\b/.test(text), `${path} lacks with sharing`).toBe(true);
     }
+  });
+
+  it("holds the packets before reading them when approving", () => {
+    // Two approvals at the same moment can't be shown in an Apex test, so the order is checked here.
+    const classes = join(root, "force-app/main/default/classes");
+    const service = readFileSync(join(classes, "DocumentService.cls"), "utf8");
+    const lock = service.indexOf("WITH USER_MODE FOR UPDATE");
+    expect(lock).toBeGreaterThan(0);
+    expect(lock).toBeLessThan(service.indexOf("DocumentPackets.load("));
+    const approve = readFileSync(join(classes, "ApproveDocumentRequest.cls"), "utf8");
+    expect(approve).toContain("DocumentService.checkRows(rawIds, new SampleDocumentReader(), true)");
+  });
+
+  it("gives nobody direct edit, create or delete through a permission set", () => {
+    for (const { path, text } of all.filter((f) => f.path.endsWith(".permissionset-meta.xml")))
+      expect(/<(editable|allowCreate|allowEdit|allowDelete|modifyAllRecords)>true</.test(text), path).toBe(false);
   });
 
   it("says plainly where it has and has not been run", () => {

@@ -1,10 +1,16 @@
 # Threshold document review for Salesforce
 
-> **Status: deployed to a Developer Edition org and tried on 15 Dec 2026.** All
-> 35 Apex tests passed in that deploy. The eight sample households were loaded,
-> the agent was published and activated, and the three questions in
-> `DEPLOY.md` gave the expected answers when asked through the CLI preview
-> with real actions. It has not been used with real data or in production.
+> **Status: an earlier version was deployed to a Developer Edition org and tried on 15 Dec 2026.**
+> All 35 Apex tests it had then passed, the eight sample households were
+> loaded, the agent was published and activated, and three questions gave the
+> expected answers through the CLI preview with real actions.
+>
+> **The version in this folder has only passed a trial deploy** (27 Dec 2026,
+> nothing saved): its 58 Apex tests passed and the agent file validated. New
+> since the first version: finding a household by reference, approving only
+> the draft that was reviewed, the new approval access, and the longer action
+> outputs. None of that has been tried in a conversation with the agent. Nothing
+> here has been used with real data or in production.
 
 This is a Salesforce DX project that runs the website's document check where
 staff already work. A caseworker can ask an employee agent "What's still
@@ -33,12 +39,14 @@ salesforce/
     customPermissions/           Approve_Document_Requests
     permissionsets/              Document_Review_Staff, Document_Review_Approvers
     classes/
+      FindHouseholdPacket        agent action: finds a packet from a reference such as HH-0058. Read only
       CheckHouseholdDocuments    agent action: answers, figures, what is needed. Read only
-      DraftDocumentRequest       agent action: what is needed and a draft request. Read only
-      ApproveDocumentRequest     agent action: checks the permission, saves status and a log. Sends nothing
+      DraftDocumentRequest       agent action: what is needed, a draft request and its key. Read only
+      ApproveDocumentRequest     agent action: checks the permission and the draft's key, saves status and a log. Sends nothing
       DocumentReader             interface: what each paper says
       SampleDocumentReader       made-up readings stored on Document_Value__c
       DocumentChecker            the check, ported from src/lib/documents
+      DocumentWording            the request's words and the employer name filter, ported from wording.ts
       DocumentDates, DocumentRules, DocumentModel, DocumentPolicy (generated),
       DocumentPackets, DocumentService, DocumentDrafts, DocumentSampleLoader
       DocumentCheckerTest, DocumentActionsTest, DocumentTestUsers
@@ -60,27 +68,55 @@ salesforce/
 
 `scripts/salesforce/generate.ts` builds the rule records, `DocumentPolicy.cls`
 and `DocumentSamples.json` from `src/lib/documents/rules.ts` and `cases.ts`.
+The samples also carry what the website's own code asks each household for
+and its request text, so the Apex tests can compare the wording.
 The same TypeScript always gives the same bytes. `src/lib/__tests__/salesforce.test.ts`
 fails when the files on disk are stale, when a rule record is left over, or
 when a rule's text is longer than Salesforce's 255 characters.
 
 Regenerate with `pnpm exec tsx scripts/salesforce/generate.ts`.
 
-### The three actions
+### The four actions
 
-Each is one class with one `@InvocableMethod`. Each takes a list of packet
-Ids as text and returns a list of the same size and order. A blank,
+Each is one class with one `@InvocableMethod`. Three take a list of packet
+Ids as text; `FindHouseholdPacket` takes household references. Each returns a list of the same size and order. A blank,
 malformed, wrong-type, deleted, unshared or repeated Id gets its own error
 or answer in its own position. Every query runs once for the whole list,
 `WITH USER_MODE`, in `with sharing` classes, so the agent sees only what the
 signed-in person can see. No query or save runs inside a loop.
 
-`ApproveDocumentRequest` checks the `Approve_Document_Requests` custom
-permission first. It fingerprints what is needed (SHA-256 of each item's
-id, kind, text, member, job, programs, parts and zero-income forms). If that
-request was approved before, nothing changes. A packet given twice in one
-call is approved once. Saves are user mode; if the log entry can't be saved,
-the status change is rolled back.
+`FindHouseholdPacket` turns HH-0058, "hh 0058", 0058 or a record Id into the
+packet's record Id. No match, or more than one, is an error and never a guess.
+A packet the person can't see gives the same answer as one that doesn't exist.
+
+`CheckHouseholdDocuments` and `DraftDocumentRequest` say, for each thing
+needed, which programs want each part (Lead is marked reference only) and the
+zero-income form each program names. The figures show how the income estimate
+adds up and what it leaves out, such as SSI. The sources give the section,
+the dates, a quote where the rule has one, and that nothing has been confirmed
+by program staff.
+
+`ApproveDocumentRequest` works in this order:
+
+1. It checks the `Approve_Document_Requests` custom permission.
+2. It holds the packet rows (`FOR UPDATE`) before reading anything, so a
+   second approval at the same moment waits and then finds the first one saved.
+3. It checks the papers again and compares the `requestKey` it was given with
+   the draft as it would be now. `DraftDocumentRequest` returns that key. It
+   covers the packet, what is needed and the words shown, so a missing key, a
+   changed draft or a draft for another household is refused in plain words.
+4. If that request is already approved, nothing changes. "Already approved"
+   means the status is Approved and the stored fingerprint matches, the same
+   rule the checker uses.
+5. It saves the status and one log entry. A packet given twice in one call is
+   approved once. If the log entry can't be saved, the status is rolled back.
+
+The stored fingerprint is a SHA-256 of each item's id, kind, text, member,
+job, programs, parts and zero-income forms.
+
+An Apex test can't run two approvals at the same moment. The tests show that
+approving again changes nothing, and a repo test checks that the hold comes
+before the read, but two people approving at once has not been tried.
 
 As on the website, an approval counts only while what is needed is exactly
 what was approved. The checker compares the stored fingerprint with the
@@ -92,11 +128,23 @@ of date, the queue is what it would be without it, and the summary says so.
 
 | Permission set | Grants |
 |---|---|
-| Document Review Staff | Read on the four objects and their fields, the rule records, and the three action classes |
-| Document Review Approvers | Assign with Staff. Adds the custom permission, edit on the three request fields of the packet, create on the log |
+| Document Review Staff | Read on the four objects and their fields, the rule records, and the four action classes |
+| Document Review Approvers | Assign with Staff. Adds the custom permission and nothing else to edit: no direct edit on the packet, no create on the log |
 
-Neither grants delete, view all or modify all. Record access still comes
-from sharing: packets are private.
+Neither grants edit, create, delete, view all or modify all. Record access
+still comes from sharing: packets are private.
+
+The approve action is therefore the only way an approver can change a
+request's status or add a log entry. Its save skips object and field access
+(`AccessLevel.SYSTEM_MODE`) because nobody has been given it. That step runs
+only after the permission check, touches only those three fields and the log,
+and still follows sharing: an approver who can only read a packet can't
+approve it. Two gaps remain. An admin, or anyone given edit on these objects
+some other way, can still change them by hand. And the action checks that the
+key matches the draft; it can't check that a person read it.
+
+Users assigned the first version's Approvers set lose direct edit when this
+version is deployed.
 
 `DocumentSampleLoader` is not in either permission set. It is setup for an
 admin and for tests, and it saves in system mode on purpose.
@@ -105,8 +153,11 @@ admin and for tests, and it saves in system mode on purpose.
 
 `force-app/main/default/aiAuthoringBundles/Threshold_Document_Review` is an employee agent
 (`AgentforceEmployeeAgent`), so it runs as the signed-in person. It has one
-subagent, Document Review, with three actions pointing at the classes above.
-Approval has `require_user_confirmation: True`. The instructions tell it to
+subagent, Document Review, with four actions pointing at the classes above.
+It finds the household by its reference first and says which one it found.
+Finding a household clears the remembered draft key, and making a draft sets
+it, so the approve action is offered only after a draft for the current
+household. Approval also has `require_user_confirmation: True`. The instructions tell it to
 answer only from action output, to repeat the answers as given, to say Lead
 is reference only, and never to say a household is or isn't eligible.
 
@@ -118,29 +169,37 @@ is reference only, and never to say a household is or isn't eligible.
 - `DocumentCheckerTest` compares the Apex answers, queue, LIHEAP window
   figure, Solar yearly figure and income estimate with the expected values
   written in `cases.ts`, for the eight main households and the after states
-  of 0073, 0069 and 0219, and checks five still-needed wordings copied from
-  `documents.test.ts`. `DocumentActionsTest` runs the same households through
-  saved records and the actions as made-up users. Both passed in the
-  deploy on 15 Dec 2026, with no expected value changed.
+  of 0073, 0069 and 0219. For the same eleven cases it compares every needed
+  item, its parts and programs, and the whole request text with what the
+  website's own code gives, word for word. `DocumentActionsTest` runs the same
+  households through saved records and the actions as made-up users. Both
+  passed in the trial deploy on 27 Dec 2026, with no expected value changed.
 - That is parity for those eight households and those checks only. The
-  other 32 households, and wording the tests don't compare, are not shown.
+  other 32 households, and the program reasons, are not compared.
 
 The expected values travel in the static resource only so the tests can
 compare. The checker never reads them.
 
 ### Limits measured in the org
 
-Measured inside the tests, for 200 copies of household 0058 in one call:
+Measured inside the tests in a trial deploy on 27 Dec 2026, for 200 packets in
+one call. "Mixed" is 25 copies of each of the eight households:
 
 | Action | CPU | Queries | Rows read | Saves | Rows saved | Heap |
 |---|---|---|---|---|---|---|
-| Check Household Documents | about 2.0 to 2.6 s of 10 s (2.26 s in the last run) | 4 of 100 | 3,625 of 50,000 | none, read only | none | about 0.9 MB of 6 MB |
-| Approve Document Request | about 2.3 to 2.4 s of 10 s | 4 of 100 | not measured | 3 of 150 | 400 of 10,000 | under 0.1 MB |
+| Check, 200 copies of 0058 | about 1.9 to 2.0 s of 10 s | 4 of 100 | not measured again | none, read only | none | about 0.6 MB of 6 MB |
+| Check, mixed | about 2.6 s of 10 s | 4 of 100 | not measured | none, read only | none | about 0.6 MB |
+| Approve, 200 copies of 0058 | about 2.2 to 2.3 s of 10 s | 5 of 100 | not measured | 3 of 150 | 400 of 10,000 | about 0.1 MB |
+| Approve, mixed | about 2.9 to 3.1 s of 10 s | 5 of 100 | not measured | 3 of 150 | 300 of 10,000 | not measured |
 
 In these measurements the rule query on custom metadata did not add to the
 query count, though its 25 rows are in the rows read. The three approval saves are the savepoint, the
-status update and the log insert. The tests fail if either action goes over
-half the CPU or heap limit, 6 queries, or 3 saves.
+status update and the log insert. The tests fail if checking saves anything or
+approving uses more than 3 saves, if either goes over 6 queries or half the CPU
+limit, or if either of the 0058 runs or the mixed check goes over half the heap
+limit. The mixed households repeat the same names and dates, which are worked
+out once and remembered, so 200 households that are all different would cost
+somewhat more.
 
 The port leaves some things out on purpose, so it stays small enough to read.
 
@@ -157,6 +216,10 @@ line on 15 Dec 2026:
   person with more than one date go to a person.
 - **Wording.** The clash message here says this version does not pick a
   copy; the website says the copies show different values.
+- **Two readings of one value.** The website holds one reading per paper. Here
+  readings are rows, so a paper can have two for one value. The same reading
+  twice counts once, with the lower confidence. Readings that disagree give no
+  value, whichever was saved first, and a person checks the paper.
 - **Same as the website:** one stub filed under two jobs (same member,
   employer, pay date, gross, deductions and net, each read with confidence)
   goes to a person; pay dates are checked against the pay frequency per job.
@@ -174,10 +237,31 @@ Also left out:
 - **Recorded income and benefits.** The packet stores no recorded income or
   benefits, so there is no "recorded income doesn't match" notice and no
   "on record, no letter here" line.
-- **The draft wording.** The draft request is a plain template written here;
-  the website has no matching template to share.
+- **A model's wording.** The website can have a model word the request and falls
+  back to its own template (`buildRequestTemplate`). The Apex always uses that
+  template, and adds one closing line saying the draft has not been sent.
 - **The other 32 households.** Only the eight main households are carried
   over and tested.
+
+Text read from a paper is treated more strictly here than on the website:
+
+- **Employer names.** The website uses its `safeEmployer` filter in the drafted
+  request and shows the name as read on the review page. Here every output uses
+  the filter, because the output goes to a model. A name that isn't a plain name
+  becomes "your job" in what is needed and in the draft, and is left out or
+  replaced by "Pay" elsewhere. The filter's word list is the website's, without
+  its two AI company names.
+- **Printed pay frequency.** It is quoted only when it holds nothing but
+  pay-schedule words. Printed notes, names and addresses are never repeated.
+
+Small differences left as they are:
+
+- Dates outside the years 1700 to 4000 count as unreadable.
+- Amounts of 16 digits or more, in cents, and page counts above four digits are
+  not handled the same way.
+- When two pay frequency problems apply to one paper, their order can differ.
+- There is no launcher on the packet page, and no screens here to correct a
+  value or confirm income. The packet needs records for that.
 
 ## Decision for the organisation: data masking
 

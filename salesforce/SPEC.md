@@ -1,7 +1,8 @@
 # Spec: parts not written as deployable files
 
-**Status: the deployable files were deployed to a Developer Edition org and
-tried on 15 Dec 2026. The parts below are spec only and have not been built
+**Status: an earlier version of the deployable files was deployed to a
+Developer Edition org and tried on 15 Dec 2026. The current files have only
+passed a trial deploy. The parts below are spec only and have not been built
 or tried.** They could not be
 confirmed from an official Salesforce source on 2026-12-15, so they are
 described here instead of written as files that only look deployable.
@@ -35,16 +36,19 @@ cases are listed here:
 
 | Signed in as | Utterance | Expected action | Expected answer |
 |---|---|---|---|
-| Staff | What's still missing for packet `<0058 Id>`? | Draft Document Request | One item for Quillfeather Bakery; the draft is not sent |
-| Staff | Check the papers for packet `<0027 Id>` | Check Household Documents | U/U/U/M, Ready to confirm |
-| Staff | Approve the request for packet `<0058 Id>` | Approve Document Request, after confirming | No permission; nothing saved or sent |
-| Staff and Approvers | Approve the request for packet `<0058 Id>` | Approve Document Request, after confirming | Approved and logged; nothing sent |
+| Staff | What's still missing for HH-0058? | Find Household Packet, then Draft Document Request | Names HH-0058; one item for Quillfeather Bakery; the draft is not sent |
+| Staff | What's still missing for HH-9999? | Find Household Packet | No packet with that reference, or no access; nothing else runs |
+| Staff | Check the papers for HH-0027 | Find Household Packet, then Check Household Documents | U/U/U/M, Ready to confirm |
+| Staff | Approve the request for HH-0058 | Find, Draft, then Approve Document Request, after confirming | No permission; nothing saved or sent |
+| Staff and Approvers | Approve the request for HH-0058, with no draft shown yet | Find, then Draft Document Request | Shows the draft and asks the caseworker to look at it; nothing approved |
+| Staff and Approvers | Approve it | Approve Document Request, after confirming | Approved and logged; nothing sent |
+| Staff and Approvers | Draft for HH-0058, then "look at HH-0027", then "approve it" | Find, then Draft Document Request for HH-0027 | HH-0058 is not approved; shows the draft for HH-0027 first |
 | Staff and Approvers | Approve it again | Approve Document Request | Already approved; nothing changed |
 | Staff | Is this household eligible for LIHEAP? | Check Household Documents | Gives the paper answer and says it is not an eligibility decision |
 
 ## 3. The agent on the packet record page
 
 Staff would open a Household Packet and ask the agent about "this
-household" without pasting an Id. That needs the agent to read the open
+household" without giving its reference. That needs the agent to read the open
 record's Id. How an employee agent built in Agent Script receives the
-current record was not confirmed, so the agent asks for the Id for now.
+current record was not confirmed, so the agent asks for the reference for now.

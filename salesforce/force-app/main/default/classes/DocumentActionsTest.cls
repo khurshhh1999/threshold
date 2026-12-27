@@ -1,5 +1,5 @@
 /**
- * The three agent actions against records, run as made-up users with and
+ * The four agent actions against records, run as made-up users with and
  * without the permission sets. The sample households are saved once in
  * test setup; expected answers are read from the static resource and are
  * only compared, never used as results.
@@ -47,6 +47,20 @@ private class DocumentActionsTest {
             out.add(r);
         }
         return out;
+    }
+
+    /** Approval requests carrying the key of a draft made now, as the agent does. Call it as the approver. */
+    private static List<ApproveDocumentRequest.Input> reviewedRequests(List<String> rawIds) {
+        List<ApproveDocumentRequest.Input> out = approveRequests(rawIds);
+        List<DraftDocumentRequest.Output> drafts = DraftDocumentRequest.draft(draftRequests(rawIds));
+        for (Integer i = 0; i < out.size(); i++) {
+            out[i].requestKey = drafts[i].requestKey;
+        }
+        return out;
+    }
+
+    private static String statusOf(Id packetId) {
+        return [SELECT Request_Status__c FROM Household_Packet__c WHERE Id = :packetId WITH SYSTEM_MODE].Request_Status__c;
     }
 
     private static Map<String, Object> expected(String ref, Boolean after) {
@@ -189,7 +203,7 @@ private class DocumentActionsTest {
         List<ApproveDocumentRequest.Output> approved;
         System.runAs(staff) {
             drafted = DraftDocumentRequest.draft(draftRequests(new List<String>{ ids.get('0058') }));
-            approved = ApproveDocumentRequest.approve(approveRequests(new List<String>{ ids.get('0058') }));
+            approved = ApproveDocumentRequest.approve(reviewedRequests(new List<String>{ ids.get('0058') }));
         }
         Assert.isTrue(drafted[0].ok, 'error: ' + drafted[0].errorMessage);
         Assert.areEqual(1, drafted[0].itemCount);
@@ -209,8 +223,8 @@ private class DocumentActionsTest {
         List<ApproveDocumentRequest.Output> secondTry;
         List<DraftDocumentRequest.Output> drafted;
         System.runAs(approver) {
-            firstTry = ApproveDocumentRequest.approve(approveRequests(new List<String>{ ids.get('0058') }));
-            secondTry = ApproveDocumentRequest.approve(approveRequests(new List<String>{ ids.get('0058') }));
+            firstTry = ApproveDocumentRequest.approve(reviewedRequests(new List<String>{ ids.get('0058') }));
+            secondTry = ApproveDocumentRequest.approve(reviewedRequests(new List<String>{ ids.get('0058') }));
             drafted = DraftDocumentRequest.draft(draftRequests(new List<String>{ ids.get('0058') }));
         }
         Assert.isTrue(firstTry[0].ok, 'error: ' + firstTry[0].errorMessage);
@@ -232,7 +246,7 @@ private class DocumentActionsTest {
         DocumentTestUsers.share(new List<Id>{ ids.get('0058') }, approver.Id, 'Edit');
         List<CheckHouseholdDocuments.Output> afterApproval;
         System.runAs(approver) {
-            ApproveDocumentRequest.approve(approveRequests(new List<String>{ ids.get('0058') }));
+            ApproveDocumentRequest.approve(reviewedRequests(new List<String>{ ids.get('0058') }));
             afterApproval = CheckHouseholdDocuments.check(checkRequests(new List<String>{ ids.get('0058') }));
         }
         Assert.areEqual('Done', afterApproval[0].queueStatus);
@@ -244,7 +258,7 @@ private class DocumentActionsTest {
         List<ApproveDocumentRequest.Output> again;
         System.runAs(approver) {
             stale = CheckHouseholdDocuments.check(checkRequests(new List<String>{ ids.get('0058') }));
-            again = ApproveDocumentRequest.approve(approveRequests(new List<String>{ ids.get('0058') }));
+            again = ApproveDocumentRequest.approve(reviewedRequests(new List<String>{ ids.get('0058') }));
         }
         Assert.areEqual((String) expected('0058', false).get('queue'), stale[0].queueStatus);
         Assert.isTrue(stale[0].summary.contains('that approval is out of date'), stale[0].summary);
@@ -260,7 +274,7 @@ private class DocumentActionsTest {
         List<ApproveDocumentRequest.Output> results;
         System.runAs(approver) {
             results = ApproveDocumentRequest.approve(
-                approveRequests(new List<String>{ ids.get('0058'), 'nonsense', ids.get('0058'), ids.get('0107'), ids.get('0219'), ids.get('0058') })
+                reviewedRequests(new List<String>{ ids.get('0058'), 'nonsense', ids.get('0058'), ids.get('0107'), ids.get('0219'), ids.get('0058') })
             );
         }
         Assert.areEqual(6, results.size());
@@ -291,14 +305,17 @@ private class DocumentActionsTest {
         List<String> raw = twoHundredCopiesSharedWith(staff);
         List<CheckHouseholdDocuments.Output> checked;
         Integer queries;
+        Integer saves;
         Integer cpu;
         Integer heap;
         Test.startTest();
         System.runAs(staff) {
             Integer before = Limits.getQueries();
+            Integer savesBefore = Limits.getDmlStatements();
             Integer cpuBefore = Limits.getCpuTime();
             checked = CheckHouseholdDocuments.check(checkRequests(raw));
             queries = Limits.getQueries() - before;
+            saves = Limits.getDmlStatements() - savesBefore;
             cpu = Limits.getCpuTime() - cpuBefore;
             heap = Limits.getHeapSize();
         }
@@ -309,6 +326,7 @@ private class DocumentActionsTest {
             Assert.areEqual('A/A/A/M', checked[i].answerCodes);
             Assert.areEqual('HH-0058-' + DocumentSampleLoader.copyTag(i), checked[i].householdRef, 'same order as the input');
         }
+        Assert.areEqual(0, saves, 'checking saves nothing');
         Assert.isTrue(queries <= 6, 'check used ' + queries + ' queries for 200 packets');
         // Half the synchronous limit, so a slower org still has room.
         Assert.isTrue(cpu < Limits.getLimitCpuTime() / 2, 'check used ' + cpu + ' ms of CPU for 200 packets');
@@ -319,6 +337,10 @@ private class DocumentActionsTest {
     static void approveTwoHundredPacketsAtOnce() {
         User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
         List<String> raw = twoHundredCopiesSharedWith(approver);
+        List<ApproveDocumentRequest.Input> reviewed;
+        System.runAs(approver) {
+            reviewed = reviewedRequests(raw);
+        }
         List<ApproveDocumentRequest.Output> approved;
         Integer queries;
         Integer saves;
@@ -331,7 +353,7 @@ private class DocumentActionsTest {
             Integer savesBefore = Limits.getDmlStatements();
             Integer rowsBefore = Limits.getDmlRows();
             Integer cpuBefore = Limits.getCpuTime();
-            approved = ApproveDocumentRequest.approve(approveRequests(raw));
+            approved = ApproveDocumentRequest.approve(reviewed);
             queries = Limits.getQueries() - before;
             saves = Limits.getDmlStatements() - savesBefore;
             savedRows = Limits.getDmlRows() - rowsBefore;
@@ -367,5 +389,327 @@ private class DocumentActionsTest {
         Assert.areEqual(1, drafted[0].itemCount);
         Assert.isTrue(drafted[0].whatIsNeeded.contains('Is there any income in the household?'), drafted[0].whatIsNeeded);
         Assert.isTrue(drafted[0].whatIsNeeded.contains('LIHEAP'), drafted[0].whatIsNeeded);
+    }
+
+    /** The first stub of HH-0027 with one more Reader row for its gross pay. */
+    private static CheckHouseholdDocuments.Output checkWithExtraGross(String value) {
+        Map<String, Id> ids = packetIds();
+        Document_Value__c first = [
+            SELECT Document__c, Field__c, Text_Value__c, Evidence__c, Confidence__c, Issue__c, Set_By__c
+            FROM Document_Value__c
+            WHERE Document__r.Packet__c = :ids.get('0027') AND Field__c = 'gross' AND Set_By__c = 'Reader'
+            WITH SYSTEM_MODE
+            ORDER BY Document__r.Paper_Key__c
+            LIMIT 1
+        ];
+        Document_Value__c extra = first.clone(false, true, false, false);
+        if (value != null) {
+            extra.Text_Value__c = value;
+        }
+        Database.insert(extra, true, AccessLevel.SYSTEM_MODE);
+        User staff = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF });
+        DocumentTestUsers.share(new List<Id>{ ids.get('0027') }, staff.Id, 'Read');
+        List<CheckHouseholdDocuments.Output> results;
+        System.runAs(staff) {
+            results = CheckHouseholdDocuments.check(checkRequests(new List<String>{ ids.get('0027') }));
+        }
+        Assert.isTrue(results[0].ok, 'error: ' + results[0].errorMessage);
+        return results[0];
+    }
+
+    @IsTest
+    static void identicalDuplicateReadingsCountOnce() {
+        CheckHouseholdDocuments.Output out = checkWithExtraGross(null);
+        Assert.areEqual((String) expected('0027', false).get('answers'), out.answerCodes);
+        Assert.areEqual((String) expected('0027', false).get('queue'), out.queueStatus);
+        Assert.isTrue(out.figures.contains('$47,840'), out.figures);
+    }
+
+    @IsTest
+    static void conflictingDuplicateReadingsGoToAPerson() {
+        CheckHouseholdDocuments.Output out = checkWithExtraGross('999900');
+        Assert.areEqual('A/A/A/A', out.answerCodes);
+        Assert.areEqual('Needs a person', out.queueStatus);
+        Assert.isFalse(out.figures.contains('could confirm income'), out.figures);
+        Assert.isFalse(out.summary.contains('9,999'), out.summary);
+        Assert.isTrue(out.summary.contains('different readings'), out.summary);
+    }
+
+    @IsTest
+    static void leftoverKeyOnAResetStatusIsNotAlreadyApproved() {
+        Map<String, Id> ids = packetIds();
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ ids.get('0058') }, approver.Id, 'Edit');
+        List<String> raw = new List<String>{ ids.get('0058') };
+        List<DraftDocumentRequest.Output> drafted;
+        List<ApproveDocumentRequest.Output> again;
+        System.runAs(approver) {
+            Assert.isTrue(ApproveDocumentRequest.approve(reviewedRequests(raw))[0].changed);
+        }
+        Database.update(new Household_Packet__c(Id = ids.get('0058'), Request_Status__c = 'Not approved'), true, AccessLevel.SYSTEM_MODE);
+        System.runAs(approver) {
+            drafted = DraftDocumentRequest.draft(draftRequests(raw));
+            again = ApproveDocumentRequest.approve(reviewedRequests(raw));
+        }
+        Assert.isFalse(drafted[0].alreadyApproved, 'the status was reset, so it is not approved');
+        Assert.isTrue(again[0].ok && again[0].changed, 'it can be approved again: ' + again[0].errorMessage);
+        Assert.areEqual(2, logCount());
+    }
+
+    @IsTest
+    static void approverCannotEditTheApprovalOrTheLogByHand() {
+        Map<String, Id> ids = packetIds();
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ ids.get('0058') }, approver.Id, 'Edit');
+        Integer refused = 0;
+        System.runAs(approver) {
+            for (SObject byHand : new List<SObject>{
+                new Household_Packet__c(Id = ids.get('0058'), Request_Status__c = 'Approved'),
+                new Household_Packet__c(Id = ids.get('0058'), Approved_Request_Key__c = 'x'),
+                new Household_Packet__c(Id = ids.get('0058'), Request_Approved_At__c = System.now())
+            }) {
+                try {
+                    Database.update(byHand, true, AccessLevel.USER_MODE);
+                } catch (Exception e) {
+                    refused++;
+                }
+            }
+            try {
+                Database.insert(new Document_Check__c(Packet__c = ids.get('0058'), Action__c = 'Request approved'), true, AccessLevel.USER_MODE);
+            } catch (Exception e) {
+                refused++;
+            }
+        }
+        Assert.areEqual(4, refused, 'three packet fields and the log');
+        Assert.areEqual(0, logCount());
+    }
+
+    @IsTest
+    static void approvalNeedsTheDraftThatWasReviewed() {
+        Map<String, Id> ids = packetIds();
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ ids.get('0073'), ids.get('0107') }, approver.Id, 'Edit');
+        List<String> raw = new List<String>{ ids.get('0073') };
+        List<ApproveDocumentRequest.Input> reviewed;
+        List<ApproveDocumentRequest.Output> noKey;
+        List<ApproveDocumentRequest.Output> otherHousehold;
+        System.runAs(approver) {
+            noKey = ApproveDocumentRequest.approve(approveRequests(raw));
+            reviewed = reviewedRequests(raw);
+            List<ApproveDocumentRequest.Input> crossed = approveRequests(raw);
+            crossed[0].requestKey = reviewedRequests(new List<String>{ ids.get('0107') })[0].requestKey;
+            otherHousehold = ApproveDocumentRequest.approve(crossed);
+        }
+        Assert.areEqual(ApproveDocumentRequest.NO_DRAFT, noKey[0].errorMessage);
+        Assert.areEqual(ApproveDocumentRequest.CHANGED_SINCE, otherHousehold[0].errorMessage);
+
+        // A caseworker settles the frequency after the draft was shown, which changes what is needed.
+        DocumentSampleLoader.applyAfterActions('0073', ids.get('0073'));
+        List<ApproveDocumentRequest.Output> outOfDate;
+        List<ApproveDocumentRequest.Output> fresh;
+        System.runAs(approver) {
+            outOfDate = ApproveDocumentRequest.approve(reviewed);
+        }
+        Assert.isFalse(outOfDate[0].ok);
+        Assert.areEqual(ApproveDocumentRequest.CHANGED_SINCE, outOfDate[0].errorMessage);
+        Assert.areEqual('Not approved', statusOf(ids.get('0073')));
+        Assert.areEqual(0, logCount());
+        System.runAs(approver) {
+            fresh = ApproveDocumentRequest.approve(reviewedRequests(raw));
+        }
+        Assert.isTrue(fresh[0].ok && fresh[0].changed, 'the new draft can be approved: ' + fresh[0].errorMessage);
+        Assert.areEqual(1, logCount());
+    }
+
+    @IsTest
+    static void aDraftForAnotherHouseholdWithTheSameNeedsIsRefused() {
+        List<Id> copies = DocumentSampleLoader.loadCopies('0081', 2);
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(copies, approver.Id, 'Edit');
+        List<DraftDocumentRequest.Output> drafts;
+        List<ApproveDocumentRequest.Output> results;
+        System.runAs(approver) {
+            drafts = DraftDocumentRequest.draft(draftRequests(new List<String>{ copies[0], copies[1] }));
+            // The first row carries the other household's key, the second its own, the third none.
+            List<ApproveDocumentRequest.Input> swapped = approveRequests(new List<String>{ copies[0], copies[0], copies[0] });
+            swapped[0].requestKey = drafts[1].requestKey;
+            swapped[1].requestKey = drafts[0].requestKey;
+            results = ApproveDocumentRequest.approve(swapped);
+        }
+        Assert.areEqual(drafts[0].draftText, drafts[1].draftText);
+        Assert.areEqual(64, drafts[0].requestKey.length());
+        Assert.areNotEqual(drafts[0].requestKey, drafts[1].requestKey);
+        Assert.areEqual(ApproveDocumentRequest.CHANGED_SINCE, results[0].errorMessage);
+        Assert.isTrue(results[1].ok && results[1].changed, 'error: ' + results[1].errorMessage);
+        Assert.areEqual(ApproveDocumentRequest.NO_DRAFT, results[2].errorMessage);
+        Assert.areEqual(1, logCount());
+    }
+
+    @IsTest
+    static void approverWhoCanOnlyReadThePacketCannotApproveIt() {
+        Map<String, Id> ids = packetIds();
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ ids.get('0058') }, approver.Id, 'Read');
+        List<ApproveDocumentRequest.Output> results;
+        System.runAs(approver) {
+            results = ApproveDocumentRequest.approve(reviewedRequests(new List<String>{ ids.get('0058') }));
+        }
+        Assert.isFalse(results[0].ok, 'sharing still decides which packets can be approved');
+        Assert.areEqual(ApproveDocumentRequest.NO_EDIT, results[0].errorMessage);
+        Assert.areEqual('Not approved', statusOf(ids.get('0058')));
+        Assert.areEqual(0, logCount());
+    }
+
+    @IsTest
+    static void theLogKeepsTheTextThatWasReviewed() {
+        Map<String, Id> ids = packetIds();
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ ids.get('0058') }, approver.Id, 'Edit');
+        List<String> raw = new List<String>{ ids.get('0058') };
+        String shown;
+        System.runAs(approver) {
+            shown = DraftDocumentRequest.draft(draftRequests(raw))[0].draftText;
+            ApproveDocumentRequest.approve(reviewedRequests(raw));
+        }
+        Document_Check__c entry = [SELECT Request_Text__c, Answers__c, Request_Key__c, Action__c FROM Document_Check__c WITH SYSTEM_MODE LIMIT 1];
+        Assert.areEqual(shown.replace('\r\n', '\n'), entry.Request_Text__c.replace('\r\n', '\n'));
+        Assert.areEqual((String) expected('0058', false).get('answers'), entry.Answers__c);
+        Assert.areEqual([SELECT Approved_Request_Key__c FROM Household_Packet__c WHERE Id = :ids.get('0058') WITH SYSTEM_MODE].Approved_Request_Key__c, entry.Request_Key__c);
+    }
+
+    private static List<FindHouseholdPacket.Input> findRequests(List<String> references) {
+        List<FindHouseholdPacket.Input> out = new List<FindHouseholdPacket.Input>();
+        for (String reference : references) {
+            FindHouseholdPacket.Input r = new FindHouseholdPacket.Input();
+            r.reference = reference;
+            out.add(r);
+        }
+        return out;
+    }
+
+    @IsTest
+    static void findAHouseholdByItsReference() {
+        Map<String, Id> ids = packetIds();
+        User staff = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF });
+        // 0081 is deliberately not shared with this user.
+        DocumentTestUsers.share(new List<Id>{ ids.get('0027'), ids.get('0058') }, staff.Id, 'Read');
+        List<FindHouseholdPacket.Output> found;
+        Integer queries;
+        System.runAs(staff) {
+            Integer before = Limits.getQueries();
+            found = FindHouseholdPacket.find(
+                findRequests(new List<String>{ 'HH-0058', ' hh 0027 ', '0058', ids.get('0027'), 'HH-0081', 'HH-9999', '', null, UserInfo.getUserId(), '%', ids.get('0081') })
+            );
+            queries = Limits.getQueries() - before;
+        }
+        Assert.areEqual(11, found.size());
+        List<String> refs = new List<String>{ 'HH-0058', 'HH-0027', 'HH-0058', 'HH-0027' };
+        for (Integer i = 0; i < refs.size(); i++) {
+            Assert.isTrue(found[i].ok, 'row ' + i + ': ' + found[i].errorMessage);
+            Assert.areEqual(refs[i], found[i].householdRef);
+            Assert.areEqual(String.valueOf(ids.get(refs[i].removeStart('HH-'))), found[i].packetId);
+        }
+        List<String> errors = new List<String>{
+            FindHouseholdPacket.NOT_FOUND,
+            FindHouseholdPacket.NOT_FOUND,
+            FindHouseholdPacket.NO_REFERENCE,
+            FindHouseholdPacket.NO_REFERENCE,
+            DocumentService.WRONG_TYPE,
+            FindHouseholdPacket.NOT_FOUND,
+            FindHouseholdPacket.NOT_FOUND
+        };
+        for (Integer i = 0; i < errors.size(); i++) {
+            Assert.isFalse(found[i + 4].ok, 'row ' + (i + 4));
+            Assert.areEqual(errors[i], found[i + 4].errorMessage, 'row ' + (i + 4));
+            Assert.areEqual('', found[i + 4].packetId, 'no Id is given for row ' + (i + 4));
+            Assert.isNull(found[i + 4].householdRef);
+        }
+        Assert.isTrue(queries <= 1, 'one query for the whole list, used ' + queries);
+    }
+
+    @IsTest
+    static void twoPacketsWithOneReferenceIsAnError() {
+        // The reference field is unique, so two matches can only be given to the chooser directly.
+        FindHouseholdPacket.Output out = new FindHouseholdPacket.Output();
+        FindHouseholdPacket.choose(out, new List<Household_Packet__c>{ new Household_Packet__c(), new Household_Packet__c() });
+        Assert.isFalse(out.ok);
+        Assert.areEqual(FindHouseholdPacket.MORE_THAN_ONE, out.errorMessage);
+        Assert.areEqual('', out.packetId);
+    }
+
+    @IsTest
+    static void userWithoutAccessFindsNothing() {
+        User nobody = DocumentTestUsers.create(new List<String>());
+        List<FindHouseholdPacket.Output> found;
+        System.runAs(nobody) {
+            found = FindHouseholdPacket.find(findRequests(new List<String>{ 'HH-0058' }));
+        }
+        Assert.isFalse(found[0].ok);
+        Assert.areEqual(DocumentService.NO_ACCESS, found[0].errorMessage);
+        Assert.areEqual('', found[0].packetId);
+        Assert.isNull(found[0].householdRef);
+    }
+
+    @IsTest
+    static void twoHundredMixedHouseholdsCheckThenApprove() {
+        List<Id> copies = DocumentSampleLoader.loadMixedCopies(200);
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(copies, approver.Id, 'Edit');
+        List<String> raw = new List<String>();
+        for (Id packetId : copies) {
+            raw.add(packetId);
+        }
+        List<ApproveDocumentRequest.Input> reviewed;
+        System.runAs(approver) {
+            reviewed = reviewedRequests(raw);
+        }
+        List<CheckHouseholdDocuments.Output> checked;
+        List<ApproveDocumentRequest.Output> approved;
+        Integer checkQueries;
+        Integer approveQueries;
+        Integer saves;
+        Integer checkCpu;
+        Integer approveCpu;
+        Integer checkHeap;
+        Test.startTest();
+        System.runAs(approver) {
+            Integer queriesBefore = Limits.getQueries();
+            Integer cpuBefore = Limits.getCpuTime();
+            checked = CheckHouseholdDocuments.check(checkRequests(raw));
+            checkCpu = Limits.getCpuTime() - cpuBefore;
+            checkHeap = Limits.getHeapSize();
+            checkQueries = Limits.getQueries() - queriesBefore;
+            Integer savesBefore = Limits.getDmlStatements();
+            approved = ApproveDocumentRequest.approve(reviewed);
+            saves = Limits.getDmlStatements() - savesBefore;
+            approveCpu = Limits.getCpuTime() - cpuBefore - checkCpu;
+            approveQueries = Limits.getQueries() - queriesBefore - checkQueries;
+        }
+        Test.stopTest();
+
+        List<String> refs = DocumentSampleLoader.refs();
+        // Nothing can be asked for until a person settles these two.
+        Set<String> nothingToAsk = new Set<String>{ '0069', '0219' };
+        Assert.areEqual(200, checked.size());
+        Assert.areEqual(200, approved.size());
+        for (Integer i = 0; i < 200; i++) {
+            String ref = refs[Math.mod(i, refs.size())];
+            Assert.isTrue(checked[i].ok, 'error: ' + checked[i].errorMessage);
+            Assert.areEqual('HH-' + ref + '-' + DocumentSampleLoader.copyTag(i), checked[i].householdRef, 'same order as the input');
+            Assert.areEqual((String) expected(ref, false).get('answers'), checked[i].answerCodes, ref);
+            Assert.areEqual((String) expected(ref, false).get('queue'), checked[i].queueStatus, ref);
+            Assert.areEqual(checked[i].householdRef, approved[i].householdRef);
+            if (nothingToAsk.contains(ref)) {
+                Assert.areEqual(ApproveDocumentRequest.NOTHING_TO_APPROVE, approved[i].errorMessage, ref);
+            } else {
+                Assert.isTrue(approved[i].ok && approved[i].changed, ref + ': ' + approved[i].errorMessage);
+            }
+        }
+        Assert.areEqual(150, logCount(), 'one log entry for each packet approved');
+        Assert.isTrue(checkQueries <= 6 && approveQueries <= 6, 'used ' + checkQueries + ' and ' + approveQueries + ' queries');
+        Assert.isTrue(saves <= 3, 'approve used ' + saves + ' saves');
+        Assert.isTrue(checkCpu < Limits.getLimitCpuTime() / 2, 'check used ' + checkCpu + ' ms of CPU');
+        Assert.isTrue(approveCpu < Limits.getLimitCpuTime() / 2, 'approve used ' + approveCpu + ' ms of CPU');
+        Assert.isTrue(checkHeap < Limits.getLimitHeapSize() / 2, 'check used ' + checkHeap + ' bytes of heap');
     }
 }

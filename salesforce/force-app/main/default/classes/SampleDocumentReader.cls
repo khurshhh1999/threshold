@@ -1,7 +1,8 @@
 /**
  * The made-up-data reader: returns the stored readings saved on
  * Document_Value__c rows (Set_By__c = 'Reader') for the sample households.
- * Queries run in user mode, so a user sees only papers they have access to.
+ * A paper with two readings of one value that disagree gives no value for it,
+ * marked as a conflict so a person looks. Queries run in user mode, so a user sees only papers they have access to.
  */
 public with sharing class SampleDocumentReader implements DocumentReader {
     public Map<Id, List<DocumentModel.Paper>> readPapers(Set<Id> packetIds) {
@@ -45,8 +46,28 @@ public with sharing class SampleDocumentReader implements DocumentReader {
             r.evidence = v.Evidence__c;
             r.confidence = v.Confidence__c;
             r.issue = v.Issue__c;
-            p.fields.put(v.Field__c, r);
+            DocumentModel.ReadValue earlier = p.fields.get(v.Field__c);
+            p.fields.put(v.Field__c, earlier == null ? r : combined(earlier, r));
         }
         return out;
+    }
+
+    /**
+     * Two readings of one value on one paper. The same reading twice counts
+     * once, with the lower confidence. Readings that disagree give no value,
+     * so the order of the rows never decides which one is used.
+     */
+    private static DocumentModel.ReadValue combined(DocumentModel.ReadValue a, DocumentModel.ReadValue b) {
+        if (!a.conflict && same(a.value, b.value) && same(a.evidence, b.evidence) && same(a.issue, b.issue)) {
+            return a.confidence == null || (b.confidence != null && a.confidence <= b.confidence) ? a : b;
+        }
+        DocumentModel.ReadValue clash = new DocumentModel.ReadValue();
+        clash.conflict = true;
+        return clash;
+    }
+
+    /** Exact, including upper and lower case. */
+    private static Boolean same(String a, String b) {
+        return a == null ? b == null : a.equals(b);
     }
 }

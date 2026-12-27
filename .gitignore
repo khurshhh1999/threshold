@@ -58,3 +58,7 @@ NOTES.md
 DEMO*.md
 demo/
 screenshots/
+
+# Salesforce CLI caches
+salesforce/.sfdx/
+salesforce/.sf/

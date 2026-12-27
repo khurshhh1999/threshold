@@ -18,10 +18,12 @@ public with sharing class DraftDocumentRequest {
         public String householdRef;
         @InvocableVariable(label='Item count' description='How many things the household is asked for.')
         public Integer itemCount;
-        @InvocableVariable(label='What is needed' description='One numbered line per item, saying which programs want it.')
+        @InvocableVariable(label='What is needed' description='One numbered line per item, then a line per part with the programs that want it, or the zero-income form each program names. Lead is marked reference only.')
         public String whatIsNeeded;
-        @InvocableVariable(label='Draft text' description='The drafted request. Not sent. A caseworker reviews it and an approver approves it.')
+        @InvocableVariable(label='Draft text' description='The drafted request in plain words for the household. Not sent. A caseworker reviews it and an approver approves it.')
         public String draftText;
+        @InvocableVariable(label='Request key' description='Identifies this exact draft for this packet. Approving takes it back, so only the draft that was reviewed can be approved. Blank when there is nothing to ask for.')
+        public String requestKey;
         @InvocableVariable(label='Already approved' description='True when this exact request was approved before.')
         public Boolean alreadyApproved;
     }
@@ -42,6 +44,7 @@ public with sharing class DraftDocumentRequest {
             if (row.error != null) {
                 out.ok = false;
                 out.errorMessage = row.error;
+                out.requestKey = '';
                 results.add(out);
                 continue;
             }
@@ -53,7 +56,9 @@ public with sharing class DraftDocumentRequest {
                 ? 'Nothing to ask the household for. ' + (c.queue == 'Needs a person' ? 'A person needs to settle a question on the papers first.' : 'The papers may be ready for a caseworker to confirm income.')
                 : DocumentDrafts.itemsText(c);
             out.draftText = DocumentDrafts.draftText(c);
-            out.alreadyApproved = !c.stillNeeded.isEmpty() && row.packet.approvedRequestKey == DocumentDrafts.requestKey(c);
+            out.requestKey = DocumentDrafts.draftKey(row.packetId, c);
+            // The checker's own rule: the status is Approved and the request is the one approved.
+            out.alreadyApproved = !c.stillNeeded.isEmpty() && c.approval == 'current';
             results.add(out);
         }
         return results;

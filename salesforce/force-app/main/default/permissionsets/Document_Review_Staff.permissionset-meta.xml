@@ -12,6 +12,10 @@
         <apexClass>DraftDocumentRequest</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses>
+        <apexClass>FindHouseholdPacket</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <customMetadataTypeAccesses>
         <enabled>true</enabled>
         <name>Document_Rule__mdt</name>
