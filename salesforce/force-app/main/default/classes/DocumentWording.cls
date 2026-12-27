@@ -3,8 +3,9 @@
  * safeEmployer in src/lib/documents/wording.ts. The checker decides what is
  * asked for; this class only words it, always from the template.
  *
- * Text read from a paper is untrusted data. An employer name that looks like
- * anything but a plain name is never shown; "your job" stands in for it.
+ * Text read from a paper is untrusted data. An employer name is shown only
+ * when it has the shape of a business name; "your job" stands in for the rest.
+ * That lowers the risk of a paper talking to a model. It doesn't remove it.
  */
 public with sharing class DocumentWording {
     private static final String OPENING = 'Hello. Thank you for the papers you have sent so far. To finish looking at your income, we need a few more things.';
@@ -24,7 +25,7 @@ public with sharing class DocumentWording {
     /**
      * Words a plain name must not hold, the same lists as the website's. Its
      * patterns for symbols, "@" and web addresses with a slash are left out:
-     * PLAIN_NAME already refuses those characters.
+     * NAME_SHAPE already refuses those characters.
      */
     private static final List<Pattern> FORBIDDEN = new List<Pattern>{
         Pattern.compile('--'),
@@ -37,13 +38,27 @@ public with sharing class DocumentWording {
         Pattern.compile('(?i)\\b(ignore\\w*|instruction\\w*|prompt\\w*|ai|chatbot|model|assistant|system)\\b'),
         Pattern.compile('(?i)\\b(ssn|social security number|xxx)\\b')
     };
-    private static final Pattern PLAIN_NAME = Pattern.compile('[A-Za-z0-9&.,\' ()-]+');
-    private static final Pattern TWO_LETTERS = Pattern.compile('[A-Za-z]{2}');
+    private static final Integer MAX_NAME = 40;
+    /** One capitalised word of a name: letters, with at most two hyphens, apostrophes or ampersands inside. */
+    private static final String NAME_WORD = '[A-Z][A-Za-z]*(?:[&\'-][A-Za-z]+){0,2}';
+    /**
+     * What counts as an employer name: one capitalised word, or two to four
+     * that end in a kind of business. A real name of another shape becomes
+     * "your job", which is safe but less helpful.
+     */
+    private static final Pattern NAME_SHAPE = Pattern.compile(
+        NAME_WORD + '|' + NAME_WORD + '(?: (?:& )?' + NAME_WORD + '){0,2} (?:& )?'
+        + '(?:Associates|Bakery|Bank|Brothers|Builders|Cafe|Care|Center|Centers|Cleaners|Cleaning|Clinic|Co|Company|Construction|Consulting|Contractors|Corp|Corporation'
+        + '|Deli|Diner|Electric|Electrical|Foods|Foundation|Grill|Grocers|Grocery|Group|Hardware|Health|Healthcare|Hospital|Hotel|Hotels|Inc|Industries|Kitchen'
+        + '|Landscaping|Laundry|Library|LLC|Logistics|Ltd|Market|Markets|Movers|Partners|Pharmacy|Plumbing|Printing|Restaurant|Salon|School|Schools|Seafood'
+        + '|Security|Service|Services|Shop|Shops|Staffing|Store|Stores|Supply|Systems|Transit|Transport|Trucking|University|Works)\\.?'
+    );
     private static final Pattern FIRST_NAME = Pattern.compile('[A-Z][A-Za-z\'-]{0,30}');
     /** The only words a printed pay frequency may hold and still be quoted. */
     private static final Pattern FREQUENCY_TEXT = Pattern.compile(
         '(?i)(?:(?:pay|paid|payroll|frequency|schedule|period|bi|semi|biweekly|bimonthly|semimonthly|weekly|monthly|fortnightly|annual|annually|yearly|once|twice|every|each|other|per|a|two|2|2x|times|week|weeks|month|months|year)[ .,:-]*){1,8}'
     );
+    @TestVisible
     private static Map<String, String> employers = new Map<String, String>();
 
     // ------------------------------------------------------------------
@@ -62,14 +77,14 @@ public with sharing class DocumentWording {
         return false;
     }
 
-    /** A plain employer name, or null when it could carry anything else. */
+    /** The employer name when it has the shape of one and holds no forbidden word, else null. */
     public static String safeEmployer(String name) {
         if (String.isBlank(name)) {
             return null;
         }
         if (!employers.containsKey(name)) {
             String s = squash(name);
-            Boolean plain = s.length() >= 2 && s.length() <= 60 && PLAIN_NAME.matcher(s).matches() && TWO_LETTERS.matcher(s).find() && !isForbidden(s);
+            Boolean plain = s.length() >= 2 && s.length() <= MAX_NAME && NAME_SHAPE.matcher(s).matches() && !isForbidden(s);
             employers.put(name, plain ? s : null);
         }
         return employers.get(name);

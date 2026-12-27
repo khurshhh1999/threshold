@@ -25,11 +25,16 @@ public with sharing class DocumentDates {
     private static final Date KNOWN_SUNDAY = Date.newInstance(2023, 1, 1);
     private static final Set<String> SUFFIXES = new Set<String>{ 'co', 'company', 'inc', 'incorporated', 'llc', 'corp', 'corporation', 'ltd', 'limited' };
     private static final String WEEKDAYS = '(monday|tuesday|wednesday|thursday|friday|saturday|sunday)';
+    @TestVisible
     private static Map<String, Pattern> patterns = new Map<String, Pattern>();
     /** The same dates, names and pay wording are read many times in one check, so each is worked out once. */
+    @TestVisible
     private static Map<String, Date> parsedDates = new Map<String, Date>();
+    @TestVisible
     private static Map<String, String> employerKeys = new Map<String, String>();
+    @TestVisible
     private static Map<String, String> namedFrequencies = new Map<String, String>();
+    @TestVisible
     private static Map<Date, List<Integer>> fitsByDate = new Map<Date, List<Integer>>();
 
     /** The nominal paydays of a month and whether weekend paydays move to the Friday before. */

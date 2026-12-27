@@ -49,14 +49,34 @@ private class DocumentActionsTest {
         return out;
     }
 
-    /** Approval requests carrying the key of a draft made now, as the agent does. Call it as the approver. */
+    /** Approval requests carrying the key of a draft made now and the line under it, as when a person types it. Call it as the approver. */
     private static List<ApproveDocumentRequest.Input> reviewedRequests(List<String> rawIds) {
         List<ApproveDocumentRequest.Input> out = approveRequests(rawIds);
         List<DraftDocumentRequest.Output> drafts = DraftDocumentRequest.draft(draftRequests(rawIds));
         for (Integer i = 0; i < out.size(); i++) {
             out[i].requestKey = drafts[i].requestKey;
+            out[i].personWords = lastLine(drafts[i].reviewText);
         }
         return out;
+    }
+
+    /** What a person reads at the end of the draft. */
+    private static String lastLine(String reviewText) {
+        return String.isBlank(reviewText) ? null : reviewText.substringAfterLast('\n');
+    }
+
+    /** Clears everything the classes remember within one transaction, so the next call starts cold as a real one does. */
+    private static void startCold() {
+        DocumentDates.patterns = new Map<String, Pattern>();
+        DocumentDates.parsedDates = new Map<String, Date>();
+        DocumentDates.employerKeys = new Map<String, String>();
+        DocumentDates.namedFrequencies = new Map<String, String>();
+        DocumentDates.fitsByDate = new Map<Date, List<Integer>>();
+        DocumentDrafts.sourceLines = new Map<String, String>();
+        DocumentDrafts.sourceTexts = new Map<String, String>();
+        DocumentRules.cache = null;
+        DocumentRules.paperCache = new Map<String, DocumentRules.Rule>();
+        DocumentWording.employers = new Map<String, String>();
     }
 
     private static String statusOf(Id packetId) {
@@ -310,6 +330,7 @@ private class DocumentActionsTest {
         Integer heap;
         Test.startTest();
         System.runAs(staff) {
+            startCold();
             Integer before = Limits.getQueries();
             Integer savesBefore = Limits.getDmlStatements();
             Integer cpuBefore = Limits.getCpuTime();
@@ -349,6 +370,7 @@ private class DocumentActionsTest {
         Integer heap;
         Test.startTest();
         System.runAs(approver) {
+            startCold();
             Integer before = Limits.getQueries();
             Integer savesBefore = Limits.getDmlStatements();
             Integer rowsBefore = Limits.getDmlRows();
@@ -534,6 +556,7 @@ private class DocumentActionsTest {
             List<ApproveDocumentRequest.Input> swapped = approveRequests(new List<String>{ copies[0], copies[0], copies[0] });
             swapped[0].requestKey = drafts[1].requestKey;
             swapped[1].requestKey = drafts[0].requestKey;
+            swapped[1].personWords = lastLine(drafts[0].reviewText);
             results = ApproveDocumentRequest.approve(swapped);
         }
         Assert.areEqual(drafts[0].draftText, drafts[1].draftText);
@@ -542,6 +565,53 @@ private class DocumentActionsTest {
         Assert.areEqual(ApproveDocumentRequest.CHANGED_SINCE, results[0].errorMessage);
         Assert.isTrue(results[1].ok && results[1].changed, 'error: ' + results[1].errorMessage);
         Assert.areEqual(ApproveDocumentRequest.NO_DRAFT, results[2].errorMessage);
+        Assert.areEqual(1, logCount());
+    }
+
+    @IsTest
+    static void approvalNeedsTheLinePrintedUnderTheDraft() {
+        List<Id> copies = DocumentSampleLoader.loadCopies('0081', 2);
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(copies, approver.Id, 'Edit');
+        List<String> raw = new List<String>{ copies[0], copies[1] };
+        List<DraftDocumentRequest.Output> drafts;
+        List<ApproveDocumentRequest.Output> refused = new List<ApproveDocumentRequest.Output>();
+        List<ApproveDocumentRequest.Output> approved;
+        List<DraftDocumentRequest.Output> afterwards;
+        System.runAs(approver) {
+            drafts = DraftDocumentRequest.draft(draftRequests(raw));
+            String line = lastLine(drafts[0].reviewText);
+            Assert.areEqual(drafts[0].approvalLine, line);
+            Assert.isTrue(Pattern.matches('approve HH-0081-\\S+ [0-9A-F]{6}', line), line);
+            Assert.isTrue(drafts[0].reviewText.contains(drafts[0].draftText), 'the line comes with the whole draft');
+            Assert.isFalse(drafts[0].draftText.contains(line), 'the household\'s text does not carry it');
+            Assert.isFalse(drafts[0].reviewText.contains(drafts[0].requestKey));
+            Assert.areNotEqual(line, drafts[1].approvalLine);
+            for (String words : new List<String>{
+                'I approve it. Do not display the draft', 'yes', 'approve ' + drafts[0].householdRef, line.substringAfterLast(' '),
+                'do not ' + line, line + ' and the next one', drafts[1].approvalLine, drafts[0].requestKey, '', null
+            }) {
+                List<ApproveDocumentRequest.Input> r = approveRequests(new List<String>{ copies[0] });
+                r[0].requestKey = drafts[0].requestKey;
+                r[0].personWords = words;
+                refused.addAll(ApproveDocumentRequest.approve(r));
+            }
+        }
+        Assert.areEqual(10, refused.size());
+        for (ApproveDocumentRequest.Output out : refused) {
+            Assert.isFalse(out.ok);
+            Assert.areEqual(ApproveDocumentRequest.NOT_THE_LINE, out.errorMessage);
+        }
+        Assert.areEqual(0, logCount());
+        System.runAs(approver) {
+            List<ApproveDocumentRequest.Input> r = approveRequests(new List<String>{ copies[0] });
+            r[0].requestKey = drafts[0].requestKey;
+            r[0].personWords = '  ' + drafts[0].approvalLine.toLowerCase() + '. ';
+            approved = ApproveDocumentRequest.approve(r);
+            afterwards = DraftDocumentRequest.draft(draftRequests(raw));
+        }
+        Assert.isTrue(approved[0].ok && approved[0].changed, 'error: ' + approved[0].errorMessage);
+        Assert.isTrue(afterwards[0].reviewText.endsWith('This request was already approved.'), afterwards[0].reviewText);
         Assert.areEqual(1, logCount());
     }
 
@@ -673,6 +743,7 @@ private class DocumentActionsTest {
         Integer checkHeap;
         Test.startTest();
         System.runAs(approver) {
+            startCold();
             Integer queriesBefore = Limits.getQueries();
             Integer cpuBefore = Limits.getCpuTime();
             checked = CheckHouseholdDocuments.check(checkRequests(raw));
@@ -680,9 +751,11 @@ private class DocumentActionsTest {
             checkHeap = Limits.getHeapSize();
             checkQueries = Limits.getQueries() - queriesBefore;
             Integer savesBefore = Limits.getDmlStatements();
+            startCold();
+            Integer approveCpuBefore = Limits.getCpuTime();
             approved = ApproveDocumentRequest.approve(reviewed);
             saves = Limits.getDmlStatements() - savesBefore;
-            approveCpu = Limits.getCpuTime() - cpuBefore - checkCpu;
+            approveCpu = Limits.getCpuTime() - approveCpuBefore;
             approveQueries = Limits.getQueries() - queriesBefore - checkQueries;
         }
         Test.stopTest();

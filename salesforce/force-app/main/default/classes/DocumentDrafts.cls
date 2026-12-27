@@ -8,7 +8,9 @@ public with sharing class DocumentDrafts {
     private static final String LEAD_ONLY = 'Only Lead Reduction, which is reference only, still wants more papers. Threshold\'s own programs don\'t need this request.';
     private static final String ESTIMATE = 'Threshold\'s working estimate. Only Solar publishes this method.';
     /** Source lines are the same for every household, so each is worded once. */
+    @TestVisible
     private static Map<String, String> sourceLines = new Map<String, String>();
+    @TestVisible
     private static Map<String, String> sourceTexts = new Map<String, String>();
 
     /** "LIHEAP and Lead (reference only)". */
@@ -67,6 +69,35 @@ public with sharing class DocumentDrafts {
         }
         List<String> reviewed = new List<String>{ String.valueOf(packetId), DocumentChecker.requestSignature(check.stillNeeded), itemsText(check), draftText(check) };
         return EncodingUtil.convertToHex(Crypto.generateDigest('SHA-256', Blob.valueOf(JSON.serialize(reviewed))));
+    }
+
+    /**
+     * What an approver types to approve one exact draft, such as
+     * "approve HH-0058 3FA91C". The code is the start of the draft's key, so it
+     * changes whenever the draft does. It is shown only at the end of
+     * reviewText. Blank when there is nothing to ask for.
+     */
+    public static String approvalLine(String householdRef, String key) {
+        return key == '' ? '' : 'approve ' + householdRef + ' ' + key.left(6).toUpperCase();
+    }
+
+    /** The whole draft with the approval line under it, in one piece, so the line comes with the text it approves. */
+    public static String reviewText(DocumentModel.HouseholdCheck check, String key) {
+        if (check.stillNeeded.isEmpty()) {
+            return '';
+        }
+        return 'Draft request for ' + check.householdRef + ':\n\n' + draftText(check) + '\n\n' + (check.approval == 'current'
+            ? 'This request was already approved.'
+            : 'To approve exactly this draft, an approver types this line:\n' + approvalLine(check.householdRef, key));
+    }
+
+    /** True when the person's own message is the approval line and nothing else. Case, spacing and closing punctuation don't matter. */
+    public static Boolean isApprovalLine(String personWords, String line) {
+        if (String.isBlank(personWords) || String.isBlank(line)) {
+            return false;
+        }
+        String said = personWords.replaceAll('[^A-Za-z0-9-]+', ' ').trim();
+        return said.equalsIgnoreCase(line);
     }
 
     /** Plain summary of the four answers and the figures. */

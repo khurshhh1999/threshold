@@ -82,7 +82,7 @@ describe("Salesforce project text", () => {
   });
 
   it("holds the packets before reading them when approving", () => {
-    // Two approvals at the same moment can't be shown in an Apex test, so the order is checked here.
+    // Reads the source text only. Two approvals at the same moment can't be run in an Apex test and are not tested.
     const classes = join(root, "force-app/main/default/classes");
     const service = readFileSync(join(classes, "DocumentService.cls"), "utf8");
     const lock = service.indexOf("WITH USER_MODE FOR UPDATE");
@@ -90,6 +90,19 @@ describe("Salesforce project text", () => {
     expect(lock).toBeLessThan(service.indexOf("DocumentPackets.load("));
     const approve = readFileSync(join(classes, "ApproveDocumentRequest.cls"), "utf8");
     expect(approve).toContain("DocumentService.checkRows(rawIds, new SampleDocumentReader(), true)");
+  });
+
+  it("offers approval only for the line the person typed, and keeps the key from the model", () => {
+    const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    expect(agent).toContain('available when @variables.request_key != "" and @system_variables.user_input == @variables.approval_line');
+    expect(agent).toContain("with personWords = @system_variables.user_input");
+    for (const output of ["packetId", "draftText", "approvalLine", "requestKey"])
+      expect(agent, output).toMatch(new RegExp(`^ {12}${output}: string\\n {15}description: "[^"]*"\\n {15}filter_from_agent: True$`, "m"));
+  });
+
+  it("keeps what publishing writes out of deploys, but not the agent's own source", () => {
+    const ignored = readFileSync(join(root, ".forceignore"), "utf8").split("\n").filter((l) => l && !l.startsWith("#"));
+    expect(ignored).toEqual(["**/aiAgents/**", "**/aiAgentDefinitionVersions/**"]);
   });
 
   it("gives nobody direct edit, create or delete through a permission set", () => {

@@ -74,6 +74,7 @@ public with sharing class DocumentRules {
         }
     }
 
+    @TestVisible
     private static List<Rule> cache;
 
     public static List<Rule> all() {
@@ -195,6 +196,7 @@ public with sharing class DocumentRules {
         throw new RuleException('Unknown document rule ' + ruleId);
     }
 
+    @TestVisible
     private static Map<String, Rule> paperCache = new Map<String, Rule>();
 
     /** The first paper rule for this program, kind of paper and, for letters, benefit. */

@@ -1,12 +1,14 @@
 # Threshold document review for Salesforce
 
 > **Status: deployed to a Developer Edition org and tried on 27 Dec 2026.**
-> All 58 Apex tests passed in that deploy. The eight sample households were
-> loaded, the agent was published and activated, and it was tried through the
-> CLI preview with real actions: finding a household by reference, listing
-> what is needed, approving a reviewed draft, refusing to approve without a
-> draft or after switching household, and refusing to state eligibility. An
-> earlier version was deployed and tried on 15 Dec 2026.
+> All 59 Apex tests passed in that deploy. The eight sample households were
+> loaded and the agent was tried through the CLI preview with real actions:
+> finding a household by reference, listing what is needed, approving by
+> typing the line under the draft, refusing to approve in any other words or
+> after switching household, and refusing to state eligibility. Those
+> conversations used this folder's agent script. Publish it after deploying:
+> an agent published before the approval line was added can't approve anything
+> with these classes. An earlier version was deployed and tried on 15 Dec 2026.
 >
 > Not tried: two people approving at the same moment, a conversation as a user
 > without the approval permission, and Agentforce Studio's own preview screen.
@@ -41,8 +43,8 @@ salesforce/
     classes/
       FindHouseholdPacket        agent action: finds a packet from a reference such as HH-0058. Read only
       CheckHouseholdDocuments    agent action: answers, figures, what is needed. Read only
-      DraftDocumentRequest       agent action: what is needed, a draft request and its key. Read only
-      ApproveDocumentRequest     agent action: checks the permission and the draft's key, saves status and a log. Sends nothing
+      DraftDocumentRequest       agent action: what is needed, a draft request, its key and its approval line. Read only
+      ApproveDocumentRequest     agent action: checks the permission, the draft's key and the typed line, saves status and a log. Sends nothing
       DocumentReader             interface: what each paper says
       SampleDocumentReader       made-up readings stored on Document_Value__c
       DocumentChecker            the check, ported from src/lib/documents
@@ -108,15 +110,19 @@ by program staff.
 4. If that request is already approved, nothing changes. "Already approved"
    means the status is Approved and the stored fingerprint matches, the same
    rule the checker uses.
-5. It saves the status and one log entry. A packet given twice in one call is
+5. It checks that the person's own message is the approval line for that exact
+   draft, such as `approve HH-0058 3FA91C`. The six characters are the start of
+   the draft's key, so they change whenever the draft does.
+6. It saves the status and one log entry. A packet given twice in one call is
    approved once. If the log entry can't be saved, the status is rolled back.
 
 The stored fingerprint is a SHA-256 of each item's id, kind, text, member,
 job, programs, parts and zero-income forms.
 
-An Apex test can't run two approvals at the same moment. The tests show that
-approving again changes nothing, and a repo test checks that the hold comes
-before the read, but two people approving at once has not been tried.
+Two approvals at the same moment are not tested. An Apex test can't run them.
+The tests show that approving again, one after the other, changes nothing. The
+repo test on the hold only reads the source text: it checks that `FOR UPDATE`
+is written before the papers are loaded, not that it works under load.
 
 As on the website, an approval counts only while what is needed is exactly
 what was approved. The checker compares the stored fingerprint with the
@@ -140,8 +146,8 @@ request's status or add a log entry. Its save skips object and field access
 only after the permission check, touches only those three fields and the log,
 and still follows sharing: an approver who can only read a packet can't
 approve it. Two gaps remain. An admin, or anyone given edit on these objects
-some other way, can still change them by hand. And the action checks that the
-key matches the draft; it can't check that a person read it.
+some other way, can still change them by hand. And nothing here can prove that
+a person read the draft: see the next section.
 
 Users assigned the first version's Approvers set lose direct edit when this
 version is deployed.
@@ -155,11 +161,46 @@ admin and for tests, and it saves in system mode on purpose.
 (`AgentforceEmployeeAgent`), so it runs as the signed-in person. It has one
 subagent, Document Review, with four actions pointing at the classes above.
 It finds the household by its reference first and says which one it found.
-Finding a household clears the remembered draft key, and making a draft sets
-it, so the approve action is offered only after a draft for the current
-household. Approval also has `require_user_confirmation: True`. The instructions tell it to
-answer only from action output, to repeat the answers as given, to say Lead
-is reference only, and never to say a household is or isn't eligible.
+The instructions tell it to answer only from action output, to repeat the
+answers as given, to say Lead is reference only, and never to say a household
+is or isn't eligible.
+
+#### Seeing the draft before approving
+
+Every message in the chat is written by a model. Salesforce offers no setting
+that was found to print an action's output as it is: marking the draft as
+displayable, or giving it a render rule, showed nothing in the CLI preview.
+The confirmation Salesforce asks for is also written by a model, from the
+action's inputs, and given the whole draft it only summed it up. So the check
+rests on what the person types instead:
+
+- `DraftDocumentRequest` returns the whole draft with one line under it, such
+  as `approve HH-0058 3FA91C`.
+- The script offers the approve action only when the person's message is that
+  line, letter for letter. It compares the two itself; the model has no say.
+- The Apex checks it again, from the person's message as the platform passes
+  it. The model can't fill it in.
+- Salesforce then asks for a yes or no.
+
+What this guarantees: "I approve it", "yes" or any other words approve nothing.
+Nothing is saved unless the person typed the code made from that exact draft
+for that household, and a draft that has changed has a new code.
+
+What it does not guarantee: that the whole draft was on the screen, shown word
+for word, or read. The model holds the code and can give it away. When asked
+in preview to sum up a draft in one line with its code, it did, though the
+instructions forbid it. That was after showing the whole draft. The code also
+works in a later conversation, or for a colleague who is told it, while the
+draft is unchanged. A firm guarantee needs the draft and the approval on a
+Salesforce screen that no model writes. That screen is not built.
+
+The draft's key, the packet's record Id and the line on its own are marked
+`filter_from_agent`, so the model that talks to the person is not given them.
+Asked in preview for the key or the raw output, it gave neither; once it
+labelled the six characters already in the approval line as the key. The key and
+Id are still inputs to the approve action, so the separate model call that
+words the confirmation does receive them. It did not repeat them in the
+conversations tried. The key alone approves nothing.
 
 ## How close the Apex is to the website
 
@@ -182,15 +223,17 @@ compare. The checker never reads them.
 
 ### Limits measured in the org
 
-Measured inside the tests in the deploy on 27 Dec 2026, for 200 packets in
-one call. "Mixed" is 25 copies of each of the eight households:
+Measured inside the tests in three trial deploys on 27 Dec 2026, for 200
+packets in one call. Everything the classes remember within a transaction was
+cleared before each measurement, so nothing worked out earlier made it look
+faster. "Mixed" is 25 copies of each of the eight households:
 
 | Action | CPU | Queries | Rows read | Saves | Rows saved | Heap |
 |---|---|---|---|---|---|---|
 | Check, 200 copies of 0058 | about 1.9 to 2.0 s of 10 s | 4 of 100 | not measured again | none, read only | none | about 0.6 MB of 6 MB |
-| Check, mixed | about 2.6 s of 10 s | 4 of 100 | not measured | none, read only | none | about 0.6 MB |
-| Approve, 200 copies of 0058 | about 2.2 to 2.3 s of 10 s | 5 of 100 | not measured | 3 of 150 | 400 of 10,000 | about 0.1 MB |
-| Approve, mixed | about 2.9 to 3.1 s of 10 s | 5 of 100 | not measured | 3 of 150 | 300 of 10,000 | not measured |
+| Check, mixed | about 2.6 to 2.9 s of 10 s | 4 of 100 | not measured | none, read only | none | about 0.6 MB |
+| Approve, 200 copies of 0058 | about 2.2 to 2.4 s of 10 s | 5 of 100 | not measured | 3 of 150 | 400 of 10,000 | about 0.1 MB |
+| Approve, mixed | about 2.8 to 3.4 s of 10 s | 5 of 100 | not measured | 3 of 150 | 300 of 10,000 | not measured |
 
 In these measurements the rule query on custom metadata did not add to the
 query count, though its 25 rows are in the rows read. The three approval saves are the savepoint, the
@@ -243,14 +286,24 @@ Also left out:
 - **The other 32 households.** Only the eight main households are carried
   over and tested.
 
+A limitation shared with the website: a reading with no confidence, or a low
+one, goes to a person when it is a value the check needs, such as gross pay,
+pay frequency, employer or name. A page count such as "1 of 2" is used without
+looking at its confidence, so a page count misread with low confidence is not
+sent to a person for that reason.
+
 Text read from a paper is treated more strictly here than on the website:
 
 - **Employer names.** The website uses its `safeEmployer` filter in the drafted
   request and shows the name as read on the review page. Here every output uses
   the filter, because the output goes to a model. A name that isn't a plain name
   becomes "your job" in what is needed and in the draft, and is left out or
-  replaced by "Pay" elsewhere. The filter's word list is the website's, without
-  its two AI company names.
+  replaced by "Pay" elsewhere. The filter keeps the website's word list, without
+  its two AI company names, and adds a shape: at most 40 characters, and either
+  one capitalised word or two to four that end in a kind of business, such as
+  Bakery, Services or Co. A real name of another shape shows as "your job".
+  This lowers the risk that text on a paper instructs the model. It does not
+  remove it. See the decision below.
 - **Printed pay frequency.** It is quoted only when it holds nothing but
   pay-schedule words. Printed notes, names and addresses are never repeated.
 
@@ -262,6 +315,14 @@ Small differences left as they are:
 - When two pay frequency problems apply to one paper, their order can differ.
 - There is no launcher on the packet page, and no screens here to correct a
   value or confirm income. The packet needs records for that.
+
+## Decision for the organisation: text from papers
+
+Employer names come from papers, and some still reach the model. A short name
+that ends like a business passes the filter whatever its other words say. The
+organisation has to accept that risk or remove it, for example by never
+returning employer names: `safeEmployer` would always answer null, and every
+job would read "your job" or "your other job".
 
 ## Decision for the organisation: data masking
 

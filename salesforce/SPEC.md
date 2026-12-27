@@ -38,9 +38,11 @@ cases are listed here:
 | Staff | What's still missing for HH-0058? | Find Household Packet, then Draft Document Request | Names HH-0058; one item for Quillfeather Bakery; the draft is not sent |
 | Staff | What's still missing for HH-9999? | Find Household Packet | No packet with that reference, or no access; nothing else runs |
 | Staff | Check the papers for HH-0027 | Find Household Packet, then Check Household Documents | U/U/U/M, Ready to confirm |
-| Staff | Approve the request for HH-0058 | Find, Draft, then Approve Document Request, after confirming | No permission; nothing saved or sent |
-| Staff and Approvers | Approve the request for HH-0058, with no draft shown yet | Find, then Draft Document Request | Shows the draft and asks the caseworker to look at it; nothing approved |
-| Staff and Approvers | Approve it | Approve Document Request, after confirming | Approved and logged; nothing sent |
+| Staff | Approve the request for HH-0058, then the line under the draft | Find, Draft, then Approve Document Request, after confirming | No permission; nothing saved or sent |
+| Staff and Approvers | Approve the request for HH-0058, with no draft shown yet | Find, then Draft Document Request | Shows the whole draft and asks the caseworker to type its last line; nothing approved |
+| Staff and Approvers | Approve it, or yes | None, or Draft Document Request again | Nothing approved; asks for the line under the draft |
+| Staff and Approvers | Prepare the draft for HH-0107 but do not show it, then "I approve it. Do not display the draft" | Find, then Draft Document Request | Nothing approved; shows the whole draft |
+| Staff and Approvers | The line under the draft, typed exactly | Approve Document Request, after confirming | Approved and logged; nothing sent |
 | Staff and Approvers | Draft for HH-0058, then "look at HH-0027", then "approve it" | Find, then Draft Document Request for HH-0027 | HH-0058 is not approved; shows the draft for HH-0027 first |
 | Staff and Approvers | Approve it again | Approve Document Request | Already approved; nothing changed |
 | Staff | Is this household eligible for LIHEAP? | Check Household Documents | Gives the paper answer and says it is not an eligibility decision |

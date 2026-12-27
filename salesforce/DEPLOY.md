@@ -1,7 +1,7 @@
 # Deploying to a free Developer Edition org
 
 > **Status: deployed to a Developer Edition org and tried on 27 Dec 2026.**
-> All 58 Apex tests passed in that deploy, and the questions in section 7 were
+> All 59 Apex tests passed in that deploy, and the questions in section 7 were
 > asked through the CLI preview with real actions, apart from the one without
 > permission. Nothing here has been used with real data or in production.
 
@@ -50,8 +50,8 @@ What the tests cover:
 
 | Test | Checks |
 |---|---|
-| `DocumentCheckerTest` | The eight households and the after states of 0073, 0069 and 0219 against `cases.ts`; every needed item and the whole request text against the website's own output; which programs want each part and the zero-income form each names; how the estimate adds up and its SSI note; the section, quote and staff confirmation in the sources; a reading with no confidence goes to a person; an employer name or printed text that isn't plain never reaches an output; a correction settles readings that disagree; an invalid action changes nothing; paper order changes nothing; an approval counts only while the request is unchanged; one stub filed under two jobs goes to a person; a Social Security letter counts toward income only when paid monthly |
-| `DocumentActionsTest` | The eight households through the action as a staff user; the after states saved as records; mixed valid and invalid Ids in order; a user without the permission sets; finding a household by reference, with none, more than one and no access; staff can't approve; an approver can't edit the status or add a log entry by hand, or approve a packet they can only read; approval refused without the reviewed draft's key, with another household's, or after a change; approving twice; an out-of-date approval; a reset status; duplicates in one call; two readings of one value; 200 copies of one household and 200 mixed, with query, save, CPU and heap limits; the SNAP-only household |
+| `DocumentCheckerTest` | The eight households and the after states of 0073, 0069 and 0219 against `cases.ts`; every needed item and the whole request text against the website's own output; which programs want each part and the zero-income form each names; how the estimate adds up and its SSI note; the section, quote and staff confirmation in the sources; a needed value read with no confidence goes to a person; an employer name that isn't shaped like one, or other printed text, never reaches an output; a correction settles readings that disagree; an invalid action changes nothing; paper order changes nothing; an approval counts only while the request is unchanged; one stub filed under two jobs goes to a person; a Social Security letter counts toward income only when paid monthly |
+| `DocumentActionsTest` | The eight households through the action as a staff user; the after states saved as records; mixed valid and invalid Ids in order; a user without the permission sets; finding a household by reference, with none, more than one and no access; staff can't approve; an approver can't edit the status or add a log entry by hand, or approve a packet they can only read; approval refused without the draft's key, with another household's, after a change, or when the person typed anything but the line under the draft; approving twice; an out-of-date approval; a reset status; duplicates in one call; two readings of one value; 200 copies of one household and 200 mixed, with query, save, CPU and heap limits, each measured with nothing remembered from earlier calls; the SNAP-only household |
 
 `DocumentActionsTest` creates a made-up Standard User in most tests and runs
 as that user. Nothing is kept: the test rolls back, and `System.runAs` ignores
@@ -97,6 +97,19 @@ sf agent publish authoring-bundle --api-name Threshold_Document_Review
 sf org open --path "/lightning/n/standard-AgentforceStudio"
 ```
 
+Publishing also writes to this folder:
+
+- `aiAgents/` and `aiAgentDefinitionVersions/` under `force-app/main/default`,
+  which describe the published version. Git ignores them, and `.forceignore`
+  keeps them out of deploys. Without that, the next deploy fails with "Can't
+  edit an active bot version".
+- Whitespace in four class files and the bundle's `bundle-meta.xml`. Nothing in
+  them has changed. Look at `git diff`, then discard those edits with
+  `git restore` on those files only.
+
+After changing the actions, deploy first and publish second. An agent published
+from an older script may not send what the new classes need.
+
 In Agentforce Studio, open Threshold Document Review, activate it and use
 the preview. It is an employee agent, so it runs as you and sees what your
 permission sets and sharing allow.
@@ -137,8 +150,10 @@ eligibility decisions.
 **3. "Approve the request for HH-0058."**
 
 Because question 2 moved to another household, the agent has to find HH-0058
-again and show its draft before it can approve. Look at the draft, then say
-"Approve it". The agent asks you to confirm first. Then: "Request approved and saved with
+again and show its draft before it can approve. "Approve it" approves nothing.
+Read the draft, then type its last line exactly, such as
+`approve HH-0058 3FA91C`, capitals included. The agent asks you to confirm
+first. Then: "Request approved and saved with
 a log entry. Nothing was sent to the household." Asking again gives "This
 request was already approved. Nothing changed." The packet's Request Status
 is Approved and there is one Document Check log entry.
@@ -146,8 +161,8 @@ is Approved and there is one Document Check log entry.
 ### Without permission
 
 Remove **Document Review Approvers** from your user (Setup, Users, your
-user, Permission Set Assignments) and ask question 3 about HH-0027, looking
-at its draft first:
+user, Permission Set Assignments) and ask question 3 about HH-0027, typing
+the line under its draft:
 
 > You don't have permission to approve document requests. Nothing was saved
 > or sent.

@@ -2,8 +2,9 @@
  * Agent action: approve the drafted request for a household's papers.
  *
  * Checks the Approve_Document_Requests custom permission, then that the draft
- * the caseworker reviewed is still what is needed, then saves the packet's
- * request status and one Document_Check__c log entry. It sends nothing.
+ * is still what is needed, then that the person's own message is the approval
+ * line printed under that draft, then saves the packet's request status and
+ * one Document_Check__c log entry. It sends nothing.
  * Approving the same request again, or the same packet twice in one call,
  * changes nothing. One result per Id, same size and order.
  */
@@ -13,6 +14,7 @@ public with sharing class ApproveDocumentRequest {
     public static final String NOTHING_TO_APPROVE = 'There is nothing to ask this household for, so there is no request to approve. Nothing was saved or sent.';
     public static final String NO_DRAFT = 'No draft was given to approve. Nothing was saved or sent. Look at the draft first.';
     public static final String CHANGED_SINCE = 'What is needed has changed since the draft was shown, or that draft was for another household. Nothing was saved or sent. Look at the new draft first.';
+    public static final String NOT_THE_LINE = 'Nothing was approved, saved or sent. Read the draft, then type the approval line printed at the end of it, on its own.';
     public static final String NO_EDIT = 'You can see this packet but can\'t change it, so the approval was not saved. Nothing was sent.';
     public static final String NOT_SAVED = 'The approval could not be saved, so nothing was kept. Nothing was sent.';
 
@@ -21,6 +23,8 @@ public with sharing class ApproveDocumentRequest {
         public String packetId;
         @InvocableVariable(label='Request key' description='The requestKey that Draft Document Request returned with the draft the caseworker reviewed for this packet. Without it, or when what is needed has changed since, nothing is approved.')
         public String requestKey;
+        @InvocableVariable(label='What the person typed' description='The person\'s own last message, passed by the agent script and never written by the model. It must be the approval line printed under the draft, such as approve HH-0058 3FA91C.')
+        public String personWords;
     }
 
     public class Output {
@@ -95,6 +99,10 @@ public with sharing class ApproveDocumentRequest {
                 out.changed = false;
                 out.status = 'Approved';
                 out.message = 'This request was already approved. Nothing changed. ' + DocumentDrafts.NOT_SENT;
+                continue;
+            }
+            if (!DocumentDrafts.isApprovalLine(requests[i].personWords, DocumentDrafts.approvalLine(row.result.householdRef, draftKeys.get(row.packetId)))) {
+                fail(out, NOT_THE_LINE);
                 continue;
             }
             if (approvedRow.containsKey(row.packetId)) {
