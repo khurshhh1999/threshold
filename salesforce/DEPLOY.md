@@ -46,16 +46,8 @@ sf apex run test --class-names DocumentCheckerTest --class-names DocumentActions
   --result-format human --code-coverage --wait 20
 ```
 
-What the tests cover:
-
-| Test | Checks |
-|---|---|
-| `DocumentCheckerTest` | The eight households and the after states of 0073, 0069 and 0219 against `cases.ts`; every needed item and the whole request text against the website's own output; which programs want each part and the zero-income form each names; how the estimate adds up and its SSI note; the section, quote and staff confirmation in the sources; a needed value read with no confidence goes to a person; an employer name that isn't shaped like one, or other printed text, never reaches an output; a correction settles readings that disagree; an invalid action changes nothing; paper order changes nothing; an approval counts only while the request is unchanged; one stub filed under two jobs goes to a person; a Social Security letter counts toward income only when paid monthly |
-| `DocumentActionsTest` | The eight households through the action as a staff user; the after states saved as records; mixed valid and invalid Ids in order; a user without the permission sets; finding a household by reference, with none, more than one and no access; staff can't approve; an approver can't edit the status or add a log entry by hand, or approve a packet they can only read; approval refused without the draft's key, with another household's, after a change, or when the person typed anything but the line under the draft; approving twice; an out-of-date approval; a reset status; duplicates in one call; two readings of one value; 200 copies of one household and 200 mixed, with query, save, CPU and heap limits, each measured with nothing remembered from earlier calls; the SNAP-only household |
-
-`DocumentActionsTest` creates a made-up Standard User in most tests and runs
-as that user. Nothing is kept: the test rolls back, and `System.runAs` ignores
-user licence limits, so a full org does not stop these tests.
+The tests compare the eight sample households with the website's answers and
+run every action as made-up staff users. Nothing they create is kept.
 
 ## 4. Give yourself access
 
@@ -63,10 +55,6 @@ Fields deployed this way are not visible to anyone, admins included, until
 someone is given access to them. The two permission sets here do that. A
 profile or another permission set could too, but these are the ones the tests
 check.
-
-Document Review Approvers gives no direct edit. If the first version is already
-in the org, deploying this one takes that edit away from people assigned to it;
-they approve through the action.
 
 ```sh
 sf org assign permset --name Document_Review_Staff --name Document_Review_Approvers

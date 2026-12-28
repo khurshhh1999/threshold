@@ -42,7 +42,7 @@ Start with `/app/households/HH-0058?tab=documents` (one W-2, judged by four prog
 
 ## Agentforce version
 
-`salesforce/` holds a Salesforce DX project with the same check as four agent actions. Status: deployed to a Salesforce Developer Edition org on December 27, 2026, where its 59 tests passed and the agent found households by reference, listed what was needed and approved a request only when the line under its draft was typed. It covers the eight main households and is not a production setup. See `salesforce/README.md` and `salesforce/DEPLOY.md`.
+`salesforce/` holds the same check as a Salesforce agent that staff can ask about a household. It was deployed to a Salesforce Developer Edition org on December 27, 2026 and tried with the eight main sample households. It is not a production setup. See `salesforce/README.md`.
 
 ## Run locally
 
