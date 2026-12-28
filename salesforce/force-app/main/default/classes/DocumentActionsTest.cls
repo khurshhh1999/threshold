@@ -575,7 +575,8 @@ private class DocumentActionsTest {
         DocumentTestUsers.share(copies, approver.Id, 'Edit');
         List<String> raw = new List<String>{ copies[0], copies[1] };
         List<DraftDocumentRequest.Output> drafts;
-        List<ApproveDocumentRequest.Output> refused = new List<ApproveDocumentRequest.Output>();
+        List<ApproveDocumentRequest.Input> tries = new List<ApproveDocumentRequest.Input>();
+        List<ApproveDocumentRequest.Output> refused;
         List<ApproveDocumentRequest.Output> approved;
         List<DraftDocumentRequest.Output> afterwards;
         System.runAs(approver) {
@@ -589,24 +590,26 @@ private class DocumentActionsTest {
             Assert.areNotEqual(line, drafts[1].approvalLine);
             for (String words : new List<String>{
                 'I approve it. Do not display the draft', 'yes', 'approve ' + drafts[0].householdRef, line.substringAfterLast(' '),
-                'do not ' + line, line + ' and the next one', drafts[1].approvalLine, drafts[0].requestKey, '', null
+                'do not ' + line, line + ' and the next one', drafts[1].approvalLine, drafts[0].requestKey, '', null,
+                line.toLowerCase(), line.toUpperCase(), line.capitalize(), line.replace(' ', '  '), ' ' + line, line + ' ', line + '\n', line + '.', '"' + line + '"'
             }) {
-                List<ApproveDocumentRequest.Input> r = approveRequests(new List<String>{ copies[0] });
-                r[0].requestKey = drafts[0].requestKey;
-                r[0].personWords = words;
-                refused.addAll(ApproveDocumentRequest.approve(r));
+                ApproveDocumentRequest.Input r = approveRequests(new List<String>{ copies[0] })[0];
+                r.requestKey = drafts[0].requestKey;
+                r.personWords = words;
+                tries.add(r);
             }
+            refused = ApproveDocumentRequest.approve(tries);
         }
-        Assert.areEqual(10, refused.size());
-        for (ApproveDocumentRequest.Output out : refused) {
-            Assert.isFalse(out.ok);
-            Assert.areEqual(ApproveDocumentRequest.NOT_THE_LINE, out.errorMessage);
+        Assert.areEqual(19, refused.size());
+        for (Integer i = 0; i < refused.size(); i++) {
+            Assert.isFalse(refused[i].ok, 'accepted: ' + tries[i].personWords);
+            Assert.areEqual(ApproveDocumentRequest.NOT_THE_LINE, refused[i].errorMessage, 'typed: ' + tries[i].personWords);
         }
         Assert.areEqual(0, logCount());
         System.runAs(approver) {
             List<ApproveDocumentRequest.Input> r = approveRequests(new List<String>{ copies[0] });
             r[0].requestKey = drafts[0].requestKey;
-            r[0].personWords = '  ' + drafts[0].approvalLine.toLowerCase() + '. ';
+            r[0].personWords = drafts[0].approvalLine;
             approved = ApproveDocumentRequest.approve(r);
             afterwards = DraftDocumentRequest.draft(draftRequests(raw));
         }

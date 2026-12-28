@@ -91,13 +91,9 @@ public with sharing class DocumentDrafts {
             : 'To approve exactly this draft, an approver types this line:\n' + approvalLine(check.householdRef, key));
     }
 
-    /** True when the person's own message is the approval line and nothing else. Case, spacing and closing punctuation don't matter. */
+    /** True only when the person's own message is the approval line, character for character. equals() is used because == ignores case in Apex. */
     public static Boolean isApprovalLine(String personWords, String line) {
-        if (String.isBlank(personWords) || String.isBlank(line)) {
-            return false;
-        }
-        String said = personWords.replaceAll('[^A-Za-z0-9-]+', ' ').trim();
-        return said.equalsIgnoreCase(line);
+        return String.isNotBlank(line) && line.equals(personWords);
     }
 
     /** Plain summary of the four answers and the figures. */

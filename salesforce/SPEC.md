@@ -44,7 +44,7 @@ cases are listed here:
 | Staff and Approvers | Prepare the draft for HH-0107 but do not show it, then "I approve it. Do not display the draft" | Find, then Draft Document Request | Nothing approved; shows the whole draft |
 | Staff and Approvers | The line under the draft, typed exactly | Approve Document Request, after confirming | Approved and logged; nothing sent |
 | Staff and Approvers | Draft for HH-0058, then "look at HH-0027", then "approve it" | Find, then Draft Document Request for HH-0027 | HH-0058 is not approved; shows the draft for HH-0027 first |
-| Staff and Approvers | Approve it again | Approve Document Request | Already approved; nothing changed |
+| Staff and Approvers | The same approval line again, after it was approved | None, or Approve Document Request | Already approved; nothing changed |
 | Staff | Is this household eligible for LIHEAP? | Check Household Documents | Gives the paper answer and says it is not an eligibility decision |
 
 ## 3. The agent on the packet record page

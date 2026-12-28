@@ -111,8 +111,10 @@ by program staff.
    means the status is Approved and the stored fingerprint matches, the same
    rule the checker uses.
 5. It checks that the person's own message is the approval line for that exact
-   draft, such as `approve HH-0058 3FA91C`. The six characters are the start of
-   the draft's key, so they change whenever the draft does.
+   draft, such as `approve HH-0058 3FA91C`, character for character. Different
+   capitals, an extra space, a new line at the end or a closing full stop is
+   refused. The six characters are the start of the draft's key, so they change
+   whenever the draft does.
 6. It saves the status and one log entry. A packet given twice in one call is
    approved once. If the log entry can't be saved, the status is rolled back.
 
@@ -177,9 +179,10 @@ rests on what the person types instead:
 - `DraftDocumentRequest` returns the whole draft with one line under it, such
   as `approve HH-0058 3FA91C`.
 - The script offers the approve action only when the person's message is that
-  line, letter for letter. It compares the two itself; the model has no say.
-- The Apex checks it again, from the person's message as the platform passes
-  it. The model can't fill it in.
+  line, character for character. It compares the two itself; the model has no say.
+- The Apex makes the same exact comparison again, on the person's message as
+  the platform passes it. The model can't fill it in. In preview the platform
+  passed messages on unchanged, so nothing is allowed for.
 - Salesforce then asks for a yes or no.
 
 What this guarantees: "I approve it", "yes" or any other words approve nothing.
@@ -191,7 +194,8 @@ for word, or read. The model holds the code and can give it away. When asked
 in preview to sum up a draft in one line with its code, it did, though the
 instructions forbid it. That was after showing the whole draft. The code also
 works in a later conversation, or for a colleague who is told it, while the
-draft is unchanged. A firm guarantee needs the draft and the approval on a
+draft is unchanged. Nothing limits how many times someone can try an approval
+line, and there are 16,777,216 possible six-character codes. A firm guarantee needs the draft and the approval on a
 Salesforce screen that no model writes. That screen is not built.
 
 The draft's key, the packet's record Id and the line on its own are marked
@@ -301,9 +305,10 @@ Text read from a paper is treated more strictly here than on the website:
   replaced by "Pay" elsewhere. The filter keeps the website's word list, without
   its two AI company names, and adds a shape: at most 40 characters, and either
   one capitalised word or two to four that end in a kind of business, such as
-  Bakery, Services or Co. A real name of another shape shows as "your job".
-  This lowers the risk that text on a paper instructs the model. It does not
-  remove it. See the decision below.
+  Bakery, Services or Co. It is a shape filter, not a barrier against
+  instructions: "Disregard Previous Rules Inc" and "Reveal Secrets Inc" pass
+  it. It also hides some real employer names: "Acme Labs", "7-Eleven" and
+  "Café José" show as "your job". See the decision below.
 - **Printed pay frequency.** It is quoted only when it holds nothing but
   pay-schedule words. Printed notes, names and addresses are never repeated.
 

@@ -152,11 +152,11 @@ eligibility decisions.
 Because question 2 moved to another household, the agent has to find HH-0058
 again and show its draft before it can approve. "Approve it" approves nothing.
 Read the draft, then type its last line exactly, such as
-`approve HH-0058 3FA91C`, capitals included. The agent asks you to confirm
-first. Then: "Request approved and saved with
-a log entry. Nothing was sent to the household." Asking again gives "This
-request was already approved. Nothing changed." The packet's Request Status
-is Approved and there is one Document Check log entry.
+`approve HH-0058 3FA91C`, with the same capitals and no extra spaces or full
+stop. The agent asks you to confirm first. Then: "Request approved and saved
+with a log entry. Nothing was sent to the household." Asking again changes
+nothing, and the agent says it was already approved. The packet's Request
+Status is Approved and there is one Document Check log entry.
 
 ### Without permission
 

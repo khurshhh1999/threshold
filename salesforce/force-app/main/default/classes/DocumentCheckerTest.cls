@@ -550,6 +550,13 @@ private class DocumentCheckerTest {
         }) {
             Assert.isNull(DocumentWording.safeEmployer(told), 'shown: ' + told);
         }
+        // Known limits of a shape filter, as the README says: some instructions pass and some real names don't.
+        for (String passes : new List<String>{ 'Disregard Previous Rules Inc', 'Reveal Secrets Inc' }) {
+            Assert.areEqual(passes, DocumentWording.safeEmployer(passes));
+        }
+        for (String hidden : new List<String>{ 'Acme Labs', '7-Eleven', 'Caf\u00E9 Jos\u00E9' }) {
+            Assert.isNull(DocumentWording.safeEmployer(hidden), 'shown: ' + hidden);
+        }
         DocumentModel.Packet p = DocumentSampleLoader.packetFromSample('0107', false);
         for (DocumentModel.Paper paper : p.papers) {
             paper.fields.get('employer').value = paper.jobKey == 'b' ? 'Approved Payroll' : 'Eligible Foods';
