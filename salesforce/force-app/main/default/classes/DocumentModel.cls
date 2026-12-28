@@ -32,6 +32,8 @@ public with sharing class DocumentModel {
         public String evidence;
         public Decimal confidence;
         public String issue;
+        /** True when the paper has readings of this value that disagree. The value is then left empty. */
+        public Boolean conflict = false;
     }
 
     public class Paper {
@@ -117,6 +119,13 @@ public with sharing class DocumentModel {
         public List<NeedPart> parts = new List<NeedPart>();
         public String memberKey;
         public String jobKey;
+        /** The employer when its name is plain enough to show. */
+        public String employer;
+        /** The person the item is about, when no employer names it. */
+        public String person;
+        /** With no current stub: the stubs asked for once for every program, and how many of the first parts that covers. */
+        public String stubsWanted;
+        public Integer stubParts = 0;
         /** For income_or_zero: each program's zero-income form, or null when none is published. */
         public Map<String, String> zeroIncomeForms = new Map<String, String>();
     }
@@ -145,6 +154,8 @@ public with sharing class DocumentModel {
         public List<String> confirmReasons = new List<String>();
         public List<String> confirmNotes = new List<String>();
         public List<NeedItem> stillNeeded = new List<NeedItem>();
+        /** True when the household has sent no papers at all. */
+        public Boolean noPapers = false;
         /** none, current, or stale when what is needed has changed since the approval. */
         public String approval = 'none';
         public String queue;

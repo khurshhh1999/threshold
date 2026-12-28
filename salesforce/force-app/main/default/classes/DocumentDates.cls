@@ -25,7 +25,17 @@ public with sharing class DocumentDates {
     private static final Date KNOWN_SUNDAY = Date.newInstance(2023, 1, 1);
     private static final Set<String> SUFFIXES = new Set<String>{ 'co', 'company', 'inc', 'incorporated', 'llc', 'corp', 'corporation', 'ltd', 'limited' };
     private static final String WEEKDAYS = '(monday|tuesday|wednesday|thursday|friday|saturday|sunday)';
+    @TestVisible
     private static Map<String, Pattern> patterns = new Map<String, Pattern>();
+    /** The same dates, names and pay wording are read many times in one check, so each is worked out once. */
+    @TestVisible
+    private static Map<String, Date> parsedDates = new Map<String, Date>();
+    @TestVisible
+    private static Map<String, String> employerKeys = new Map<String, String>();
+    @TestVisible
+    private static Map<String, String> namedFrequencies = new Map<String, String>();
+    @TestVisible
+    private static Map<Date, List<Integer>> fitsByDate = new Map<Date, List<Integer>>();
 
     /** The nominal paydays of a month and whether weekend paydays move to the Friday before. */
     public class Schedule {
@@ -38,6 +48,13 @@ public with sharing class DocumentDates {
 
     /** A real calendar date written as YYYY-MM-DD, or null. */
     public static Date parseIso(String value) {
+        if (!parsedDates.containsKey(value)) {
+            parsedDates.put(value, readIso(value));
+        }
+        return parsedDates.get(value);
+    }
+
+    private static Date readIso(String value) {
         if (value == null || !Pattern.matches('\\d{4}-\\d{2}-\\d{2}', value)) {
             return null;
         }
@@ -206,6 +223,13 @@ public with sharing class DocumentDates {
 
     /** The pay frequency printed words name, 'ambiguous' for bi-monthly, or null. */
     public static String frequencyFromWords(String words) {
+        if (!namedFrequencies.containsKey(words)) {
+            namedFrequencies.put(words, readFrequency(words));
+        }
+        return namedFrequencies.get(words);
+    }
+
+    private static String readFrequency(String words) {
         String w = plainWords(words);
         if (matches('\\bbi ?monthly\\b', w)) {
             return 'ambiguous';
@@ -270,6 +294,18 @@ public with sharing class DocumentDates {
         return 0;
     }
 
+    /** How well a date fits each payday of the month, 1 to 31. Position 0 is unused. */
+    private static List<Integer> fits(Date d) {
+        if (!fitsByDate.containsKey(d)) {
+            List<Integer> byDay = new List<Integer>{ 0 };
+            for (Integer day = 1; day <= 31; day++) {
+                byDay.add(fit(d, day));
+            }
+            fitsByDate.put(d, byDay);
+        }
+        return fitsByDate.get(d);
+    }
+
     /** The nominal paydays of a month that best explain the dates, or null if none do. */
     private static Schedule monthSchedule(List<Date> dates, String frequency) {
         List<List<Integer>> sets = new List<List<Integer>>();
@@ -284,16 +320,20 @@ public with sharing class DocumentDates {
                 }
             }
         }
+        List<List<Integer>> dateFits = new List<List<Integer>>();
+        for (Date d : dates) {
+            dateFits.add(fits(d));
+        }
         Schedule best = null;
         Integer bestScore = -1;
         for (List<Integer> candidate : sets) {
             Integer score = 0;
             Boolean shifts = false;
             Boolean ok = true;
-            for (Date d : dates) {
+            for (List<Integer> byDay : dateFits) {
                 Integer f = 0;
                 for (Integer day : candidate) {
-                    f = Math.max(f, fit(d, day));
+                    f = Math.max(f, byDay[day]);
                 }
                 if (f == 0) {
                     ok = false;
@@ -480,6 +520,13 @@ public with sharing class DocumentDates {
 
     /** An employer name in one form: case, punctuation and company suffixes ignored. */
     public static String employerKey(String name) {
+        if (!employerKeys.containsKey(name)) {
+            employerKeys.put(name, readEmployerKey(name));
+        }
+        return employerKeys.get(name);
+    }
+
+    private static String readEmployerKey(String name) {
         if (String.isBlank(name)) {
             return null;
         }

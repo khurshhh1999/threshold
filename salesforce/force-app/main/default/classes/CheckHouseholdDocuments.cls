@@ -20,15 +20,15 @@ public with sharing class CheckHouseholdDocuments {
         public String answerCodes;
         @InvocableVariable(label='Program answers' description='One line per program: the answer and a plain reason.')
         public String programAnswers;
-        @InvocableVariable(label='Figures' description='LIHEAP gross pay in the 30 days, Solar yearly figure, and whether income could be confirmed.')
+        @InvocableVariable(label='Figures' description='LIHEAP gross pay in the 30 days, Solar yearly figure, and whether income could be confirmed, with how the estimate adds up and what it leaves out.')
         public String figures;
         @InvocableVariable(label='Queue status' description='Needs a person, Ready to confirm, Request needed or Done.')
         public String queueStatus;
-        @InvocableVariable(label='Still needed' description='What the household still needs to send, one numbered line each.')
+        @InvocableVariable(label='Still needed' description='What the household still needs to send: one numbered line per item, then a line per part with the programs that want it or the zero-income form each names.')
         public String stillNeeded;
         @InvocableVariable(label='Summary' description='Everything above in plain words.')
         public String summary;
-        @InvocableVariable(label='Sources' description='The published source and date checked behind each rule cited.')
+        @InvocableVariable(label='Sources' description='For each rule cited and each zero-income form asked for: the published source, section, dates, a quote where there is one, and whether program staff have confirmed it.')
         public String sources;
         @InvocableVariable(label='Rules version' description='Version of the document rules used.')
         public String rulesVersion;

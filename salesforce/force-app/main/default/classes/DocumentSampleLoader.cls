@@ -126,6 +126,20 @@ public with sharing class DocumentSampleLoader {
         return out;
     }
 
+    /** Loads n packets that go round the eight main households in order, for bulk tests with mixed papers. */
+    public static List<Id> loadMixedCopies(Integer n) {
+        List<String> copies = new List<String>();
+        for (Integer i = 0; i < n; i++) {
+            copies.add(refs()[Math.mod(i, refs().size())]);
+        }
+        Map<String, Id> byRef = load(copies, true);
+        List<Id> out = new List<Id>();
+        for (Integer i = 0; i < n; i++) {
+            out.add(byRef.get((String) sample(copies[i]).get('householdRef') + '-' + copyTag(i)));
+        }
+        return out;
+    }
+
     /** "c000", "c001" and so on: the tag on a copy's references. */
     public static String copyTag(Integer i) {
         return 'c' + String.valueOf(1000 + i).substring(1);

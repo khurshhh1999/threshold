@@ -50,10 +50,11 @@ describe("Salesforce files built from the website's rules and cases", () => {
 
 describe("Salesforce project text", () => {
   const root = join(repoRoot, "salesforce");
+  // The CLI writes caches such as .sfdx here during an agent preview. They aren't project files.
   const walk = (dir: string): string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-      e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
-    );
+    readdirSync(dir, { withFileTypes: true })
+      .filter((e) => !e.name.startsWith("."))
+      .flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
   const all = walk(root).map((path) => ({ path, text: readFileSync(path, "utf8") }));
 
   it("uses no em dashes and no real organisation names", () => {
@@ -80,8 +81,37 @@ describe("Salesforce project text", () => {
     }
   });
 
+  it("holds the packets before reading them when approving", () => {
+    // Reads the source text only. Two approvals at the same moment can't be run in an Apex test and are not tested.
+    const classes = join(root, "force-app/main/default/classes");
+    const service = readFileSync(join(classes, "DocumentService.cls"), "utf8");
+    const lock = service.indexOf("WITH USER_MODE FOR UPDATE");
+    expect(lock).toBeGreaterThan(0);
+    expect(lock).toBeLessThan(service.indexOf("DocumentPackets.load("));
+    const approve = readFileSync(join(classes, "ApproveDocumentRequest.cls"), "utf8");
+    expect(approve).toContain("DocumentService.checkRows(rawIds, new SampleDocumentReader(), true)");
+  });
+
+  it("offers approval only for the line the person typed, and keeps the key from the model", () => {
+    const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    expect(agent).toContain('available when @variables.request_key != "" and @system_variables.user_input == @variables.approval_line');
+    expect(agent).toContain("with personWords = @system_variables.user_input");
+    for (const output of ["packetId", "draftText", "approvalLine", "requestKey"])
+      expect(agent, output).toMatch(new RegExp(`^ {12}${output}: string\\n {15}description: "[^"]*"\\n {15}filter_from_agent: True$`, "m"));
+  });
+
+  it("keeps what publishing writes out of deploys, but not the agent's own source", () => {
+    const ignored = readFileSync(join(root, ".forceignore"), "utf8").split("\n").filter((l) => l && !l.startsWith("#"));
+    expect(ignored).toEqual(["**/aiAgents/**", "**/aiAgentDefinitionVersions/**"]);
+  });
+
+  it("gives nobody direct edit, create or delete through a permission set", () => {
+    for (const { path, text } of all.filter((f) => f.path.endsWith(".permissionset-meta.xml")))
+      expect(/<(editable|allowCreate|allowEdit|allowDelete|modifyAllRecords)>true</.test(text), path).toBe(false);
+  });
+
   it("says plainly where it has and has not been run", () => {
     for (const doc of ["README.md", "DEPLOY.md", "SPEC.md"])
-      expect(readFileSync(join(root, doc), "utf8").replace(/\s+/g, " ")).toMatch(/Developer Edition org[^.]*15 Dec 2026/);
+      expect(readFileSync(join(root, doc), "utf8").replace(/\s+/g, " ")).toMatch(/Developer Edition org[^.]*27 Dec 2026/);
   });
 });

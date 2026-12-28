@@ -5,8 +5,9 @@
  *   - one Document_Rule__mdt record per rule in src/lib/documents/rules.ts
  *   - DocumentPolicy.cls: the review date, limits, program list and rules version
  *   - DocumentSamples.json: the eight main households from cases.ts, with
- *     their stored readings, the caseworker's actions and the hand-written
- *     expected answers (read only by the Apex tests, never by the checker)
+ *     their stored readings, the caseworker's actions, the hand-written
+ *     expected answers, and what the website's own code asks each household
+ *     for (both read only by the Apex tests, never by the checker)
  *
  * Deterministic: the same TypeScript always gives the same bytes. Run with
  * `pnpm exec tsx scripts/salesforce/generate.ts`. A vitest test fails when
@@ -16,6 +17,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { documentCases, type DocumentCase } from "../../src/lib/documents/cases";
+import { checkHousehold } from "../../src/lib/documents/check";
 import {
   docPrograms,
   documentRules,
@@ -26,6 +28,8 @@ import {
   type DocumentRule,
 } from "../../src/lib/documents/rules";
 import type { Paper, PersonAction, ReadValue, ValueField } from "../../src/lib/documents/types";
+import { buildRequestTemplate } from "../../src/lib/documents/wording";
+import { seed } from "../../src/lib/engine";
 
 export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const base = "salesforce/force-app/main/default";
@@ -283,9 +287,23 @@ function sampleExpected(e: DocumentCase["expected"]) {
   };
 }
 
+/** What the website's checker and request template say, so the Apex wording can be compared word for word. */
+function websiteOutput(c: DocumentCase, actions: PersonAction[]) {
+  const household = seed().find((h) => h.id === c.householdId);
+  if (!household) throw new Error(`No household ${c.householdId}`);
+  const check = checkHousehold(household, c, actions);
+  return {
+    needed: check.stillNeeded.map((i) => ({
+      text: i.text,
+      parts: i.parts.map((p) => ({ text: p.text, programs: p.programs })),
+    })),
+    requestText: buildRequestTemplate(check).text,
+  };
+}
+
 export function samples() {
   return {
-    note: `${header} Made-up households and papers only. Expected answers are hand-written in cases.ts and are read only by Apex tests.`,
+    note: `${header} Made-up households and papers only. Expected answers are hand-written in cases.ts. Website output is what the website's own code gives. Both are read only by Apex tests.`,
     rulesVersion,
     reviewDate,
     households: documentCases
@@ -298,8 +316,13 @@ export function samples() {
         members: c.members.map((m) => ({ key: m.id, name: m.name })),
         papers: c.papers.map((p) => samplePaper(c, p)),
         expected: sampleExpected(c.expected),
+        website: websiteOutput(c, []),
         after: c.after
-          ? { actions: sampleActions(c, c.after.actions), expected: sampleExpected(c.after.expected) }
+          ? {
+              actions: sampleActions(c, c.after.actions),
+              expected: sampleExpected(c.after.expected),
+              website: websiteOutput(c, c.after.actions),
+            }
           : null,
       })),
   };

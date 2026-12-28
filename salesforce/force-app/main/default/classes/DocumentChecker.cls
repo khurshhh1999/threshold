@@ -17,7 +17,7 @@ public with sharing class DocumentChecker {
     private static final String LIHEAP = 'dc-liheap';
     private static final String SOLAR = 'dc-solar-for-all';
     private static final String LEAD = 'dc-lead-reduction';
-    private static final List<String> WHOLE_PAPER = new List<String>{ 'date', 'same_payday' };
+    private static final List<String> WHOLE_PAPER = new List<String>{ 'date', 'same_payday', 'duplicate' };
     public static final List<String> FIELD_ORDER = new List<String>{
         'employer',
         'name',
@@ -237,6 +237,7 @@ public with sharing class DocumentChecker {
         liheapWindow(out);
         solarYearly(out);
         out.stillNeeded = stillNeeded();
+        out.noPapers = working.isEmpty();
 
         Boolean needsPerson = c.byPerson;
         for (DocumentModel.ProgramAnswer p : out.programs) {
@@ -372,7 +373,7 @@ public with sharing class DocumentChecker {
         return c.state == 'failed' || c.state == 'unconfirmed';
     }
 
-    /** Whether a check is about any value a program uses. Date and payday clashes hold the whole paper. */
+    /** Whether a check is about any value a program uses. Date, payday and repeated-reading clashes hold the whole paper. */
     private static Boolean touches(DocumentModel.PaperCheck c, List<String> uses) {
         if (WHOLE_PAPER.contains(c.id)) {
             return true;
@@ -404,6 +405,11 @@ public with sharing class DocumentChecker {
 
     private static String employerOf(Work w) {
         return w == null ? null : w.text('employer');
+    }
+
+    /** The employer as it may be shown to people: a plain name, or null. Matching uses employerOf. */
+    private static String shownEmployer(Work w) {
+        return DocumentWording.safeEmployer(employerOf(w));
     }
 
     private static Date stubDate(Work w) {
@@ -440,7 +446,7 @@ public with sharing class DocumentChecker {
 
     /** "Larkspur Linen Service pay stub paid 11 Dec 2026". */
     private static String describe(Work w, Boolean withEmployer) {
-        String employer = withEmployer ? employerOf(w) : null;
+        String employer = withEmployer ? shownEmployer(w) : null;
         String employerPart = employer != null ? employer + ' ' : '';
         if (w.kind() == 'pay_stub') {
             Date d = stubDate(w);
@@ -640,6 +646,7 @@ public with sharing class DocumentChecker {
         c.evidence = r.evidence;
         c.confidence = r.confidence;
         c.issue = r.issue;
+        c.conflict = r.conflict;
         return c;
     }
 
@@ -761,11 +768,16 @@ public with sharing class DocumentChecker {
         // Required values that are missing, and any value the paper hides.
         List<String> required = requiredFields(w);
         List<String> missing = new List<String>();
+        List<String> conflicting = new List<String>();
         for (String k : FIELD_ORDER) {
+            DocumentModel.ReadValue read = w.values.get(k);
+            if (read != null && read.conflict) {
+                conflicting.add(k);
+                continue;
+            }
             if (k == 'note' || w.invalid.contains(k)) {
                 continue;
             }
-            DocumentModel.ReadValue read = w.values.get(k);
             if ((read != null && read.issue != null) || (required.contains(k) && w.text(k) == null)) {
                 missing.add(k);
             }
@@ -799,11 +811,20 @@ public with sharing class DocumentChecker {
             checks.add(newCheck('valid', 'Every value is possible', 'failed', fields, DocumentDates.capitalise(DocumentDates.listWords(names)) + ' as read ' + (several ? 'aren\'t' : 'isn\'t') + ' possible. A person enters ' + (several ? 'them' : 'it') + ' from the paper.'));
         }
 
-        // Values the reader wasn't sure of.
+        // Saved readings of this paper that disagree. None is picked, and the whole paper waits for a person.
+        if (!conflicting.isEmpty()) {
+            List<String> names = new List<String>();
+            for (String k : conflicting) {
+                names.add(fieldName(k));
+            }
+            checks.add(newCheck('duplicate', 'Each value was read once', 'failed', conflicting, 'This paper has different readings saved for ' + DocumentDates.listWords(names) + '. A person checks the paper.'));
+        }
+
+        // Values the reader wasn't sure of. A reading with no confidence counts as unsure.
         List<String> unsure = new List<String>();
         for (String k : required) {
             DocumentModel.ReadValue read = w.values.get(k);
-            if (read == null || read.value == null || read.confidence == null || read.confidence >= DocumentPolicy.MIN_CONFIDENCE) {
+            if (read == null || read.value == null || (read.confidence != null && read.confidence >= DocumentPolicy.MIN_CONFIDENCE)) {
                 continue;
             }
             if (k == 'name' && readName != null && nameAccepted(w.paper.memberKey, readName) != null) {
@@ -865,14 +886,17 @@ public with sharing class DocumentChecker {
             if (named == frequency) {
                 checks.add(newCheck('frequency_wording', label, 'passed', frequencyField, null));
             } else {
-                checks.add(newCheck('frequency_wording', label, 'failed', frequencyField, 'The paper says "' + wording + '", but it was read as paid ' + DocumentDates.FREQUENCY_WORDS.get(frequency) + '. A person confirms it.'));
+                String quoted = DocumentWording.quotedFrequency(wording);
+                checks.add(newCheck('frequency_wording', label, 'failed', frequencyField, 'The paper says ' + (quoted != null ? quoted : 'paid ' + DocumentDates.FREQUENCY_WORDS.get(named)) + ', but it was read as paid ' + DocumentDates.FREQUENCY_WORDS.get(frequency) + '. A person confirms it.'));
             }
         } else if (frequencySettled(w.paper)) {
             checks.add(newCheck('frequency_wording', label, 'settled', frequencyField, 'Confirmed by a caseworker.'));
         } else {
+            // Quoted only when it is nothing but pay-schedule words; other printed text is never repeated.
+            String quoted = DocumentWording.quotedFrequency(wording);
             String unclear = named == 'ambiguous'
-                ? '"' + wording + '" can mean twice a month or every two months. A person confirms it.'
-                : 'The paper says "' + wording + '", which doesn\'t name a pay frequency. A person confirms it.';
+                ? (quoted != null ? quoted : 'The printed pay frequency') + ' can mean twice a month or every two months. A person confirms it.'
+                : (quoted != null ? 'The paper says ' + quoted + ', which' : 'What the paper prints there') + ' doesn\'t name a pay frequency. A person confirms it.';
             checks.add(newCheck('frequency_wording', label, 'unconfirmed', frequencyField, unclear));
         }
         return checks;
@@ -1339,7 +1363,10 @@ public with sharing class DocumentChecker {
     }
 
     private static DocumentModel.PaperAnswer nearForm(Work form, String employer, List<String> ruleIds) {
-        return paperAnswer('ask', 'The Employment Verification Form names ' + employerOf(form) + ', close to ' + employer + ' but not the same. A person checks it is the same employer.', ruleIds, null);
+        String onForm = shownEmployer(form);
+        String onPapers = DocumentWording.safeEmployer(employer);
+        String names = onForm != null && onPapers != null ? onForm + ', close to ' + onPapers : 'an employer close to the one on the pay papers';
+        return paperAnswer('ask', 'The Employment Verification Form names ' + names + ' but not the same. A person checks it is the same employer.', ruleIds, null);
     }
 
     // ------------------------------------------------------------------
@@ -1783,6 +1810,12 @@ public with sharing class DocumentChecker {
         return p;
     }
 
+    /** The employer named beside an amount, or "Pay" when no name can be shown. */
+    private static String payName(Work stub) {
+        String employer = shownEmployer(stub);
+        return employer != null ? employer : 'Pay';
+    }
+
     /** The Social Security letter a person's income comes from: the newest for the review year, dated on or before the review date. */
     private static Work chosenLetter(List<Work> papers) {
         List<Work> dated = new List<Work>();
@@ -1811,7 +1844,8 @@ public with sharing class DocumentChecker {
         }
     }
 
-    private void checkForConfirm(Confirmation c, Work w, String place, String employer) {
+    private void checkForConfirm(Confirmation c, Work w, String place) {
+        String employer = shownEmployer(w);
         for (DocumentModel.PaperCheck k : w.checks) {
             if (!touches(k, CONFIRM_FIELDS) && k.id != 'pages') {
                 continue;
@@ -1902,7 +1936,7 @@ public with sharing class DocumentChecker {
                     }
                     continue;
                 }
-                checkForConfirm(c, letter, describe(letter, true), null);
+                checkForConfirm(c, letter, describe(letter, true));
                 Integer year = letter.whole('benefitYear');
                 Long monthly = letter.cents('monthlyAmount');
                 // Only a monthly amount is multiplied by twelve. Read as anything else, a person looks.
@@ -1929,7 +1963,7 @@ public with sharing class DocumentChecker {
             // A stub whose date can't be read might be the newest, so income waits for it.
             for (Work w : source.papers) {
                 if (w.kind() == 'pay_stub' && stubDate(w) == null) {
-                    checkForConfirm(c, w, describe(w, true), employerOf(w));
+                    checkForConfirm(c, w, describe(w, true));
                 }
             }
             // Current income comes only from stubs paid within the current-days limit.
@@ -1961,13 +1995,13 @@ public with sharing class DocumentChecker {
                     }
                     block(c, 'The newest ' + what + ' is ' + DocumentDates.daysBetween(stubDate(newest), DocumentPolicy.REVIEW_DATE) + ' days old. Current income needs a stub paid in the last ' + DocumentPolicy.CURRENT_DAYS + ' days.', false);
                 } else if (!hasW2) {
-                    String currentName = currentEmployer(source);
+                    String currentName = DocumentWording.safeEmployer(currentEmployer(source));
                     block(c, 'No current pay stub' + (currentName != null ? ' from ' + currentName : '') + '.', false);
                 }
                 continue;
             }
             for (Work w : current) {
-                checkForConfirm(c, w, describe(w, true), employerOf(w));
+                checkForConfirm(c, w, describe(w, true));
             }
             Map<String, String> employers = new Map<String, String>();
             List<String> employerNames = new List<String>();
@@ -1975,18 +2009,18 @@ public with sharing class DocumentChecker {
                 String k = DocumentDates.employerKey(employerOf(w));
                 if (k != null && !employers.containsKey(k)) {
                     employers.put(k, employerOf(w));
-                    employerNames.add(employerOf(w));
+                    employerNames.add(shownEmployer(w));
                 }
             }
             if (employerNames.size() > 1) {
-                block(c, 'Current pay stubs filed under one job name different employers: ' + DocumentDates.listWords(employerNames) + '. A person checks them.', true);
+                block(c, 'Current pay stubs filed under one job name different employers' + (employerNames.contains(null) ? '' : ': ' + DocumentDates.listWords(employerNames)) + '. A person checks them.', true);
             }
             Work latest = current[0];
             Long gross = latest.cents('gross');
             String frequency = latest.text('frequency');
             String employer = employerOf(latest);
             if (gross != null && frequency != null && employer != null) {
-                c.parts.add(incomePart(source.memberKey, employer, gross, frequency));
+                c.parts.add(incomePart(source.memberKey, payName(latest), gross, frequency));
             }
             used.addAll(current);
         }
@@ -2109,8 +2143,7 @@ public with sharing class DocumentChecker {
             if (rule == null || frequency == null || amount == null || rule.perYear.get(frequency) != DocumentDates.periodsPerYear(frequency)) {
                 break;
             }
-            String employer = employerOf(latest);
-            parts.add(incomePart(s.memberKey, stub ? (employer != null ? employer : 'Pay') : 'Social Security', amount, frequency));
+            parts.add(incomePart(s.memberKey, stub ? payName(latest) : 'Social Security', amount, frequency));
         }
         Boolean everyone = true;
         for (DocumentModel.Member p : people(sources)) {
@@ -2503,15 +2536,16 @@ public with sharing class DocumentChecker {
         if (parts.items.isEmpty()) {
             return null;
         }
-        String employerName = currentEmployer(source);
-        String heading = employerName != null ? employerName : person(source.memberKey).name + ', job ' + (String.isNotBlank(source.jobKey) ? source.jobKey.toUpperCase() : 'A');
         DocumentModel.NeedItem item = new DocumentModel.NeedItem();
+        String heading = nameItem(item, source, ', job ' + (String.isNotBlank(source.jobKey) ? source.jobKey.toUpperCase() : 'A'));
         item.id = 'job-' + source.key;
         item.kind = 'pay_stubs';
         item.parts = parts.items;
         item.programs = allPrograms(parts.items);
         item.memberKey = source.memberKey;
         item.jobKey = source.jobKey;
+        item.stubsWanted = stubsWanted;
+        item.stubParts = stubTexts.size();
         if (stubsWanted != null) {
             List<String> asked = new List<String>{ stubsWanted };
             for (DocumentModel.NeedPart p : parts.items) {
@@ -2532,6 +2566,23 @@ public with sharing class DocumentChecker {
             item.text = sentence(heading, parts.items);
         }
         return item;
+    }
+
+    /**
+     * Names a job's item: the employer when it is a plain name, "your job" when
+     * the name can't be shown, or the person when no employer was read.
+     */
+    private String nameItem(DocumentModel.NeedItem item, Source source, String afterPerson) {
+        String employer = currentEmployer(source);
+        item.employer = DocumentWording.safeEmployer(employer);
+        if (item.employer != null) {
+            return item.employer;
+        }
+        if (employer != null) {
+            return DocumentWording.jobWords(source.memberKey, source.jobKey, null);
+        }
+        item.person = person(source.memberKey).name;
+        return item.person + afterPerson;
     }
 
     private static void want(Map<String, List<Date>> wanted, List<String> wantedOrder, String program, Date d) {
@@ -2601,6 +2652,7 @@ public with sharing class DocumentChecker {
         item.parts = parts.items;
         item.programs = allPrograms(parts.items);
         item.memberKey = source.memberKey;
+        item.person = person(source.memberKey).name;
         return item;
     }
 
@@ -2648,11 +2700,10 @@ public with sharing class DocumentChecker {
             }
             Parts parts = new Parts();
             addPart(parts, 'a letter from the employer stating how often they are paid', programs, null);
-            String employer = currentEmployer(source);
             DocumentModel.NeedItem item = new DocumentModel.NeedItem();
             item.id = 'frequency-' + source.key;
             item.kind = 'pay_frequency';
-            item.text = sentence(employer != null ? employer : person(source.memberKey).name + '\'s employer', parts.items);
+            item.text = sentence(nameItem(item, source, '\'s employer'), parts.items);
             item.programs = programs;
             item.parts = parts.items;
             item.memberKey = source.memberKey;
@@ -2703,6 +2754,7 @@ public with sharing class DocumentChecker {
             item.programs = inOrder(programs);
             item.parts = parts.items;
             item.memberKey = w.paper.memberKey;
+            item.person = person(w.paper.memberKey).name;
             items.add(item);
         }
 
@@ -2765,6 +2817,7 @@ public with sharing class DocumentChecker {
             item.programs = programs;
             item.parts = parts.items;
             item.memberKey = p.key;
+            item.person = p.name;
             items.add(item);
         }
 

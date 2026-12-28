@@ -20,6 +20,8 @@ public with sharing class DocumentRules {
         public String sourceTitle;
         public String url;
         public String sourceDate;
+        public String sourceDateNote;
+        public Boolean confirmedByStaff = false;
         public String checkedOn;
         public String caveat;
         public String form;
@@ -49,13 +51,30 @@ public with sharing class DocumentRules {
         public Boolean hasYearly() {
             return yearlyOtherwise != null;
         }
-        /** "DC LIHEAP detailed model plan, FY27, 2026-10-01, checked 2026-12-15". */
+        /** A source date as precise as the source allows: a day, a month or a year. */
+        private String sourceDateText() {
+            if (sourceDate == null) {
+                return sourceDateNote != null ? sourceDateNote : 'No date recorded';
+            }
+            Date day = DocumentDates.parseIso(sourceDate);
+            if (day != null) {
+                return 'Source date ' + DocumentDates.formatDate(day);
+            }
+            Date month = DocumentDates.parseIso(sourceDate + '-01');
+            return 'Source date ' + (month != null ? DocumentDates.formatDate(month).substringAfter(' ') : sourceDate);
+        }
+        /** Title, section, dates, quote, caveat and conflict, as the website lists them. */
         public String sourceLine() {
-            String line = sourceTitle + (sourceDate != null ? ', ' + sourceDate : '') + ', checked ' + checkedOn;
-            return caveat != null ? line + ' (' + caveat + ')' : line;
+            return sourceTitle + (section != null ? ', section ' + section : '') + '. ' + sourceDateText() +
+                '. Checked ' + DocumentDates.formatDate(DocumentDates.parseIso(checkedOn)) +
+                '. Confirmed by program staff: ' + (confirmedByStaff ? 'Yes' : 'No') + '.' +
+                (quote != null ? ' Quote: "' + quote + '"' : '') +
+                (caveat != null ? ' Caveat: ' + caveat + '.' : '') +
+                (conflict != null ? ' Conflict: ' + conflict : '');
         }
     }
 
+    @TestVisible
     private static List<Rule> cache;
 
     public static List<Rule> all() {
@@ -95,6 +114,8 @@ public with sharing class DocumentRules {
                 Source_Title__c,
                 Source_URL__c,
                 Source_Date__c,
+                Source_Date_Note__c,
+                Confirmed_By_Staff__c,
                 Checked_On__c,
                 Caveat__c,
                 Form__c,
@@ -134,6 +155,8 @@ public with sharing class DocumentRules {
         rule.sourceTitle = r.Source_Title__c;
         rule.url = r.Source_URL__c;
         rule.sourceDate = r.Source_Date__c;
+        rule.sourceDateNote = r.Source_Date_Note__c;
+        rule.confirmedByStaff = r.Confirmed_By_Staff__c == true;
         rule.checkedOn = r.Checked_On__c;
         rule.caveat = r.Caveat__c;
         rule.form = r.Form__c;
@@ -173,6 +196,7 @@ public with sharing class DocumentRules {
         throw new RuleException('Unknown document rule ' + ruleId);
     }
 
+    @TestVisible
     private static Map<String, Rule> paperCache = new Map<String, Rule>();
 
     /** The first paper rule for this program, kind of paper and, for letters, benefit. */

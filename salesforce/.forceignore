@@ -1,0 +1,5 @@
+# Written under force-app by sf agent publish. They describe a published
+# version, which can't be deployed over while it is active. The agent's own
+# source is aiAuthoringBundles, which must not be listed here.
+**/aiAgents/**
+**/aiAgentDefinitionVersions/**
