@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Review_Date__c</fullName>
+    <description>The date the household applied or was reviewed. Every paper age, window and year in the check is counted from it. When blank, the check uses today in the organisation's time zone.</description>
+    <inlineHelpText>The date the household applied or was reviewed. Papers are checked as of this day. If blank, today is used and the answers can change from day to day.</inlineHelpText>
+    <label>Review Date</label>
+    <required>false</required>
+    <type>Date</type>
+</CustomField>

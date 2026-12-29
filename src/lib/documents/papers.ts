@@ -13,13 +13,14 @@ import {
   listWords,
   payFrequencies,
 } from "./dates";
-import { policy, reviewDate } from "./rules";
+import { policy } from "./rules";
 import {
   correctableFields,
   nameReasons,
   type BenefitProgram,
   type CheckId,
   type EffectiveValue,
+  type IsoDate,
   type Packet,
   type Paper,
   type PaperCheck,
@@ -114,6 +115,7 @@ export function validateValue(field: ValueField, value: unknown): string | null 
 export function validateAction(
   packet: Packet,
   action: PersonAction,
+  reviewDate: IsoDate,
   others: PersonAction[] = [],
 ): string | null {
   switch (action?.kind) {
@@ -131,7 +133,7 @@ export function validateAction(
       const invalid = validateValue("frequency", action.frequency);
       if (invalid) return invalid;
       // A confirmation settles unclear wording or a doubtful reading. It can't overrule the pay dates or clear printed words.
-      const { dates, printed } = payFacts(packet, action.memberId, action.jobId, others);
+      const { dates, printed } = payFacts(packet, action.memberId, action.jobId, reviewDate, others);
       const words = frequencyWords[action.frequency];
       if (dates.length > 1 && !fitsFrequency(dates, action.frequency))
         return `The pay dates ${formatDates(dates)} don't fit being paid ${words}. Ask the employer how often they pay.`;
@@ -156,9 +158,10 @@ export function payFacts(
   packet: Packet,
   memberId: string,
   jobId: string | undefined,
+  reviewDate: IsoDate,
   actions: PersonAction[],
 ) {
-  const corrections = actions.filter((a) => a.kind === "correct_value" && validateAction(packet, a) === null);
+  const corrections = actions.filter((a) => a.kind === "correct_value" && validateAction(packet, a, reviewDate) === null);
   const dates = new Set<string>();
   const printed: { text: string; named: PayFrequency }[] = [];
   for (const paper of packet.papers) {
@@ -166,7 +169,7 @@ export function payFacts(
     const fields = packet.readings.find((r) => r.paperId === paper.id)?.fields;
     const { values } = effectiveValues(paper, fields, corrections);
     const d = valueOf({ values }, "payDate");
-    if (d && !isFuture(d)) dates.add(d);
+    if (d && !isFuture(d, reviewDate)) dates.add(d);
     const text = values.frequency?.evidence ?? "";
     const named = frequencyFromWords(text);
     if (named && named !== "ambiguous") printed.push({ text, named });
@@ -179,6 +182,8 @@ export function payFacts(
 
 export type Working = {
   paper: Paper;
+  /** The date this check counts ages and windows from. The same for every paper in one check. */
+  reviewDate: IsoDate;
   /** Values as used: corrections applied, impossible and unreadable values set to null. */
   values: ReadFields;
   result: PaperResult;
@@ -223,9 +228,10 @@ export const counted = (w: Working) => !w.copyOf && !w.supersededBy;
 /** A stub with a real pay date on or before the review date. */
 export const datedStub = (w: Working) => {
   const d = stubDate(w);
-  return w.paper.kind === "pay_stub" && counted(w) && !!d && !isFuture(d);
+  return w.paper.kind === "pay_stub" && counted(w) && !!d && !isFuture(d, w.reviewDate);
 };
-export const isCurrent = (w: Working) => datedStub(w) && dayNumber(stubDate(w)!) <= policy.currentDays;
+export const isCurrent = (w: Working) =>
+  datedStub(w) && dayNumber(stubDate(w)!, w.reviewDate) <= policy.currentDays;
 
 export const benefitNames: Record<BenefitProgram, string> = {
   SNAP: "SNAP",
@@ -343,6 +349,7 @@ export function paperChecks(
   values: ReadFields,
   invalid: ValueField[],
   packet: Packet,
+  reviewDate: IsoDate,
   actions: PersonAction[],
 ): PaperCheck[] {
   const checks: PaperCheck[] = [];
@@ -447,7 +454,7 @@ export function paperChecks(
         ? valueOf(w, "letterDate")
         : null;
   const taxYear = paper.kind === "w2" ? valueOf(w, "taxYear") : null;
-  if ((date && isFuture(date)) || (taxYear && taxYear > Number(reviewDate.slice(0, 4))))
+  if ((date && isFuture(date, reviewDate)) || (taxYear && taxYear > Number(reviewDate.slice(0, 4))))
     checks.push({
       id: "date",
       label: "Dated on or before the review date",

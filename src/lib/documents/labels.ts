@@ -10,6 +10,8 @@ import {
   runByFrequency,
   runEndingAtLatest,
   sameEmployer,
+  w2MayBePending,
+  yearOf,
 } from "./dates";
 import {
   benefitOf,
@@ -26,7 +28,7 @@ import {
   valueOf,
   type Working,
 } from "./papers";
-import { paperRule, reviewDate, type DocumentRule, type PaperRule } from "./rules";
+import { paperRule, policy, type DocumentRule, type PaperRule } from "./rules";
 import type {
   CheckId,
   DocProgramId,
@@ -48,6 +50,8 @@ export type Context = {
   packet: Packet;
   rules: DocumentRule[];
   working: Working[];
+  /** The date every age, window and year is counted from. */
+  reviewDate: IsoDate;
   windowStart: IsoDate;
 };
 
@@ -193,7 +197,7 @@ function accepted(
 
   if (terms.age) {
     if (!date) return answer("more_needed", incomplete ? `${incomplete.detail}.` : "The date can't be read.");
-    const n = dayNumber(date);
+    const n = dayNumber(date, ctx.reviewDate);
     const band = terms.age.bands.find((b) => n <= b.withinDays);
     const label = band?.label ?? terms.age.otherwise;
     if (label !== "usable") {
@@ -204,7 +208,7 @@ function accepted(
       const note = terms.age.assumption ? ` ${terms.age.assumption}` : "";
       return answer(
         label,
-        `${what} ${formatDate(date)}, ${daysBetween(date, reviewDate)} days ago: ${limit}.${note}`,
+        `${what} ${formatDate(date)}, ${daysBetween(date, ctx.reviewDate)} days ago: ${limit}.${note}`,
       );
     }
   }
@@ -212,7 +216,7 @@ function accepted(
 
   if (terms.calendarYear) {
     const year = valueOf(w, "benefitYear");
-    const reviewYear = Number(reviewDate.slice(0, 4));
+    const reviewYear = yearOf(ctx.reviewDate);
     if (year !== reviewYear)
       return answer(
         "not_usable",
@@ -254,21 +258,39 @@ function accepted(
     const w2s = ctx.working.filter(
       (x) => x.paper.kind === "w2" && sameJob(x.paper, w.paper) && good(ctx, x, program, view),
     );
-    const reviewYear = Number(reviewDate.slice(0, 4));
+    const reviewYear = yearOf(ctx.reviewDate);
     const years = Array.from({ length: terms.pastYears.count }, (_, i) => reviewYear - 1 - i);
-    const yearOf = (y: number) => w2s.filter((x) => valueOf(x, "taxYear") === y);
-    const missingYears = years.filter((y) => !yearOf(y).length);
-    if (missingYears.length)
-      return answer("more_needed", `A W-2 for ${missingYears.join(" and ")} is also needed.`);
+    const forYear = (y: number) => w2s.filter((x) => valueOf(x, "taxYear") === y);
+    const missingYears = years.filter((y) => !forYear(y).length);
+    // Early in the year last year's W-2 may not exist yet, and the published rule doesn't say which years count then.
+    const lastYear = years[0];
+    const pending =
+      missingYears.includes(lastYear) &&
+      w2MayBePending(ctx.reviewDate, policy.w2IssueMonth) &&
+      !ctx.working.some(
+        (x) => x.paper.kind === "w2" && sameJob(x.paper, w.paper) && valueOf(x, "taxYear") === lastYear,
+      );
+    // The years needed whichever way a person reads the rule.
+    const missingEitherWay = pending ? missingYears.filter((y) => y !== lastYear) : missingYears;
+    if (missingEitherWay.length)
+      return answer("more_needed", `A W-2 for ${missingEitherWay.join(" and ")} is also needed.`);
+    if (pending)
+      return {
+        ...answer(
+          "ask",
+          `The rule asks for W-2s for the past ${count(years.length)} years. No ${lastYear} W-2 is here, and employers have until the end of January to issue it. A person decides which years count.`,
+        ),
+        ruleOpen: true,
+      };
     // Any one employer with a W-2 for every year, whatever else is here.
     const employer = terms.pastYears.sameEmployer
-      ? yearOf(years[0])
+      ? forYear(years[0])
           .map(employerOf)
-          .find((e) => years.every((y) => yearOf(y).some((x) => sameEmployer(employerOf(x), e))))
-      : employerOf(yearOf(years[0])[0]);
+          .find((e) => years.every((y) => forYear(y).some((x) => sameEmployer(employerOf(x), e))))
+      : employerOf(forYear(years[0])[0]);
     if (terms.pastYears.sameEmployer && !employer) {
-      const close = yearOf(years[0]).find((a) =>
-        years.slice(1).every((y) => yearOf(y).some((b) => nearEmployer(employerOf(a), employerOf(b)))),
+      const close = forYear(years[0]).find((a) =>
+        years.slice(1).every((y) => forYear(y).some((b) => nearEmployer(employerOf(a), employerOf(b)))),
       );
       if (close)
         return answer(

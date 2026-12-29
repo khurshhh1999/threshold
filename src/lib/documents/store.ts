@@ -4,7 +4,7 @@ import { payFrequencies } from "../extraction";
 import { documentCases, type DocumentCase } from "./cases";
 import { checkHousehold, validateAction } from "./check";
 import { fieldNames } from "./papers";
-import { rulesVersion } from "./rules";
+import { rulesVersion, sampleReviewDate } from "./rules";
 import { nameReasons, type HouseholdCheck, type Packet, type PersonAction, type ReadFields, type ValueField } from "./types";
 import { requestSignature } from "./wording";
 
@@ -15,7 +15,8 @@ import { requestSignature } from "./wording";
  *
  * What is saved per household: a caseworker's actions, any live readings, an
  * approved request and a confirmed income. Answers are never saved; they are
- * worked out again by the checker each time.
+ * worked out again by the checker each time. Every household here is a sample,
+ * so every check uses the samples' review date, never today.
  */
 
 export const DOCUMENTS_KEY = "threshold-documents-v1";
@@ -123,7 +124,7 @@ export function parseHousehold(householdId: string, input: unknown): HouseholdDo
     const r = actionSchema.safeParse(a);
     return r.success ? [r.data as PersonAction] : [];
   });
-  const actions = shaped.filter((a) => validateAction(packet, a, shaped) === null);
+  const actions = shaped.filter((a) => validateAction(packet, a, sampleReviewDate, shaped) === null);
   const live: HouseholdDocs["live"] = {};
   for (const [paperId, entry] of Object.entries(rawLive)) {
     const r = liveSchema.safeParse(entry);
@@ -268,11 +269,11 @@ export function checkFor(household: Household, packet: Packet, saved: HouseholdD
   const docs = currentDocs(saved, household);
   const shown = packetWithReadings(packet, docs);
   const actions = activeActions(docs);
-  const first = checkHousehold(household, shown, actions);
+  const first = checkHousehold(household, shown, sampleReviewDate, actions);
   // An approved request finishes a household only when the request was all that was left to do.
   const requested = first.queue === "Request needed" && approvalStatus(docs, first) === "current";
   const done = !!docs.confirmed || requested;
-  return done ? checkHousehold(household, shown, actions, { done: true }) : first;
+  return done ? checkHousehold(household, shown, sampleReviewDate, actions, { done: true }) : first;
 }
 
 // ---------------------------------------------------------------------------
@@ -313,7 +314,7 @@ export function applyAction(
           ? a.memberId === action.memberId && a.nameOnPaper === action.nameOnPaper
           : false);
   const others = docs.actions.filter((a) => !same(a));
-  const invalid = validateAction(packet, action, others);
+  const invalid = validateAction(packet, action, sampleReviewDate, others);
   if (invalid) return refuse(state, invalid);
   return { state: withHousehold(state, householdId, { ...docs, actions: [...others, action] }), error: null };
 }
@@ -380,7 +381,7 @@ function removeActions(
   const kept = docs.actions.filter((a) => !matches(a));
   if (kept.length === docs.actions.length) return refuse(state, nothing);
   // Anything that leaned on what was taken back is dropped too, as it would be when the saved data is read again.
-  const actions = kept.filter((a) => validateAction(packet, a, kept) === null);
+  const actions = kept.filter((a) => validateAction(packet, a, sampleReviewDate, kept) === null);
   return { state: withHousehold(state, household.id, { ...docs, actions }), error: null };
 }
 

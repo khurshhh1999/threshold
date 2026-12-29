@@ -8,6 +8,7 @@ vi.mock("@/lib/engine", async () => await import("../engine"));
 vi.mock("@/lib/documents/cases", async () => await import("../documents/cases"));
 vi.mock("@/lib/documents/check", async () => await import("../documents/check"));
 vi.mock("@/lib/documents/live-reading", async () => await import("../documents/live-reading"));
+vi.mock("@/lib/documents/rules", async () => await import("../documents/rules"));
 vi.mock("@/lib/documents/types", async () => await import("../documents/types"));
 vi.mock("@/lib/documents/wording", async () => await import("../documents/wording"));
 vi.mock("@/server/claude", async () => await import("../../server/claude"));
@@ -53,6 +54,7 @@ vi.mock("node:fs/promises", () => ({ readFile: mocks.readFile, default: { readFi
 import { seed } from "../engine";
 import { caseByRef } from "../documents/cases";
 import { answerCodes, checkHousehold } from "../documents/check";
+import { sampleReviewDate } from "../documents/rules";
 import { liveToReadFields } from "../documents/live-reading";
 import type { Reading } from "../documents/types";
 import { buildRequestTemplate, requestSignature, type RequestWording } from "../documents/wording";
@@ -174,7 +176,7 @@ describe("POST /api/documents/read: live reading and fallbacks", () => {
     const readings: Reading[] = c0027.readings.map((r) =>
       r.paperId === stub0027.id ? { ...r, fields: body.fields } : r,
     );
-    const check = checkHousehold(householdOf(c0027.householdId), { ...c0027, readings });
+    const check = checkHousehold(householdOf(c0027.householdId), { ...c0027, readings }, sampleReviewDate);
     expect(answerCodes(check)).toBe(c0027.expected.answers);
     expect(check.confirmation.allowed).toBe(true);
 
@@ -267,10 +269,14 @@ describe("POST /api/documents/read: live reading and fallbacks", () => {
     expect(body.fields).toEqual(plain);
     const household = householdOf(c0027.householdId);
     const using = (fields: unknown) =>
-      checkHousehold(household, {
-        ...c0027,
-        readings: c0027.readings.map((r) => (r.paperId === stub0027.id ? { ...r, fields } : r)) as Reading[],
-      });
+      checkHousehold(
+        household,
+        {
+          ...c0027,
+          readings: c0027.readings.map((r) => (r.paperId === stub0027.id ? { ...r, fields } : r)) as Reading[],
+        },
+        sampleReviewDate,
+      );
     expect(using(body.fields)).toEqual(using(plain));
     expect(answerCodes(using(body.fields))).toBe(c0027.expected.answers);
   });
@@ -280,7 +286,7 @@ describe("POST /api/documents/read: live reading and fallbacks", () => {
 
 describe("POST /api/documents/request", () => {
   const c0107 = caseByRef("0107")!;
-  const check0107 = () => checkHousehold(householdOf(c0107.householdId), c0107);
+  const check0107 = () => checkHousehold(householdOf(c0107.householdId), c0107, sampleReviewDate);
   const template0107 = () => buildRequestTemplate(check0107());
   const claudeWording = (): RequestWording => ({
     ...template0107().wording,
@@ -385,7 +391,7 @@ describe("POST /api/documents/request", () => {
 
   it("for a household that sent nothing, tells Claude so and rejects thanks for papers", async () => {
     const c0081 = caseByRef("0081")!;
-    const template = buildRequestTemplate(checkHousehold(householdOf(c0081.householdId), c0081));
+    const template = buildRequestTemplate(checkHousehold(householdOf(c0081.householdId), c0081, sampleReviewDate));
     mocks.create.mockResolvedValue(
       wording({ ...template.wording, opening: "Hello. Thank you for the papers you have sent so far." }),
     );

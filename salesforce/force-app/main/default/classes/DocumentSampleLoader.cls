@@ -11,6 +11,7 @@
 public with sharing class DocumentSampleLoader {
     public static final String RESOURCE = 'DocumentSamples';
     private static Map<String, Map<String, Object>> cache;
+    private static Date sampleDate;
 
     /** Every sample household, by its short reference, for example 0027. */
     public static Map<String, Map<String, Object>> households() {
@@ -22,12 +23,19 @@ public with sharing class DocumentSampleLoader {
             throw new DocumentRules.RuleException('The DocumentSamples static resource is not deployed.');
         }
         Map<String, Object> root = (Map<String, Object>) JSON.deserializeUntyped(found[0].Body.toString());
+        sampleDate = DocumentDates.parseIso((String) root.get('reviewDate'));
         cache = new Map<String, Map<String, Object>>();
         for (Object h : (List<Object>) root.get('households')) {
             Map<String, Object> household = (Map<String, Object>) h;
             cache.put((String) household.get('ref'), household);
         }
         return cache;
+    }
+
+    /** The samples' review date, 15 December 2026. Every sample household is saved with it, so its answers never move. */
+    public static Date reviewDate() {
+        households();
+        return sampleDate;
     }
 
     public static Map<String, Object> sample(String ref) {
@@ -58,6 +66,7 @@ public with sharing class DocumentSampleLoader {
         p.householdRef = (String) h.get('householdRef');
         p.recordAddress = (String) h.get('recordAddress');
         p.requestStatus = 'Not approved';
+        p.reviewDate = reviewDate();
         for (Object m : listOf(h.get('members'))) {
             Map<String, Object> member = mapOf(m);
             p.members.add(new DocumentModel.Member((String) member.get('key'), (String) member.get('name')));
@@ -170,7 +179,8 @@ public with sharing class DocumentSampleLoader {
                 Record_Address__c = (String) h.get('recordAddress'),
                 Member_1_Name__c = members.size() > 0 ? (String) mapOf(members[0]).get('name') : null,
                 Member_2_Name__c = members.size() > 1 ? (String) mapOf(members[1]).get('name') : null,
-                Request_Status__c = 'Not approved'
+                Request_Status__c = 'Not approved',
+                Review_Date__c = reviewDate()
             ));
         }
         Database.insert(packets, true, AccessLevel.SYSTEM_MODE);

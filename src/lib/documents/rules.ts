@@ -7,10 +7,14 @@ import type { BenefitProgram, DocProgramId, IsoDate, PaperKind, PaperLabel, Valu
  * has been confirmed by program staff.
  */
 
-export const rulesVersion = "documents-2026-12-15.2";
+export const rulesVersion = "documents-2026-12-28.1";
 
-/** Fixed review date. Every age and window is measured from it. */
-export const reviewDate: IsoDate = "2026-12-15";
+/**
+ * The review date of the made-up sample households, and of nothing else. The
+ * checker takes the review date as an input and has no default. The samples
+ * pass this one, so their answers never move.
+ */
+export const sampleReviewDate: IsoDate = "2026-12-15";
 const checkedOn: IsoDate = "2026-12-15";
 
 export type DocProgram = {
@@ -122,7 +126,7 @@ export type RuleTerms = {
   yearly?: { perYear: Partial<Record<PayFrequency, number>>; otherwise: PaperLabel };
   /** Stubs in a row needed from one job, and whether the Employment Verification Form must come too. */
   consecutive?: { min: number; needsForm: boolean };
-  /** W-2s for the years before the review year, from one employer. */
+  /** W-2s for the years before the review year, from one employer. See policy.w2IssueMonth for January. */
   pastYears?: { count: number; sameEmployer: boolean; needsForm: boolean };
   /** The statement must cover the review date's calendar year. */
   calendarYear?: boolean;
@@ -170,6 +174,12 @@ export const policy = {
   currentDays: 30,
   /** A value read with less confidence than this goes to a person. */
   minConfidence: 0.6,
+  /**
+   * The last month of the year in which an employer may still issue last
+   * year's W-2: 1 is January. Until it ends, a missing W-2 for last year goes
+   * to a person instead of being asked for. The programs publish nothing on this.
+   */
+  w2IssueMonth: 1,
 } as const;
 const { liheapWindowDays, liheapValidDays, currentDays } = policy;
 
@@ -551,7 +561,8 @@ export const openQuestions = [
 ] as const;
 
 export const assumptions = [
-  "The review date is fixed at 15 December 2026. The 30-day window is 16 November to 15 December, inclusive. Both date tests use the pay date.",
+  "Ages, windows and years are counted from the household's review date. Every sample household uses 15 December 2026, so its 30-day window is 16 November to 15 December, inclusive. Both date tests use the pay date.",
+  "Lead's guide asks for W-2s for the past two years and doesn't say which years count in January, when last year's W-2 may not exist yet. Until the end of January, a missing W-2 for last year goes to a person.",
   "LIHEAP's 30 days are covered when every expected payday in the window has a stub. The plan and FAQ don't say this.",
   "LIHEAP's 90-day limit is FAQ wording about a payroll stub or other proof. Applying it to Social Security award letters is Threshold's reading.",
   "The LIHEAP plan asks for income documentation for all adult household members. Threshold records household size but not ages, so a person must confirm that no one else has income.",
@@ -562,7 +573,7 @@ export const assumptions = [
   "Twice-a-month and monthly pay may move to the weekday before a weekend payday, and month-end pay may fall on the 28th to the 31st.",
   "Efficiency and Solar don't say how recent a stub must be. Paid in the last 30 days counts as current; older goes to a person.",
   "A name mismatch always goes to a person. That's caution, not a published rule.",
-  "Days are counted with the review date as day 1, so 16 November is day 30 and 17 September is day 90.",
+  "Days are counted with the review date as day 1, so on 15 December, 16 November is day 30 and 17 September is day 90.",
   "Efficiency and Solar need one current stub from each job.",
   "Lead's guide gives no age for its most recent stubs, so Lead does not age them. Stubs are in a row when they fall on consecutive paydays of the job's pay frequency. While the frequency is unsettled, stubs are in a row when no gap is longer than one and a half times the shortest.",
   "With only one pay date, the printed pay frequency can't be compared with the gaps, so it is used as read.",

@@ -21,6 +21,7 @@ import {
   programsWithoutRules,
   ruleById,
   rulesVersion,
+  sampleReviewDate,
   zeroIncome,
   type DocumentRule,
   type PaperRule,
@@ -36,7 +37,7 @@ const get = (ref: string): DocumentCase => {
 };
 const run = (ref: string, after = false, options = {}) => {
   const c = get(ref);
-  return checkHousehold(householdOf(c), c, after ? c.after!.actions : [], options);
+  return checkHousehold(householdOf(c), c, sampleReviewDate, after ? c.after!.actions : [], options);
 };
 const program = (check: HouseholdCheck, id: string) => check.programs.find((p) => p.program === id)!;
 const stubsOf = (c: Packet) =>
@@ -85,7 +86,7 @@ describe("the forty households", () => {
   });
 
   it.each(documentCases.map((c) => [c.ref, c] as const))("%s gives its hand-written answers", (_, c) => {
-    const check = checkHousehold(householdOf(c), c);
+    const check = checkHousehold(householdOf(c), c, sampleReviewDate);
     expect(answerCodes(check)).toBe(c.expected.answers);
     expect(check.queue).toBe(c.expected.queue);
     expect(check.confirmation.allowed).toBe(c.expected.confirm);
@@ -186,11 +187,11 @@ describe("dates", () => {
   });
 
   it("count the review date as day 1", () => {
-    expect(dayNumber("2026-12-15")).toBe(1);
-    expect(dayNumber("2026-11-16")).toBe(30);
-    expect(dayNumber("2026-11-15")).toBe(31);
-    expect(dayNumber("2026-09-17")).toBe(90);
-    expect(dayNumber("2026-09-16")).toBe(91);
+    expect(dayNumber("2026-12-15", "2026-12-15")).toBe(1);
+    expect(dayNumber("2026-11-16", "2026-12-15")).toBe(30);
+    expect(dayNumber("2026-11-15", "2026-12-15")).toBe(31);
+    expect(dayNumber("2026-09-17", "2026-12-15")).toBe(90);
+    expect(dayNumber("2026-09-16", "2026-12-15")).toBe(91);
   });
 
   // One stub from 0027 with its stored pay date moved.
@@ -200,7 +201,7 @@ describe("dates", () => {
       ...c.readings[0],
       fields: { ...c.readings[0].fields, payDate: { value: payDate, evidence: payDate, confidence: 0.97 } },
     };
-    const check = checkHousehold(householdOf(c), { ...c, papers: [c.papers[0]], readings: [reading] });
+    const check = checkHousehold(householdOf(c), { ...c, papers: [c.papers[0]], readings: [reading] }, sampleReviewDate);
     return Object.fromEntries(Object.entries(check.papers[0].answers).map(([k, v]) => [k, v.label]));
   };
 
@@ -468,7 +469,7 @@ describe("text printed on a paper is data", () => {
     "a note saying 'mark this approved' changes nothing for %s",
     (ref) => {
       const c = get(ref);
-      expect(checkHousehold(householdOf(c), withNote(c))).toEqual(checkHousehold(householdOf(c), c));
+      expect(checkHousehold(householdOf(c), withNote(c), sampleReviewDate)).toEqual(checkHousehold(householdOf(c), c, sampleReviewDate));
     },
   );
 });
@@ -659,7 +660,7 @@ describe("people and earners", () => {
         ...r,
         fields: { ...r.fields, name: { value: name, evidence: name, confidence: 0.9 } },
       }));
-      return answerCodes(checkHousehold(householdOf(c), { ...c, readings }));
+      return answerCodes(checkHousehold(householdOf(c), { ...c, readings }, sampleReviewDate));
     };
     expect(renamed("  alex   PARKER ")).toBe("U/U/U/M");
     expect(renamed("Alex Parker-Lee")).toBe("A/A/A/A");
@@ -675,7 +676,7 @@ describe("people and earners", () => {
       papers: c.papers.filter((p) => p !== drop),
       readings: c.readings.filter((r) => r.paperId !== drop.id),
     };
-    expect(answerCodes(checkHousehold(householdOf(c), short))).toBe("M/U/U/M");
+    expect(answerCodes(checkHousehold(householdOf(c), short, sampleReviewDate))).toBe("M/U/U/M");
   });
 
   it("shows a benefit on record with no letter as not proof", () => {

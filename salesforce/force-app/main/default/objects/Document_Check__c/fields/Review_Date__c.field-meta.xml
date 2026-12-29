@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Review_Date__c</fullName>
+    <description>The review date the answers and the approved request were worked out for.</description>
+    <label>Review Date</label>
+    <required>false</required>
+    <type>Date</type>
+</CustomField>

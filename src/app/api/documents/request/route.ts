@@ -3,6 +3,7 @@ import { z } from "zod";
 import { seed, type Household } from "@/lib/engine";
 import { documentCases } from "@/lib/documents/cases";
 import { checkHousehold } from "@/lib/documents/check";
+import { sampleReviewDate } from "@/lib/documents/rules";
 import { buildRequestTemplate, composeRequest } from "@/lib/documents/wording";
 import { wordRequestWithClaude } from "@/server/documents";
 import { clientIp, readCapped, sameOrigin } from "@/server/request";
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
   if (!packet || !household) return json({ error: "Not found" }, 404);
 
   // Code builds the list. No caseworker actions: the route accepts only an id.
-  const check = checkHousehold(household, packet);
+  const check = checkHousehold(household, packet, sampleReviewDate);
   const template = buildRequestTemplate(check);
   const { itemIds, signature } = template;
   if (!check.stillNeeded.length) return json({ source: "template", text: template.text, itemIds, signature });

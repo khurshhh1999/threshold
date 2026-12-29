@@ -1,7 +1,7 @@
 /**
  * Calendar days, money in whole cents, pay schedules and employer names.
  * A hand port of src/lib/documents/dates.ts. Pure: no queries and no saves.
- * Every age is counted from DocumentPolicy.REVIEW_DATE, with the review date as day 1.
+ * Every age is counted from the review date the caller passes, as day 1. There is no default.
  */
 public with sharing class DocumentDates {
     public static final List<String> FREQUENCIES = new List<String>{ 'weekly', 'biweekly', 'semimonthly', 'monthly', 'annual' };
@@ -75,8 +75,8 @@ public with sharing class DocumentDates {
         return n < 10 ? '0' + String.valueOf(n) : String.valueOf(n);
     }
 
-    public static Boolean isFuture(Date d) {
-        return d > DocumentPolicy.REVIEW_DATE;
+    public static Boolean isFuture(Date d, Date review) {
+        return d > review;
     }
 
     /** Plain difference, as shown to people: 28 Aug is 109 days before 15 Dec. */
@@ -85,13 +85,21 @@ public with sharing class DocumentDates {
     }
 
     /** Inclusive day count, with the review date as day 1: 16 Nov is day 30 on 15 Dec. */
-    public static Integer dayNumber(Date d) {
-        return d.daysBetween(DocumentPolicy.REVIEW_DATE) + 1;
+    public static Integer dayNumber(Date d, Date review) {
+        return d.daysBetween(review) + 1;
     }
 
     /** The first date inside a limit of `days`, counting the review date as day 1. */
-    public static Date firstDayWithin(Integer days) {
-        return DocumentPolicy.REVIEW_DATE.addDays(-(days - 1));
+    public static Date firstDayWithin(Integer days, Date review) {
+        return review.addDays(-(days - 1));
+    }
+
+    /**
+     * True while an employer may still have to issue last year's W-2, so its
+     * absence proves nothing. issueMonth is the last month they have to do it.
+     */
+    public static Boolean w2MayBePending(Date review, Integer issueMonth) {
+        return review.month() <= issueMonth;
     }
 
     /** 0 is Sunday, 6 is Saturday. */

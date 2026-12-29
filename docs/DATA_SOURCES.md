@@ -27,7 +27,7 @@ The document checker uses these published sources, checked on December 15, 2026.
 | Solar | [Income verification guidance 3.1](https://doee.dc.gov/sites/default/files/dc/sites/ddoe/service_content/attachments/Solar%20for%20All%20-%20Income%20Verification%20Guidance_3.1_update%20FINAL.pdf) | July 2022 | May have been replaced |
 | Lead Reduction (reference only) | [Income and asset documentation guide](https://doee.dc.gov/sites/default/files/dc/sites/ddoe/service_content/attachments/LRP%20Income%20and%20Asset%20Documentation%20Guide.pdf) | 2021 | Confirm before use. Not one of Threshold's six programs |
 
-Where a program's documents do not mention a paper, the app says "Ask a person", not "refused". Threshold's own working assumptions, such as the fixed review date and how paydays are counted, are labelled as assumptions on the Programs & rules page.
+Where a program's documents do not mention a paper, the app says "Ask a person", not "refused". Threshold's own working assumptions, such as the sample households' review date, what happens to W-2s in January and how paydays are counted, are labelled as assumptions on the Programs & rules page.
 
 ## Income limits and benefits in the eligibility engine
 

@@ -13,7 +13,7 @@ import {
   type HouseholdCheck,
 } from "../documents/check";
 import { frequencyFromWords, yearly } from "../documents/dates";
-import { assumptions, policy, ruleById } from "../documents/rules";
+import { assumptions, policy, ruleById, sampleReviewDate } from "../documents/rules";
 import type { Paper, PersonAction, ReadFields, ReadValue } from "../documents/types";
 
 /**
@@ -26,7 +26,7 @@ const householdOf = (c: { householdId: string }): Household =>
   households.find((h) => h.id === c.householdId)!;
 const copy = (ref: string): DocumentCase => structuredClone(caseByRef(ref)!);
 const check = (c: DocumentCase, actions: PersonAction[] = [], options = {}) =>
-  checkHousehold(householdOf(c), c, actions, options);
+  checkHousehold(householdOf(c), c, sampleReviewDate, actions, options);
 const answer = (result: HouseholdCheck, program: string) =>
   result.programs.find((p) => p.program === program)!.answer;
 const rv = <T>(value: T, confidence = 0.97, evidence = String(value)): ReadValue<T> => ({
@@ -274,10 +274,10 @@ describe("7. nonsense values", () => {
     expect(validateValue("payDate", "2026-12-11")).toBeNull();
     const c = copy("0069");
     const paperId = c.papers[1].id;
-    expect(validateAction(c, { kind: "correct_value", paperId, field: "gross", value: -1 })).not.toBeNull();
-    expect(validateAction(c, { kind: "correct_value", paperId, field: "gross", value: 184000 })).toBeNull();
+    expect(validateAction(c, { kind: "correct_value", paperId, field: "gross", value: -1 }, sampleReviewDate)).not.toBeNull();
+    expect(validateAction(c, { kind: "correct_value", paperId, field: "gross", value: 184000 }, sampleReviewDate)).toBeNull();
     expect(
-      validateAction(c, { kind: "correct_value", paperId: "nope", field: "gross", value: 184000 }),
+      validateAction(c, { kind: "correct_value", paperId: "nope", field: "gross", value: 184000 }, sampleReviewDate),
     ).not.toBeNull();
   });
 
@@ -451,7 +451,7 @@ describe("16. month-end and shifted paydays", () => {
       jobId: "a",
       frequency: "biweekly",
     };
-    expect(validateAction(c, confirmBiweekly)).toMatch(/pay dates/);
+    expect(validateAction(c, confirmBiweekly, sampleReviewDate)).toMatch(/pay dates/);
     expect(check(c, [confirmBiweekly])).toEqual(check(c));
     const asks = check(c).stillNeeded.flatMap((n) => n.parts);
     expect(asks.some((p) => /from the employer stating how often/.test(p.text))).toBe(true);
@@ -602,7 +602,7 @@ describe("R1. held papers are judged together", () => {
 describe("R2. a confirmed frequency must fit the pay dates", () => {
   it.each(["weekly", "biweekly", "monthly", "annual"])("0073 can't be confirmed as %s", (f) => {
     const c = copy("0073");
-    expect(validateAction(c, confirmFrequency(f))).toMatch(/pay dates .* don't fit/);
+    expect(validateAction(c, confirmFrequency(f), sampleReviewDate)).toMatch(/pay dates .* don't fit/);
     const r = check(c, [confirmFrequency(f)]);
     expect(r).toEqual(check(c));
     expect(r.confirmation.allowed).toBe(false);
@@ -615,8 +615,8 @@ describe("R2. a confirmed frequency must fit the pay dates", () => {
         payDate: rv(d),
         frequency: rv("semimonthly", 0.9, "Pay frequency: Semi-monthly"),
       });
-    expect(validateAction(c, confirmFrequency("biweekly"))).toMatch(/prints "Pay frequency: Semi-monthly"/);
-    expect(validateAction(c, confirmFrequency("semimonthly"))).toBeNull();
+    expect(validateAction(c, confirmFrequency("biweekly"), sampleReviewDate)).toMatch(/prints "Pay frequency: Semi-monthly"/);
+    expect(validateAction(c, confirmFrequency("semimonthly"), sampleReviewDate)).toBeNull();
   });
 
   it("settles low confidence when it fits, and a corrected pay date counts", () => {
@@ -627,8 +627,8 @@ describe("R2. a confirmed frequency must fit the pay dates", () => {
       field: "payDate",
       value: "2026-12-14",
     };
-    expect(validateAction(c, confirmFrequency("biweekly"))).not.toBeNull();
-    expect(validateAction(c, confirmFrequency("biweekly"), [fix])).toBeNull();
+    expect(validateAction(c, confirmFrequency("biweekly"), sampleReviewDate)).not.toBeNull();
+    expect(validateAction(c, confirmFrequency("biweekly"), sampleReviewDate, [fix])).toBeNull();
   });
 });
 
@@ -748,7 +748,7 @@ describe("R9. every value on a letter can be corrected", () => {
       field: "frequency",
       value: "monthly",
     };
-    expect(validateAction(c, fix)).toBeNull();
+    expect(validateAction(c, fix, sampleReviewDate)).toBeNull();
     expect(answerCodes(check(c, [fix]))).toBe("U/A/U/U");
     const benefit: PersonAction = {
       kind: "correct_value",
@@ -756,7 +756,7 @@ describe("R9. every value on a letter can be corrected", () => {
       field: "benefitProgram",
       value: "SOCIAL_SECURITY",
     };
-    expect(validateAction(c, benefit)).toBeNull();
+    expect(validateAction(c, benefit, sampleReviewDate)).toBeNull();
   });
 });
 
