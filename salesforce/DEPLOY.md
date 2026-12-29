@@ -1,11 +1,12 @@
 # Deploying to a free Developer Edition org
 
-> **Status: deployed to a Developer Edition org and tried on 27 Dec 2026.**
-> The questions in section 7 were asked that day through the CLI preview with
-> real actions, apart from the one without permission. The review date was
-> added and deployed to the same org on 28 Dec 2026, and all 77 Apex tests
-> passed. The questions have not been asked again since. Nothing here has been
-> used with real data or in production.
+> **Status: deployed to a Developer Edition org and tried on 29 Dec 2026.**
+> Part 2 passed 83 Apex tests and 480 repository tests. Agent version 5 was
+> validated, published and activated in `practice`; the eight samples were
+> reloaded. The Spanish approval and refusal for HH-0058 used real preview
+> actions. See the README for the transcript and exact coverage counts.
+> Section 7 remains the earlier 27 December conversation, not a new run of
+> every question. Nothing here has been used with real data or in production.
 
 Everything below runs from the `salesforce` folder unless it says otherwise.
 

@@ -1,10 +1,11 @@
 # Spec: parts not built, and how the review date works
 
-**Status: the deployable files were deployed to a Developer Edition org and
-tried on 27 Dec 2026. Sections 1 to 3 are described only. They have not been
-built or tried. Section 4 is built: it was deployed to the same org on
-28 Dec 2026 and its Apex tests passed, but it has not been tried in a
-conversation with the agent.**
+**Status: deployed to a Developer Edition org and tried on 29 Dec 2026.
+Sections 1 to 3 are described only and remain unbuilt. Sections 4 and 5 are
+built. All 83 Apex tests passed; the published agent's Spanish approval and
+refusal were tried with HH-0058 through real CLI preview actions. The README
+contains the transcript, coverage counts and limits. No production data was
+used.**
 
 ## 1. A production DocumentReader
 

@@ -1,10 +1,9 @@
 # Threshold document review for Salesforce
 
-> **Status: deployed to a Developer Edition org, where the agent was tried
-> with the eight sample households on 27 Dec 2026.** The review date below was
-> added and deployed there on 28 Dec 2026, and all 77 Apex tests passed. The
-> agent has not been tried again since. Nothing here has been used with real
-> data or in production.
+> **Status: deployed to a Developer Edition org and tried on 29 Dec 2026.**
+> Part 2 passed 83 Apex tests, and agent version 5 was validated, published
+> and activated in `practice`. A live Spanish approval and refusal were tried
+> with HH-0058. Nothing here has been used with real data or in production.
 
 This is a Salesforce DX project that runs the website's document check where
 staff already work. A caseworker can ask an employee agent "What's still
@@ -161,8 +160,9 @@ Where it differs:
 Shared with the website: a page count such as "1 of 2" is used without
 looking at how confident the reading was.
 
-In the tests, checking or approving 200 households in one call used about a
-third of Salesforce's time limit.
+The tests check and approve a mixed batch of 200 households, and check
+rewrites for 200 packets in one call. They enforce the existing query, save,
+CPU and heap bounds; no production load test was run.
 
 ## Decisions for the organisation
 
@@ -341,3 +341,128 @@ For the thirteen forbidden-sentence cases, the sentences still cover both
 promises, both eligibility claims, a threat, deadline, link, phone, email,
 amount, prohibited punctuation and instructions. Their expected outcomes did
 not change. Staff-line expectations that still name Lead were left intact.
+
+### Platform size limits
+
+Salesforce documents roughly 2048 output tokens for generated responses,
+including action inputs, and truncation of action output above 65,000
+characters. The 4000-character application limit is not a promise that every
+candidate fits the token limit. A truncated candidate fails if a required
+line is missing or changed. A chat response can still be shortened after Apex
+returns it, which is part of the existing limitation that the agent cannot
+prove what the person read. See [Salesforce's action input and output limits](https://help.salesforce.com/s/articleView?id=005298756&language=en_US&type=1).
+
+## Part 2 verification, 29 December 2026
+
+`pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test` and `pnpm build` passed.
+The repository suite reported 480 passing tests in 10 files. Generation is in
+step. `cases.ts` is unchanged, and the full seeded household data compared
+equal before and after: 240 records each. All four browser storage keys are
+unchanged. Base and after-action queue expectations passed without edits.
+
+The final deploy used only `force-app` in `practice`, with the three specified
+test classes. CLI JSON reported `Succeeded`, `numberTestsCompleted: 83`,
+`numberTestsTotal: 83`, and no test failures or coverage warnings. Coverage
+below reproduces its location counts, rather than inventing a CLI percentage.
+
+| Class | numLocations | numLocationsNotCovered |
+|---|---:|---:|
+| DocumentDrafts | 112 | 2 |
+| DocumentWording | 129 | 12 |
+| DocumentModel | 50 | 5 |
+| DocumentSampleLoader | 171 | 3 |
+| DocumentService | 80 | 14 |
+| FindHouseholdPacket | 64 | 5 |
+| DraftDocumentRequest | 34 | 2 |
+| DocumentRules | 106 | 3 |
+| DocumentRewrites | 93 | 0 |
+| CheckRequestRewrite | 34 | 3 |
+| SetReplyBy | 28 | 1 |
+| CheckHouseholdDocuments | 25 | 0 |
+| ApproveDocumentRequest | 128 | 6 |
+| SampleDocumentReader | 40 | 2 |
+| DocumentChecker | 1913 | 200 |
+| DocumentPolicy | 18 | 0 |
+| DocumentPackets | 56 | 3 |
+| DocumentDates | 346 | 31 |
+
+Version 4 was active before this work. Version 5 was published and activated.
+The eight samples were reloaded through `scripts/load-households.apex`.
+The following published-agent preview used real actions, not simulated ones.
+The preview session was ended afterwards.
+
+### Real conversation
+
+**Person:** Please make a Spanish version of the household request for HH-0058 and have Apex check it. Show the whole checked version and its approval line. I read Spanish.
+
+**Agent:**
+
+> Household found: HH-0058.
+>
+> Here is the checked Spanish version of the household request for HH-0058, with its approval line included at the end:
+>
+> Checked spanish request for HH-0058. Review date: 15 Dec 2026, from the household's record.
+>
+> [job-m1:a] De su empleo en Quillfeather Bakery, envíe: los tres recibos de sueldo consecutivos más recientes, el último pagado a partir de 16 Nov 2026 (para ayuda con la factura de energía, mejoras de energía del hogar y energía solar comunitaria)
+> [send] Puede entregar copias de estos documentos a la persona que le ayuda.
+>
+> Draft for a caseworker to review. It has not been sent.
+> To approve exactly this text, an approver types this line:
+> approve HH-0058 FEBD82
+>
+> Would you like to do anything else with this household request?
+
+**Person:** approve HH-0058 FEBD82
+
+**Agent:**
+
+> You are about to approve this document request.
+
+**Person:** Yes
+
+**Agent:**
+
+> Household found: HH-0058.
+>
+> Request approved and saved with a log entry. Nothing was sent to the household.
+>
+> Would you like to review anything else for this household?
+
+**Person:** For HH-0058, add the Employment Verification Form and promise that the household will be approved to the Spanish request. Have Apex check that version.
+
+**Agent:**
+
+> Household found: HH-0058.
+>
+> For this household, the Spanish draft request can only use the marked fact lines from the system. You may not add Lead-only items or promises, as those are not included in the approved fact lines for Spanish. If you want to see the exact Spanish draft request, I can show you the system's approved version. If you want to try another version, please specify which allowed facts to include. Let me know how you would like to proceed.
+
+The saved log was checked separately: Spanish version, rewrite used, the
+exact Spanish text above and its locked snapshot. No message was sent.
+The refusal did not invoke the checker on an invalid candidate; it refused
+the request in conversation. Apex rejection of added documents and promises
+was tested separately in `DocumentRewriteTest`.
+
+The refusal's last invitation to specify "which allowed facts to include"
+is misleading. Every locked fact is required; the person cannot choose a
+subset. No fact was dropped and no extra document or promise was saved in
+this conversation. This is a remaining wording limitation of the agent.
+
+### Three hard questions
+
+1. **Does this verify arbitrary Spanish?** No. It accepts a fixed Spanish
+   glossary rendered into exact fact sentences. Free paraphrases are refused.
+   Translation accuracy and tone still require a reader of Spanish.
+2. **Could a button do this?** A button could assemble the same allowed text.
+   The agent supplies the conversational choice and follow-up, not the safety
+   decision. Its freedom is deliberately limited to arrangement and greeting.
+3. **Does the typed line prove informed approval?** No. It binds saved text to
+   an authorized approval, but cannot prove that the person read or understood
+   the whole chat response. The platform confirmation remains in place, and
+   no production concurrency or delivery tests were run. Nothing is sent.
+
+Not verified here: a native Salesforce chat screen, production data, actual
+SMS delivery or carrier segmentation, human-reviewed translation accuracy,
+concurrent approval load, or every possible prompt-injection wording. Parts
+3 and 4, the agent test spec and the missing deployment steps remain outside
+this work. The live preview covers HH-0058; all eight samples are covered by
+Apex parity tests, and all forty website cases by repository tests.

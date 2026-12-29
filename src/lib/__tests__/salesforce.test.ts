@@ -125,6 +125,6 @@ describe("Salesforce project text", () => {
 
   it("says plainly where it has and has not been run", () => {
     for (const doc of ["README.md", "DEPLOY.md", "SPEC.md"])
-      expect(readFileSync(join(root, doc), "utf8").replace(/\s+/g, " ")).toMatch(/Developer Edition org[^.]*27 Dec 2026/);
+      expect(readFileSync(join(root, doc), "utf8").replace(/\s+/g, " ")).toMatch(/Developer Edition org[^.]*29 Dec 2026/);
   });
 });
