@@ -27,6 +27,14 @@ The document checker uses these published sources, checked on December 15, 2026.
 | Solar | [Income verification guidance 3.1](https://doee.dc.gov/sites/default/files/dc/sites/ddoe/service_content/attachments/Solar%20for%20All%20-%20Income%20Verification%20Guidance_3.1_update%20FINAL.pdf) | July 2022 | May have been replaced |
 | Lead Reduction (reference only) | [Income and asset documentation guide](https://doee.dc.gov/sites/default/files/dc/sites/ddoe/service_content/attachments/LRP%20Income%20and%20Asset%20Documentation%20Guide.pdf) | 2021 | Confirm before use. Not one of Threshold's six programs |
 
+Read again on December 28, 2026 for the January questions, from the text of the published files:
+
+| Source | What it says | Used for |
+| --- | --- | --- |
+| Solar income verification guidance 3.1, pages 3, 5 and 7 | "make sure that the statement is from the current calendar year and multiply the gross monthly amount by 12" | Social Security letters for Solar. It does not say whether the year is the one covered or the one printed as the letter's date |
+| Lead income and asset documentation guide, page 1 | "W-2 forms for the past two years (only if with same employer)" | W-2s for Lead. It does not mention January |
+| [IRS General Instructions for Forms W-2 and W-3 (2026)](https://www.irs.gov/instructions/iw2w3), "Furnishing Copies B, C, and 2 to employees" | Employers generally must give employees the 2026 W-2 by February 1, 2027 | Why last year's W-2 may be missing in January. Only the part of the page with the deadline was read |
+
 Where a program's documents do not mention a paper, the app says "Ask a person", not "refused". Threshold's own working assumptions, such as the sample households' review date, what happens to W-2s in January and how paydays are counted, are labelled as assumptions on the Programs & rules page.
 
 ## Income limits and benefits in the eligibility engine

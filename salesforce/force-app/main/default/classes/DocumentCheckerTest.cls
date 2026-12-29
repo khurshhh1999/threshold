@@ -757,6 +757,63 @@ private class DocumentCheckerTest {
     }
 
     @IsTest
+    static void januaryAsksForMoreWhenShortWhicheverYearsCount() {
+        Date january = Date.newInstance(2027, 1, 5);
+        assertLeadOnW2s(new List<Integer>{ 2025 }, Date.newInstance(2026, 12, 15), 'more_needed', 'A W-2 for 2024 is also needed.');
+        assertLeadOnW2s(new List<Integer>{ 2025 }, january, 'more_needed', 'One more W-2 is needed, whichever years count: 2026 and 2025, or 2025 and 2024.');
+        assertLeadOnW2s(new List<Integer>{ 2025 }, Date.newInstance(2027, 2, 1), 'more_needed', 'A W-2 for 2026 is also needed.');
+        assertLeadOnW2s(new List<Integer>{ 2023 }, january, 'more_needed', 'Two more W-2s are needed, whichever years count: 2026 and 2025, or 2025 and 2024.');
+
+        DocumentModel.Packet noForm = w2Household(new List<Integer>{ 2024, 2025 });
+        noForm.papers.remove(2);
+        DocumentModel.ProgramAnswer lead = answerFor(runOn(noForm, january), 'dc-lead-reduction');
+        Assert.areEqual('more_needed', lead.answer);
+        Assert.areEqual('No Employment Verification Form.', lead.reason);
+
+        DocumentModel.Packet twoEmployers = w2Household(new List<Integer>{ 2024, 2025 });
+        twoEmployers.papers[0].fields.put('employer', readValue('Juniper Row Laundry', 'Juniper Row Laundry'));
+        lead = answerFor(runOn(twoEmployers, january), 'dc-lead-reduction');
+        Assert.areEqual('more_needed', lead.answer);
+        Assert.areEqual('The 2025 and 2024 W-2s are from different employers, so one more is needed, whichever years count.', lead.reason);
+    }
+
+    @IsTest
+    static void anUnreadableW2YearNeedsAClearCopyInJanuary() {
+        // The unreadable one instead of 2024, instead of 2025, and beside both.
+        for (Integer unread : new List<Integer>{ 0, 1, 2 }) {
+            List<Integer> years = new List<Integer>{ 2024, 2025 };
+            if (unread == 2) {
+                years.add(2023);
+            }
+            DocumentModel.Packet p = w2Household(years);
+            DocumentModel.ReadValue noYear = readValue(null, 'Tax year: unreadable');
+            noYear.confidence = 0;
+            noYear.issue = 'unreadable';
+            p.papers[unread].fields.put('taxYear', noYear);
+            DocumentModel.HouseholdCheck c = runOn(p, Date.newInstance(2027, 1, 5));
+            DocumentModel.ProgramAnswer lead = answerFor(c, 'dc-lead-reduction');
+            Assert.areEqual('more_needed', lead.answer, unread + ': ' + lead.reason);
+            Assert.areEqual(3, lead.line);
+            Assert.isFalse(allText(c).contains('No 2026 W-2 is here'), allText(c));
+            Boolean clearCopy = false;
+            for (DocumentModel.Paper paper : p.papers) {
+                clearCopy = clearCopy || c.paperAnswers.get(paper.key).get('dc-lead-reduction').reason == 'A W-2 for this job has no readable tax year. A clear copy is needed to tell which years are here.';
+            }
+            Assert.isTrue(clearCopy, 'the other W-2 says a clear copy is needed');
+        }
+    }
+
+    @IsTest
+    static void theJanuaryQuestionChangesLeadsAnswerOnly() {
+        for (Date day : new List<Date>{ Date.newInstance(2027, 1, 5), Date.newInstance(2027, 2, 1), Date.newInstance(2027, 6, 15) }) {
+            DocumentModel.HouseholdCheck c = runOn(w2Household(new List<Integer>{ 2024, 2025 }), day);
+            Assert.areEqual('Request needed', c.queue, DocumentDates.iso(day));
+            Assert.isTrue(askedFor(c).contains('four most recent pay stubs in a row') || askedFor(c).contains('four in a row'), askedFor(c));
+            Assert.isFalse(askedFor(c).contains('W-2'), askedFor(c));
+        }
+    }
+
+    @IsTest
     static void aStubShortfallDoesNotHideTheJanuaryQuestion() {
         DocumentModel.Packet p = w2Household(new List<Integer>{ 2024, 2025 });
         for (DocumentModel.Paper paper : DocumentSampleLoader.packetFromSample('0058', false).papers) {

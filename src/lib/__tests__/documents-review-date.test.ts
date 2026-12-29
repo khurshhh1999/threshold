@@ -130,6 +130,73 @@ describe("W-2s early in the year (Lead: the past two years)", () => {
     });
   });
 
+  it("are one short with only one older year, whichever years count", () => {
+    const c = copy("0024");
+    drop(c, (f) => f.taxYear?.value !== 2024);
+    expect(lead(on(c, "2026-12-15")).reason).toBe("A W-2 for 2024 is also needed.");
+    expect(lead(on(c, "2027-01-05"))).toMatchObject({
+      answer: "more_needed",
+      line: 3,
+      reason: "One more W-2 is needed, whichever years count: 2026 and 2025, or 2025 and 2024.",
+    });
+    expect(lead(on(c, "2027-02-01")).reason).toBe("A W-2 for 2026 is also needed.");
+  });
+
+  it("are two short when the only one here is older still", () => {
+    const c = copy("0024");
+    drop(c, (f) => f.taxYear?.value !== 2024);
+    c.readings.find((r) => r.fields.taxYear)!.fields.taxYear = rv(2023);
+    expect(lead(on(c, "2027-01-05"))).toMatchObject({
+      answer: "more_needed",
+      reason: "Two more W-2s are needed, whichever years count: 2026 and 2025, or 2025 and 2024.",
+    });
+  });
+
+  it("need a clear copy when a year can't be read, and don't say which year is missing", () => {
+    const unread = { value: null, evidence: "Tax year: unreadable", confidence: 0, issue: "unreadable" } as const;
+    // The unreadable one instead of 2025, instead of 2024, and beside both.
+    for (const year of [2025, 2024, null]) {
+      const c = copy("0024");
+      if (year === null) add(c, 1, { taxYear: unread });
+      else c.readings.find((r) => r.fields.taxYear?.value === year)!.fields.taxYear = unread;
+      const check = on(c, "2027-01-05");
+      expect(lead(check), String(year)).toMatchObject({ answer: "more_needed", line: 3 });
+      const reasons = check.papers
+        .filter((p) => p.paperId.includes("-w2-"))
+        .map((p) => p.answers["dc-lead-reduction"].reason);
+      expect(reasons.join(" "), String(year)).not.toMatch(/No 2026 W-2 is here|A person decides/);
+      expect(reasons, String(year)).toContain(
+        "A W-2 for this job has no readable tax year. A clear copy is needed to tell which years are here.",
+      );
+    }
+  });
+
+  it("are short of the form, or of one employer, whichever years count", () => {
+    const noForm = copy("0024");
+    drop(noForm, (f) => !!f.taxYear);
+    expect(lead(on(noForm, "2027-01-05"))).toMatchObject({
+      answer: "more_needed",
+      reason: "No Employment Verification Form.",
+    });
+    const twoEmployers = copy("0024");
+    twoEmployers.readings.find((r) => r.fields.taxYear?.value === 2024)!.fields.employer = rv("Juniper Row Laundry");
+    expect(lead(on(twoEmployers, "2027-01-05"))).toMatchObject({
+      answer: "more_needed",
+      reason: "The 2025 and 2024 W-2s are from different employers, so one more is needed, whichever years count.",
+    });
+  });
+
+  it("change Lead's answer only: not the queue, and the request never asks for a W-2", () => {
+    const january = on(copy("0024"), "2027-01-05");
+    expect(january.queue).toBe("Request needed");
+    const items = (d: IsoDate) => on(copy("0024"), d).stillNeeded;
+    for (const d of ["2027-01-05", "2027-02-01", "2027-06-15"]) {
+      const text = JSON.stringify(items(d));
+      expect(text, d).toContain("four in a row");
+      expect(text, d).not.toContain("W-2");
+    }
+  });
+
   it("don't say last year's W-2 is missing when it is here and can't be used yet", () => {
     const c = copy("0024");
     add(c, 1, { taxYear: rv(2026), name: rv("Someone Else") });

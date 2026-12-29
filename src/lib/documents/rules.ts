@@ -176,8 +176,8 @@ export const policy = {
   minConfidence: 0.6,
   /**
    * The last month of the year in which an employer may still issue last
-   * year's W-2: 1 is January. Until it ends, a missing W-2 for last year goes
-   * to a person instead of being asked for. The programs publish nothing on this.
+   * year's W-2: 1 is January. Until it ends, a job with the two older years
+   * and not last year's goes to a person. The programs publish nothing on this.
    */
   w2IssueMonth: 1,
 } as const;
@@ -562,7 +562,8 @@ export const openQuestions = [
 
 export const assumptions = [
   "Ages, windows and years are counted from the household's review date. Every sample household uses 15 December 2026, so its 30-day window is 16 November to 15 December, inclusive. Both date tests use the pay date.",
-  "Lead's guide asks for W-2s for the past two years and doesn't say which years count in January, when last year's W-2 may not exist yet. Until the end of January, a missing W-2 for last year goes to a person.",
+  "Lead's guide asks for W-2s for the past two years and doesn't say which years count in January, when last year's W-2 may not exist yet. Until the end of January, if the two years before last year are here and last year's is not, a person decides which years count.",
+  "Solar's guidance asks for a Social Security statement from the current calendar year. That is read as the year the letter covers, not the year it is dated.",
   "LIHEAP's 30 days are covered when every expected payday in the window has a stub. The plan and FAQ don't say this.",
   "LIHEAP's 90-day limit is FAQ wording about a payroll stub or other proof. Applying it to Social Security award letters is Threshold's reading.",
   "The LIHEAP plan asks for income documentation for all adult household members. Threshold records household size but not ages, so a person must confirm that no one else has income.",

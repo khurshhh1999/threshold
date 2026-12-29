@@ -255,33 +255,37 @@ function accepted(
   }
 
   if (terms.pastYears) {
-    const w2s = ctx.working.filter(
-      (x) => x.paper.kind === "w2" && sameJob(x.paper, w.paper) && good(ctx, x, program, view),
-    );
-    const reviewYear = yearOf(ctx.reviewDate);
-    const years = Array.from({ length: terms.pastYears.count }, (_, i) => reviewYear - 1 - i);
+    const jobW2s = ctx.working.filter((x) => x.paper.kind === "w2" && sameJob(x.paper, w.paper));
+    const w2s = jobW2s.filter((x) => good(ctx, x, program, view));
     const forYear = (y: number) => w2s.filter((x) => valueOf(x, "taxYear") === y);
-    const missingYears = years.filter((y) => !forYear(y).length);
+    const lastYear = yearOf(ctx.reviewDate) - 1;
+    let years = Array.from({ length: terms.pastYears.count }, (_, i) => lastYear - i);
     // Early in the year last year's W-2 may not exist yet, and the published rule doesn't say which years count then.
-    const lastYear = years[0];
-    const pending =
-      missingYears.includes(lastYear) &&
+    const open =
       w2MayBePending(ctx.reviewDate, policy.w2IssueMonth) &&
-      !ctx.working.some(
-        (x) => x.paper.kind === "w2" && sameJob(x.paper, w.paper) && valueOf(x, "taxYear") === lastYear,
-      );
-    // The years needed whichever way a person reads the rule.
-    const missingEitherWay = pending ? missingYears.filter((y) => y !== lastYear) : missingYears;
-    if (missingEitherWay.length)
-      return answer("more_needed", `A W-2 for ${missingEitherWay.join(" and ")} is also needed.`);
-    if (pending)
-      return {
-        ...answer(
-          "ask",
-          `The rule asks for W-2s for the past ${count(years.length)} years. No ${lastYear} W-2 is here, and employers have until the end of January to issue it. A person decides which years count.`,
-        ),
-        ruleOpen: true,
-      };
+      !jobW2s.some((x) => valueOf(x, "taxYear") === lastYear);
+    if (open) {
+      if (jobW2s.some((x) => !x.copyOf && valueOf(x, "taxYear") === null))
+        return answer(
+          "more_needed",
+          "A W-2 for this job has no readable tax year. A clear copy is needed to tell which years are here.",
+        );
+      const older = years.map((y) => y - 1);
+      const missing = years.slice(1).filter((y) => !forYear(y).length);
+      if (!forYear(older.at(-1)!).length) {
+        const n = missing.length + 1;
+        return answer(
+          "more_needed",
+          `${capitalise(count(n))} more ${n === 1 ? "W-2 is" : "W-2s are"} needed, whichever years count: ${years.join(" and ")}, or ${older.join(" and ")}.`,
+        );
+      }
+      if (missing.length) return answer("more_needed", `A W-2 for ${missing.join(" and ")} is also needed.`);
+      // The older years are all here. They still have to pass the checks below before a person is asked.
+      years = older;
+    }
+    const missingYears = years.filter((y) => !forYear(y).length);
+    if (missingYears.length)
+      return answer("more_needed", `A W-2 for ${missingYears.join(" and ")} is also needed.`);
     // Any one employer with a W-2 for every year, whatever else is here.
     const employer = terms.pastYears.sameEmployer
       ? forYear(years[0])
@@ -297,6 +301,11 @@ function accepted(
           "ask",
           `The ${years.join(" and ")} W-2s name employers that are close but not the same. A person checks they are one employer.`,
         );
+      if (open)
+        return answer(
+          "more_needed",
+          `The ${years.join(" and ")} W-2s are from different employers, so one more is needed, whichever years count.`,
+        );
       return answer("not_usable", `The ${years.join(" and ")} W-2s are from different employers.`);
     }
     const { form, near, otherEmployer } = goodForm(ctx, w.paper, employer ?? null, program, view);
@@ -308,6 +317,14 @@ function accepted(
           ? "The Employment Verification Form names a different employer."
           : "No Employment Verification Form.",
       );
+    if (open)
+      return {
+        ...answer(
+          "ask",
+          `The rule asks for W-2s for the past ${count(years.length)} years. No ${lastYear} W-2 is here, and employers have until the end of January to issue it. A person decides which years count.`,
+        ),
+        ruleOpen: true,
+      };
   }
 
   return answer("usable", rule.reason);

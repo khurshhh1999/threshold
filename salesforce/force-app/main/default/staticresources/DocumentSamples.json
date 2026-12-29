@@ -560,13 +560,13 @@
         },
         {
           "reviewDate": "2027-01-05",
-          "answers": "A/A/A/A",
+          "answers": "A/A/A/M",
           "queue": "Request needed",
           "reasons": [
             "W-2s aren't named in the plan's list and tax statements are not ticked. A person decides.",
             "Pay stub paid 28 Aug 2026, 130 days ago: older than 30 days.",
             "Pay stub paid 28 Aug 2026, 130 days ago: older than 30 days.",
-            "The rule asks for W-2s for the past two years. No 2026 W-2 is here, and employers have until the end of January to issue it. A person decides which years count."
+            "One of four pay stubs in a row, and no Employment Verification Form."
           ],
           "website": {
             "needed": [

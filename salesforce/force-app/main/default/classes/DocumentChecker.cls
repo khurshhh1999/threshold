@@ -1285,48 +1285,56 @@ public with sharing class DocumentChecker {
         }
 
         if (rule.pastYearsCount != null) {
-            List<Work> w2s = new List<Work>();
-            for (Work x : working) {
-                if (x.kind() == 'w2' && sameJob(x.paper, w.paper) && good(x, program, view)) {
-                    w2s.add(x);
-                }
-            }
+            Integer lastYear = reviewYear - 1;
             List<Integer> years = new List<Integer>();
             for (Integer i = 0; i < rule.pastYearsCount; i++) {
-                years.add(reviewYear - 1 - i);
+                years.add(lastYear - i);
             }
+            // Early in the year last year's W-2 may not exist yet, and the published rule doesn't say which years count then.
+            Boolean open = DocumentDates.w2MayBePending(reviewDate, DocumentPolicy.W2_ISSUE_MONTH);
+            Boolean unreadYear = false;
             Map<Integer, List<Work>> byYear = new Map<Integer, List<Work>>();
-            for (Integer y : years) {
-                byYear.put(y, new List<Work>());
+            for (Integer i = 0; i <= rule.pastYearsCount; i++) {
+                byYear.put(lastYear - i, new List<Work>());
             }
-            for (Work x : w2s) {
+            for (Work x : working) {
+                if (x.kind() != 'w2' || !sameJob(x.paper, w.paper)) {
+                    continue;
+                }
                 Integer y = x.whole('taxYear');
-                if (byYear.containsKey(y)) {
+                open = open && y != lastYear;
+                unreadYear = unreadYear || y == null;
+                if (byYear.containsKey(y) && good(x, program, view)) {
                     byYear.get(y).add(x);
                 }
+            }
+            if (open) {
+                if (unreadYear) {
+                    return paperAnswer('more_needed', 'A W-2 for this job has no readable tax year. A clear copy is needed to tell which years are here.', ruleIds, null);
+                }
+                List<Integer> older = new List<Integer>();
+                List<String> missing = new List<String>();
+                for (Integer y : years) {
+                    older.add(y - 1);
+                    if (y != lastYear && byYear.get(y).isEmpty()) {
+                        missing.add(String.valueOf(y));
+                    }
+                }
+                if (byYear.get(older[older.size() - 1]).isEmpty()) {
+                    Integer n = missing.size() + 1;
+                    return paperAnswer('more_needed', DocumentDates.capitalise(DocumentDates.count(n)) + ' more ' + (n == 1 ? 'W-2 is' : 'W-2s are') + ' needed, whichever years count: ' + String.join(years, ' and ') + ', or ' + String.join(older, ' and ') + '.', ruleIds, null);
+                }
+                if (!missing.isEmpty()) {
+                    return paperAnswer('more_needed', 'A W-2 for ' + String.join(missing, ' and ') + ' is also needed.', ruleIds, null);
+                }
+                // The older years are all here. They still have to pass the checks below before a person is asked.
+                years = older;
             }
             List<String> missingYears = new List<String>();
             for (Integer y : years) {
                 if (byYear.get(y).isEmpty()) {
                     missingYears.add(String.valueOf(y));
                 }
-            }
-            // Early in the year last year's W-2 may not exist yet, and the published rule doesn't say which years count then.
-            Integer lastYear = years[0];
-            Boolean pending = missingYears.contains(String.valueOf(lastYear)) && DocumentDates.w2MayBePending(reviewDate, DocumentPolicy.W2_ISSUE_MONTH);
-            for (Work x : working) {
-                if (x.kind() == 'w2' && sameJob(x.paper, w.paper) && x.whole('taxYear') == lastYear) {
-                    pending = false;
-                }
-            }
-            if (pending) {
-                // What is left is needed whichever way a person reads the rule.
-                missingYears.remove(missingYears.indexOf(String.valueOf(lastYear)));
-            }
-            if (pending && missingYears.isEmpty()) {
-                DocumentModel.PaperAnswer open = paperAnswer('ask', 'The rule asks for W-2s for the past ' + DocumentDates.count(years.size()) + ' years. No ' + String.valueOf(lastYear) + ' W-2 is here, and employers have until the end of January to issue it. A person decides which years count.', ruleIds, null);
-                open.ruleOpen = true;
-                return open;
             }
             if (!missingYears.isEmpty()) {
                 return paperAnswer('more_needed', 'A W-2 for ' + String.join(missingYears, ' and ') + ' is also needed.', ruleIds, null);
@@ -1370,6 +1378,9 @@ public with sharing class DocumentChecker {
                             return paperAnswer('ask', 'The ' + String.join(yearWords, ' and ') + ' W-2s name employers that are close but not the same. A person checks they are one employer.', ruleIds, null);
                         }
                     }
+                    if (open) {
+                        return paperAnswer('more_needed', 'The ' + String.join(yearWords, ' and ') + ' W-2s are from different employers, so one more is needed, whichever years count.', ruleIds, null);
+                    }
                     return paperAnswer('not_usable', 'The ' + String.join(yearWords, ' and ') + ' W-2s are from different employers.', ruleIds, null);
                 }
             } else {
@@ -1381,6 +1392,11 @@ public with sharing class DocumentChecker {
             }
             if (rule.pastYearsNeedsForm && f.exact == null) {
                 return paperAnswer('more_needed', f.otherEmployer ? 'The Employment Verification Form names a different employer.' : 'No Employment Verification Form.', ruleIds, null);
+            }
+            if (open) {
+                DocumentModel.PaperAnswer question = paperAnswer('ask', 'The rule asks for W-2s for the past ' + DocumentDates.count(years.size()) + ' years. No ' + String.valueOf(lastYear) + ' W-2 is here, and employers have until the end of January to issue it. A person decides which years count.', ruleIds, null);
+                question.ruleOpen = true;
+                return question;
             }
         }
 
