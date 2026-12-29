@@ -2,7 +2,7 @@
 
 > **Status: deployed to a Developer Edition org, where the agent was tried
 > with the eight sample households on 27 Dec 2026.** The review date below was
-> added and deployed there on 28 Dec 2026, and all 74 Apex tests passed. The
+> added and deployed there on 28 Dec 2026, and all 77 Apex tests passed. The
 > agent has not been tried again since. Nothing here has been used with real
 > data or in production.
 
@@ -75,8 +75,15 @@ household reviewed on 28 December has a window from 29 November to
   Nothing checks for a mistyped date.
 
 In January, last year's W-2 may not exist yet, and the published rule doesn't
-say which years count. The check gives that question to a person. `SPEC.md`
-section 4 has the rule text and the reasons.
+say which years count. If a job has the two older W-2s and not last year's,
+Lead's answer becomes Ask a person, with the reason. That is all it changes:
+Lead is reference only, the household does not move to Needs a person, and the
+request still asks for pay stubs, not for a W-2.
+
+On 1 January, a Social Security letter for the old year stops counting for
+Solar. That also blocks confirming the whole household's income from these
+papers, even while LIHEAP still accepts the same letter. `SPEC.md` section 4
+has the rule text and the reasons for both.
 
 ## Access
 
@@ -84,6 +91,9 @@ section 4 has the rule text and the reasons.
 |---|---|
 | Document Review Staff | Read on the records and rules, and the four actions |
 | Document Review Approvers | Assign with Staff. Adds permission to approve |
+
+Approvers does not work alone. It can't read a household's papers, names,
+address or review date. Those come from Staff.
 
 Neither set lets anyone edit, create or delete records directly. The approve
 action is the only way an approver can change a request's status or add a log

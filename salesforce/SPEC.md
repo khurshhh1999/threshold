@@ -63,6 +63,9 @@ checker itself never looks at the clock.
 Two rules count calendar years instead of days, so a new year changes their
 answers overnight.
 
+Where the text was read, and when, is in `docs/DATA_SOURCES.md` in the repo
+root.
+
 ### W-2s, for Lead Reduction (reference only)
 
 The guide asks for:
@@ -71,11 +74,11 @@ The guide asks for:
 > (only if with same employer)
 
 It does not say what "the past two years" means in January, when an employer
-may not have issued last year's W-2. The federal instructions give employers
-until the end of January, and until Monday 1 February in 2027. Asking a
-household for a paper that may not exist would be wrong, and so would quietly
-accepting an older year. The published rule does not settle it, so a person
-decides.
+may not have issued last year's W-2. The federal W-2 instructions generally
+give employers until 1 February 2027 for 2026 W-2s. On 5 January 2027 the two
+years could be 2026 and 2025, or 2025 and 2024. The published rule does not
+settle it, so when the answer turns on that, a person decides. When the
+household is short under both readings, the check says what is needed.
 
 For a job with the first page of the Employment Verification Form:
 
@@ -83,31 +86,60 @@ For a job with the first page of the Employment Verification Form:
 |---|---|---|---|
 | 2024 and 2025 | Usable | Ask a person which years count | More needed: 2026 |
 | 2025 and 2026 | More needed: 2024 | Usable | Usable |
-| 2024 only | More needed: 2025 | More needed: 2025, needed either way | More needed: 2026 and 2025 |
+| 2025 only | More needed: 2024 | More needed: one more, 2026 or 2024 | More needed: 2026 |
+| 2024 only | More needed: 2025 | More needed: 2025 | More needed: 2026 and 2025 |
+| One with a year that can't be read, and no 2026 | More needed | More needed: a clear copy | More needed |
 
+- With the two older W-2s but no form, or from different employers, January's
+  answer is More needed too, because no choice of years fixes that.
 - The question stays in view when the same job is also short of pay stubs.
-- If last year's W-2 is here but can't be read or is held for a person, the
-  check says that and does not say it is missing.
+- If last year's W-2 is here but is held for a person, the check says that and
+  does not say it is missing.
 - The month is stored as `w2IssueMonth` in `src/lib/documents/rules.ts`. It is
-  Threshold's assumption, not a program's rule. The check goes by the month and
-  does not move for weekends, so on 1 February 2027 it asks for the 2026 W-2 on
-  the last day an employer has to issue it.
+  Threshold's working assumption, not a program's rule. The check goes by the
+  month, so on 1 February 2027 it says a 2026 W-2 is needed on the last day an
+  employer has to issue it.
 - The other three programs do not count W-2 years, so nothing changes for them.
+
+**What it does not change.** The January rule changes Lead's answer and its
+reason, and nothing else. With the 2024 and 2025 W-2s and the form on
+5 January 2027:
+
+- The household's queue is Request needed, not Needs a person. The
+  question shows only in Lead's answer.
+- The request already asks for four pay stubs in a row for Lead. It never asks
+  for a W-2, in January or later, even when Lead's reason says a 2026 W-2 is
+  also needed. Four stubs in a row with the form are the other way to meet the
+  rule.
 
 ### Social Security letters, for Solar
 
-The guidance says the processor makes sure "that the statement is from the
-current calendar year". That settles January, so no person is asked:
+The guidance says the processor will "make sure that the statement is from the
+current calendar year". Threshold reads that as the year the letter covers,
+not the year it is dated. That reading is Threshold's own. The guidance does
+not say which it means, and no program staff have confirmed it. Under it:
 
 | Letter covers | 15 Dec 2026 | 5 Jan 2027 | 15 Jun 2027 |
 |---|---|---|---|
 | 2026 | Usable | Not usable: covers 2026, not 2027 | Not usable |
 | 2027 | Not usable: covers 2027, not 2026 | Usable | Usable |
 
-- The check goes by the year the letter covers, not the date printed on it, so
-  a 2027 letter dated in December 2026 counts in January.
-- Income can't be confirmed from a letter for another year.
-- LIHEAP counts 90 days from the letter's date and not the year. A letter dated
-  6 November 2026 is Usable for LIHEAP until 3 February 2027.
+- A 2027 letter dated in December 2026 counts in January.
+- **On 1 January every household with only the old year's letter is affected at
+  once.** The letter turns Not usable for Solar, the request asks for the new
+  year's, and income can't be confirmed from these papers for the whole
+  household.
+- LIHEAP may still accept the same letter, because it counts 90 days from the
+  letter's date and not the year. A letter dated 6 November 2026 is Usable for
+  LIHEAP until 3 February 2027, while Solar and the income check refuse it.
 - A request asks LIHEAP households for a letter by its date, and names the year
   only when that date falls in the review year or another program needs it.
+
+### Open choices for the organisation
+
+- Should a January W-2 question put the household in Needs a person? It does
+  not today, because Lead is reference only.
+- Should a Social Security letter for the old year go to a person in January,
+  or still allow income to be confirmed, instead of being refused on the first
+  day of the year?
+- Who sets the review date, and should approving save it when it is blank?

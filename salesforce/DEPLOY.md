@@ -3,7 +3,7 @@
 > **Status: deployed to a Developer Edition org and tried on 27 Dec 2026.**
 > The questions in section 7 were asked that day through the CLI preview with
 > real actions, apart from the one without permission. The review date was
-> added and deployed to the same org on 28 Dec 2026, and all 74 Apex tests
+> added and deployed to the same org on 28 Dec 2026, and all 77 Apex tests
 > passed. The questions have not been asked again since. Nothing here has been
 > used with real data or in production.
 
@@ -51,7 +51,7 @@ sf apex run test --class-names DocumentCheckerTest --class-names DocumentActions
 The tests compare the eight sample households with the website's answers and
 run every action as made-up staff users. Nothing they create is kept.
 
-The deploy counts 74 tests. The `sf apex run test` summary printed 75 for the
+The deploy counts 77 tests. The `sf apex run test` summary printed 78 for the
 same two classes, most likely because it also counts their one setup method.
 
 ## 4. Give yourself access
