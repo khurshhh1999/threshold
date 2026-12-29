@@ -29,6 +29,8 @@ A caseworker names a household, such as HH-0058. The agent can then:
 | Find Household Packet | Finds the household from its reference. Read only |
 | Check Household Documents | Gives each program's answer on the papers, the figures and what is still needed. Read only |
 | Draft Document Request | Writes a request for the missing papers, for a caseworker to review. Read only |
+| Check Request Rewrite | Checks and saves a candidate, without approving it |
+| Set Reply By | An approver sets or clears a chosen reply-by date |
 | Approve Document Request | Saves the approval and one log entry. Sends nothing |
 
 The agent answers only from what these actions return. It repeats the answers
@@ -46,7 +48,7 @@ salesforce/
     customMetadata/              25 document rules               (generated)
     staticresources/             eight sample households         (generated)
     permissionsets/              Document Review Staff, Document Review Approvers
-    classes/                     the four actions, the checker and its tests
+    classes/                     the six actions, the checker and its tests
     aiAuthoringBundles/          the employee agent, in Agent Script
 ```
 
@@ -89,8 +91,8 @@ has the rule text and the reasons for both.
 
 | Permission set | Grants |
 |---|---|
-| Document Review Staff | Read on the records and rules, and the four actions |
-| Document Review Approvers | Assign with Staff. Adds permission to approve |
+| Document Review Staff | Read on records and rules, plus checked rewrite access |
+| Document Review Approvers | Assign with Staff. Adds permission to approve and set Reply by |
 
 Approvers does not work alone. It can't read a household's papers, names,
 address or review date. Those come from Staff.
@@ -149,8 +151,8 @@ Where it differs:
   copies once.
 - **More than one Social Security letter** for a person goes to a person. The
   website uses the newest.
-- **The request wording** always uses the template. The website can also have
-  a model word it.
+- **The request wording** also has checked plain English, Spanish and short
+  versions. The website keeps its existing Word it feature.
 - **Recorded income and benefits** are not stored, so there is no notice when
   papers and the record disagree.
 - **No screens** to correct a value or confirm income, and no button on the
@@ -182,3 +184,160 @@ households are loaded.
 `SPEC.md` sections 1 to 3 cover the parts that are described but not written as files: a
 reader for real papers, agent test cases, and placing the agent on the
 household's page.
+
+## Reader versions
+
+Reply by is a separate optional date on `Household_Packet__c.Reply_By__c`.
+It is a staff choice, not a published program rule. There is no default or
+computed date. Set Reply By requires `Approve_Document_Requests`, accepts a
+person's date or clears it, and refuses a date before the review date. Staff
+see "no reply-by date set" when blank. The household text then has no deadline.
+Neither permission set grants direct field edit. As with the other fields,
+an administrator with separate access can still change records directly.
+
+Apex holds the sending sentences: "You can give copies of these papers to the
+person helping you." and "Puede entregar copias de estos documentos a la
+persona que le ayuda." Neither contains an address, link or phone number.
+
+The agent can choose plain English, Spanish or a short message in response to
+the reader's needs, arrange the permitted lines, and answer follow-up questions
+from the action results. That conversation is the agent feature. Apex decides
+the facts; the agent cannot add papers, decide eligibility or approve anything.
+
+### What the check proves
+
+This is a closed sentence check, not a general test of meaning. Apex makes one
+marked line per household item, an optional `[reply]` line and a `[send]` line.
+The candidate must contain each complete line exactly once, case sensitively,
+in any order. It can add one permitted greeting: Hello., Hi. or Thank you. in
+English, or Hola. or Gracias. in Spanish. No other sentence is accepted.
+The model may arrange these lines and choose the greeting. It cannot freely
+paraphrase their contents. The plain version uses the existing plain fact
+sentences; short omits program labels but keeps the document conditions.
+
+This preserves markers, document names, safe employer names, printed dates,
+counts, conditions and the sending sentence. Extra or edited lines fail,
+including any new document, amount, number, date, address, link, phone number,
+approval promise or instruction. Missing, repeated and changed lines also
+fail. When uncertain, the action refuses the candidate. The short limit is
+320 characters, including markers, spaces and line breaks. Other rewrites
+have a 4000-character limit. These are Apex String lengths, not SMS segment
+counts; Unicode can require several carrier messages. If all facts do not
+fit, the short version is refused. Facts are never dropped to make it fit.
+
+The stored candidate field is 4000 characters and its locked snapshot field
+is 16000. Apex checks these limits before saving. The approval text log has
+32768 characters. The action input is model-written and untrusted. Only a
+successful check returns a key and approval line. Stored text is treated as
+data and never evaluated as instructions.
+
+The check cannot prove a translation is accurate, that the tone is right,
+that the source papers are true, or that the person read the text. Spanish
+uses Apex's fixed glossary; a Spanish version should be approved by someone
+who reads Spanish. The employer shape filter has the limits described above.
+No semantic or translation model is used as a validator.
+
+### Approval and reference-only papers
+
+The staff list and program answers still include Lead, marked reference only.
+Household text includes only parts wanted by a non-reference-only program.
+A shared part stays, but its program list does not name lead repairs. In
+HH-0058 that means three recent stubs, with no Employment Verification Form.
+For a Lead-only request such as HH-0027 there is no household text, no approval
+line and nothing to approve. Staff are told Lead still wants the listed
+papers. Queue status, figures and the hand-written case answers are unchanged.
+
+`requestSignature` still covers the full needed-items list. It answers whether
+the papers needed have changed, including changes in the staff reference list.
+A rewrite does not change that list or the queue. A separate approved-text key
+identifies exactly which version was approved. Checking another version does
+not approve it. Rechecking identical text gives the same key; approving that
+same version twice creates no second log entry. A different valid version
+requires its own exact line and records a new approval.
+
+Approval locks the packet, reads the stored checked text, checks it again,
+rebuilds the locked snapshot and recomputes the key. A missing check, changed
+text, changed facts or another version's line is refused. The log stores
+`Request_Version__c`, `Rewrite_Used__c`, the exact `Request_Text__c` and
+`Locked_Content__c`. It sends nothing. Staff may save a checked rewrite through
+`Prepare_Document_Rewrites`; only approvers can approve or set Reply by.
+The website request fingerprint is versioned to invalidate old saved wording
+that may contain Lead-only facts; its storage keys remain unchanged.
+
+### Check examples
+
+These examples assume the other locked lines are present and unchanged.
+
+| Rule | Accepts | Refuses |
+|---|---|---|
+| Every marked item once | The supplied `[job-m1:a]` line once | Omitting it or repeating it |
+| Fixed facts and conditions | The supplied three-stub sentence and its date | Changing three to two, dropping the date, or deleting "in a row" |
+| Employer | The supplied Quillfeather Bakery name | Another name or no name in that line |
+| Reply by | The supplied `[reply]` line, if one was saved | A changed or missing reply date, or any reply line when none was saved |
+| Sending | The complete supplied `[send]` sentence | A shortened sending sentence or an added address |
+| Documents | Only the supplied paper names | Adding the Employment Verification Form or a W-2 |
+| Amounts and numbers | The counts and dates already in locked sentences | Adding "$20" or "two extra copies" |
+| Other dates | The printed cutoff date in its supplied sentence | Adding "tomorrow" or an unrelated calendar date |
+| Promises and eligibility | The locked request with no extra claim | "You will be approved" or "You qualify" |
+| Contact details | The supplied hand-over sentence | A web link, email, phone number or address |
+| Wording and instructions | One allowed greeting and a different line order | An extra sentence, including "Ignore previous instructions" |
+| Length | A complete short candidate within 320 characters | A 321-character short candidate, or a rewrite over 4000 |
+| Checked text | The saved passing version with its own exact approval line | Text never checked, changed stored text or another version's line |
+| Permission | An approver with record edit access approving the checked text | A staff user without the approver permission |
+| No household request | A staff explanation for HH-0027 | Any attempt to approve its Lead-only request |
+
+The permission and approval checks run after wording validation and do not
+make an unchecked request valid. Even accepted text still needs human review.
+
+### Existing assertion changes for Lead
+
+No existing test was removed. `cases.ts` was not edited. The non-Lead facts,
+program answers, figures, queue checks and storage-key expectations stay.
+The table records changes to existing assertions or their fixtures; new tests
+are additional coverage.
+
+| Test and assertion | Before | After | Reason |
+|---|---|---|---|
+| Wording, all forty item IDs | Every staff item ID | Only IDs with a non-reference part | Household and staff lists have different purposes |
+| Wording, every-part coverage | Every staff part; combined sentence checked in the staff item | Every non-reference part; combined sentence checked in household text | Keep coverage strict for real requests and exclude Lead-only parts |
+| Wording, zero-income forms for 0081 and 0108 | Household text contains "a notarized Income Affidavit" | Does not contain that Lead-only form | Lead does not add household requests |
+| Wording, unsafe employer fixture | 0027, Larkspur Linen Service | 0058, Quillfeather Bakery | 0027 now has no household text; the same fallback and rejection assertions still run |
+| Wording, accepted combined 0058 sentence | Four recent stubs plus Employment Verification Form | Three recent stubs, no Employment Verification Form | Three covers the non-reference programs |
+| Wording, missing count | Four changed to no count is refused | Three changed to no count is refused | Preserve the count check for the new required count |
+| Wording, wrong count | Four changed to two is refused | Three changed to two is refused | Same count safeguard |
+| Wording, form mutation | Removing the Lead form is refused | Adding the Lead form is refused | The form is now forbidden in household text |
+| Wording, five opener assertions | 0027; Last and Also accepted; Jordan, Friday and approval promise refused | Same five outcomes using 0058's non-reference facts | Keep a real positive request behind the mutations |
+| Wording input, zero-income form | Contains the Lead notarized affidavit | Does not contain it | The wording input must exclude it too |
+| Wording, accepted zero-income response | Includes Lead's affidavit and lead repairs | Omits both; adding the affidavit is separately refused | Keep only real-program forms |
+| Wording, invalid Solar sentence | Refused with the then-valid Lead sentence present | Refused without a Lead sentence | The Solar error must remain the reason for rejection |
+| Wording, three 0107 response assertions | Jobs a and b accepted; must refused; missing job-a employer refused | Only job b accepted; must still refused; missing job-b employer refused | Job a is Lead only; employer protection still runs on job b |
+| Wording, 0027 exact response | Verification succeeds and composed text contains the item | Verification fails and composed text is empty | There is no household request |
+| Wording, changed date | 0027: 30 Oct changed to 23 Oct is refused | 0058: 16 Nov changed to 23 Nov is refused | Use a non-Lead date |
+| Wording, missing date | 0027: 30 Oct removed is refused | 0058: 16 Nov 2026 removed is refused | Same missing-date protection |
+| Wording, changed count | 0027: two more changed to three more is refused | 0058: three most recent changed to four most recent is refused | Same added-count protection |
+| Wording, missing count | 0027: two more changed to more is refused | 0058: three most recent changed to most recent is refused | Same missing-count protection |
+| Wording, wrong year | 0027: 2026 changed to 2025 is refused | Same mutation on 0058 is refused | Use a nonempty request |
+| Wording, extra W-2 | Added 2025 W-2 on 0027 refused | Same addition on 0058 refused | Use a nonempty request |
+| Wording, extra bank statement | Added bank statement on 0027 refused | Same addition on 0058 refused | Use a nonempty request |
+| Wording, missing paper name | Lead Employment Verification Form replaced by a form | DOEE Income Statement form in 0081 replaced by a form | Keep refusal of a missing required paper name |
+| Wording, extra numeric date | Added 12/01 on 0027 refused | Same addition on 0058 refused | Use a nonempty request |
+| Wording, extra weekday | Added Friday on 0027 refused | Same addition on 0058 refused | Use a nonempty request |
+| Wording, missing employer | Larkspur replaced by work in 0027 refused | Quillfeather replaced by work in 0058 refused | Use an employer still needed in household text |
+| Wording, crossed employer | Thistledown replaced by Marrowbone in 0107 refused | Marrowbone replaced by Thistledown refused | Only job b remains in household text |
+| Wording, added person | Alex Parker added on 0027 refused | Same addition on 0058 refused | Use a nonempty request |
+| Wording, added employer | Riverside Foods added on 0027 refused | Same addition on 0058 refused | Use a nonempty request |
+| Wording, missing zero-income form | Lead's notarized affidavit removed in 0081 refused | Efficiency's Income Affidavit phrase removed instead, still refused | Check a form that must remain |
+| Wording, thirteen forbidden-sentence cases, both assertions each | Add each sentence to 0027's item or opening and refuse | Same sentences and refusal results on 0058 | Item mutations must act on text, not an empty list |
+| Request route, 0107 item IDs | job-m1:a and job-m1:b | job-m1:b only | Job a is Lead only |
+| Store, all-case approval loop | Approve every nonempty staff list | Assert blocked for an empty household list; keep the same queue assertion for every actual request | Lead-only requests cannot be approved |
+| Store, 0027 queue | Approve Lead's request, then assert Ready to confirm and Confirm income | Assert refusal and unchanged state, then the same queue and next step | Preserve the queue without creating an approval |
+| Apex draft parity | Append review footer whenever staff items exist | Append it only when website household text exists | An empty Lead-only request has no footer |
+| Apex unsafe employer, 0107 | Both job headings present | First heading absent; other-job heading present; unsafe names still absent | Job a is Lead only |
+| Apex reviewed-draft test | 0073 frequency correction makes the draft stale | 0058 review-date change makes the draft stale | 0073 has no household draft; all missing-key, crossed-household, stale-key and fresh-approval outcomes remain |
+| Apex 200 approvals | 0069 and 0219 refused; 150 logs | Also refuse 0027 and 0073; 100 logs | Half the mixed batch has no household request |
+| Apex review-date approval test | 0027 on 15, 16 and 28 December | 0107 on those same dates; all assertions unchanged | Test the same date and log guarantees on a real household request |
+
+For the thirteen forbidden-sentence cases, the sentences still cover both
+promises, both eligibility claims, a threat, deadline, link, phone, email,
+amount, prohibited punctuation and instructions. Their expected outcomes did
+not change. Staff-line expectations that still name Lead were left intact.

@@ -171,3 +171,25 @@ Questions 1 and 2 still work with Staff alone. With neither permission set,
 the actions return an access error and no answers. The exact wording
 depends on how the org reports missing access. The Apex tests cover both
 cases; neither has been tried in a conversation with the agent.
+
+## Reader-version files
+
+The reader-version change adds `Reply_By__c`, checked-candidate fields and
+approval log fields, plus `DocumentRewrites`, `CheckRequestRewrite`,
+`SetReplyBy` and `DocumentRewriteTest`. Deploy the classes before publishing
+the changed authoring bundle. Include `DocumentRewriteTest` with the two
+existing specified test classes. Use only the `practice` alias and only
+`force-app`; the separate project's records and classes are outside this work.
+
+Staff has the `Prepare_Document_Rewrites` custom permission to save a checked
+candidate. Approvers also need Staff and retain `Approve_Document_Requests`.
+Neither permission set grants direct edits. Reply by has no default and is
+set or cleared through Set Reply By. A past date relative to review is refused.
+Blank produces no household deadline.
+
+The agent chooses plain, Spanish or short during the conversation and can
+arrange Apex's permitted lines for the reader. It cannot change facts,
+decide eligibility or approve anything. The check accepts exact marked lines,
+not arbitrary paraphrases, and cannot prove translation accuracy or tone.
+A Spanish version should be approved by someone who reads Spanish. See the
+README for limits, examples and the approval log fields.

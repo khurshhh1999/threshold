@@ -107,7 +107,8 @@ reason, and nothing else. With the 2024 and 2025 W-2s and the form on
 
 - The household's queue is Request needed, not Needs a person. The
   question shows only in Lead's answer.
-- The request already asks for four pay stubs in a row for Lead. It never asks
+- The staff list asks for four pay stubs in a row for Lead. Household text
+  excludes Lead-only parts. It never asks
   for a W-2, in January or later, even when Lead's reason says a 2026 W-2 is
   also needed. Four stubs in a row with the form are the other way to meet the
   rule.
@@ -143,3 +144,31 @@ not say which it means, and no program staff have confirmed it. Under it:
   or still allow income to be confirmed, instead of being refused on the first
   day of the year?
 - Who sets the review date, and should approving save it when it is blank?
+
+## 5. Reader versions
+
+`DocumentRewrites` holds the marked facts, fixed sending sentences and Spanish
+glossary. `CheckRequestRewrite` accepts only those complete fact lines once
+each, in any order, with one optional permitted greeting. It refuses missing,
+changed or added facts. This closed sentence check cannot prove translation
+accuracy or tone. A Spanish reader should approve Spanish text. Short is at
+most 320 characters; plain and Spanish are at most 4000. No free paraphrase
+outside that grammar is accepted.
+
+`SetReplyBy` requires the approver permission. It sets or clears `Reply_By__c`,
+without a default, and rejects dates before the review date. Blank means no
+household deadline and the staff message "no reply-by date set". Changing it
+clears the saved checked candidate. Approval reads and rechecks saved text
+under the existing packet lock, then binds the exact version and words to
+Apex's key and the person's typed line. Logs keep the version, rewrite flag,
+exact text and locked snapshot. Nothing is sent.
+
+The agent chooses a reader version during a conversation, arranges permitted
+lines and answers follow-up questions from the actions. It cannot change
+facts, add papers, decide eligibility or approve a request. The website gets
+only the Lead household-text fix and keeps its existing Word it feature.
+
+Staff requirements and program answers still include reference-only Lead.
+Only parts wanted by a non-reference-only program enter household text.
+Lead-only households have no draft or approval line; approval refuses them.
+The queue, figures and hand-written case expectations do not change.

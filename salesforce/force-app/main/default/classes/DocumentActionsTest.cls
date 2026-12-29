@@ -510,8 +510,8 @@ private class DocumentActionsTest {
     static void approvalNeedsTheDraftThatWasReviewed() {
         Map<String, Id> ids = packetIds();
         User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
-        DocumentTestUsers.share(new List<Id>{ ids.get('0073'), ids.get('0107') }, approver.Id, 'Edit');
-        List<String> raw = new List<String>{ ids.get('0073') };
+        DocumentTestUsers.share(new List<Id>{ ids.get('0058'), ids.get('0107') }, approver.Id, 'Edit');
+        List<String> raw = new List<String>{ ids.get('0058') };
         List<ApproveDocumentRequest.Input> reviewed;
         List<ApproveDocumentRequest.Output> noKey;
         List<ApproveDocumentRequest.Output> otherHousehold;
@@ -525,8 +525,8 @@ private class DocumentActionsTest {
         Assert.areEqual(ApproveDocumentRequest.NO_DRAFT, noKey[0].errorMessage);
         Assert.areEqual(ApproveDocumentRequest.CHANGED_SINCE, otherHousehold[0].errorMessage);
 
-        // A caseworker settles the frequency after the draft was shown, which changes what is needed.
-        DocumentSampleLoader.applyAfterActions('0073', ids.get('0073'));
+        // The review date changes after the draft was shown, which changes what is needed.
+        setReviewDate(new List<Id>{ids.get('0058')}, Date.newInstance(2026,12,28));
         List<ApproveDocumentRequest.Output> outOfDate;
         List<ApproveDocumentRequest.Output> fresh;
         System.runAs(approver) {
@@ -534,7 +534,7 @@ private class DocumentActionsTest {
         }
         Assert.isFalse(outOfDate[0].ok);
         Assert.areEqual(ApproveDocumentRequest.CHANGED_SINCE, outOfDate[0].errorMessage);
-        Assert.areEqual('Not approved', statusOf(ids.get('0073')));
+        Assert.areEqual('Not approved', statusOf(ids.get('0058')));
         Assert.areEqual(0, logCount());
         System.runAs(approver) {
             fresh = ApproveDocumentRequest.approve(reviewedRequests(raw));
@@ -765,7 +765,7 @@ private class DocumentActionsTest {
 
         List<String> refs = DocumentSampleLoader.refs();
         // Nothing can be asked for until a person settles these two.
-        Set<String> nothingToAsk = new Set<String>{ '0069', '0219' };
+        Set<String> nothingToAsk = new Set<String>{ '0027', '0073', '0069', '0219' };
         Assert.areEqual(200, checked.size());
         Assert.areEqual(200, approved.size());
         for (Integer i = 0; i < 200; i++) {
@@ -781,7 +781,7 @@ private class DocumentActionsTest {
                 Assert.isTrue(approved[i].ok && approved[i].changed, ref + ': ' + approved[i].errorMessage);
             }
         }
-        Assert.areEqual(150, logCount(), 'one log entry for each packet approved');
+        Assert.areEqual(100, logCount(), 'one log entry for each packet approved');
         Assert.isTrue(checkQueries <= 6 && approveQueries <= 6, 'used ' + checkQueries + ' and ' + approveQueries + ' queries');
         Assert.isTrue(saves <= 3, 'approve used ' + saves + ' saves');
         Assert.isTrue(checkCpu < Limits.getLimitCpuTime() / 2, 'check used ' + checkCpu + ' ms of CPU');
@@ -852,8 +852,8 @@ private class DocumentActionsTest {
     static void aDraftIsForOneReviewDateAndTheLogKeepsIt() {
         Map<String, Id> ids = packetIds();
         User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
-        DocumentTestUsers.share(new List<Id>{ ids.get('0027') }, approver.Id, 'Edit');
-        List<String> raw = new List<String>{ ids.get('0027') };
+        DocumentTestUsers.share(new List<Id>{ ids.get('0107') }, approver.Id, 'Edit');
+        List<String> raw = new List<String>{ ids.get('0107') };
         List<ApproveDocumentRequest.Input> reviewed;
         List<ApproveDocumentRequest.Output> refused;
         List<ApproveDocumentRequest.Output> approved;
@@ -862,8 +862,8 @@ private class DocumentActionsTest {
         System.runAs(approver) {
             reviewed = reviewedRequests(raw);
         }
-        // 0027 needs the same papers a day later, but the draft that was read named another review date.
-        setReviewDate(new List<Id>{ ids.get('0027') }, Date.newInstance(2026, 12, 16));
+        // 0107 needs the same papers a day later, but the draft that was read named another review date.
+        setReviewDate(new List<Id>{ ids.get('0107') }, Date.newInstance(2026, 12, 16));
         System.runAs(approver) {
             refused = ApproveDocumentRequest.approve(reviewed);
             approved = ApproveDocumentRequest.approve(reviewedRequests(raw));
@@ -873,12 +873,12 @@ private class DocumentActionsTest {
         Assert.areEqual(Date.newInstance(2026, 12, 16), [SELECT Review_Date__c FROM Document_Check__c WITH SYSTEM_MODE LIMIT 1].Review_Date__c);
 
         // An approval lasts while what is needed is the same, and is out of date once it isn't.
-        setReviewDate(new List<Id>{ ids.get('0027') }, Date.newInstance(2026, 12, 15));
+        setReviewDate(new List<Id>{ ids.get('0107') }, Date.newInstance(2026, 12, 15));
         System.runAs(approver) {
             sameNeeds = CheckHouseholdDocuments.check(checkRequests(raw));
         }
         Assert.isFalse(sameNeeds[0].summary.contains('that approval is out of date'), sameNeeds[0].summary);
-        setReviewDate(new List<Id>{ ids.get('0027') }, Date.newInstance(2026, 12, 28));
+        setReviewDate(new List<Id>{ ids.get('0107') }, Date.newInstance(2026, 12, 28));
         System.runAs(approver) {
             otherNeeds = CheckHouseholdDocuments.check(checkRequests(raw));
         }

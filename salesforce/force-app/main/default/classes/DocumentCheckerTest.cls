@@ -413,7 +413,7 @@ private class DocumentCheckerTest {
         }
         Assert.areEqual((String) website.get('requestText'), DocumentWording.requestText(c), label + ': request');
         Assert.areEqual(
-            needed.isEmpty() ? '' : website.get('requestText') + '\n\nDraft for a caseworker to review. It has not been sent.',
+            needed.isEmpty() || String.isBlank((String) website.get('requestText')) ? '' : website.get('requestText') + '\n\nDraft for a caseworker to review. It has not been sent.',
             DocumentDrafts.draftText(c),
             label + ': draft'
         );
@@ -564,7 +564,8 @@ private class DocumentCheckerTest {
             paper.fields.get('employer').value = paper.jobKey == 'b' ? 'Approved Payroll' : 'Eligible Foods';
         }
         String draft = DocumentDrafts.draftText(DocumentChecker.check(p));
-        Assert.isTrue(draft.contains('From your job, please send:') && draft.contains('From your other job, please send:'), draft);
+        Assert.isFalse(draft.contains('From your job, please send:'), 'The first job is Lead only');
+        Assert.isTrue(draft.contains('From your other job, please send:'), draft);
         Assert.isFalse(draft.contains('Approved') || draft.contains('Eligible'), draft);
     }
 

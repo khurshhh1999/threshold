@@ -223,6 +223,7 @@ public with sharing class DocumentChecker {
         out.householdRef = packet.householdRef;
         out.rulesVersion = DocumentPolicy.RULES_VERSION;
         out.reviewDate = reviewDate;
+        out.replyBy = packet.replyBy;
         out.reviewDateOnRecord = packet.reviewDateOnRecord;
         for (String program : DocumentPolicy.PROGRAM_IDS) {
             out.programs.add(results.get(program).answer);
@@ -2372,6 +2373,7 @@ public with sharing class DocumentChecker {
     private DocumentModel.NeedItem jobItem(Source source, List<String> wants) {
         Parts parts = new Parts();
         String stubsWanted = null;
+        String householdStubsWanted = null;
         Set<String> stubTexts = new Set<String>();
         String window = 'from ' + DocumentDates.formatDate(windowStart) + ' to ' + DocumentDates.formatDate(reviewDate);
         List<String> windowPrograms = new List<String>();
@@ -2557,6 +2559,11 @@ public with sharing class DocumentChecker {
             } else {
                 stubsWanted = 'the ' + DocumentDates.count(n) + ' most recent pay stubs in a row' + (dated ? ', the newest ' + since : '');
             }
+            Integer householdCount = Math.max(!windowPrograms.isEmpty() && frequency != null ? span(frequency, windowDays) : 0, 1);
+            householdStubsWanted = !windowPrograms.isEmpty() && frequency == null
+                ? 'a pay stub for every payday ' + window
+                : householdCount == 1 ? 'the most recent pay stub' + (dated ? ', ' + since : '')
+                : 'the ' + DocumentDates.count(householdCount) + ' most recent pay stubs in a row' + (dated ? ', the newest ' + since : '');
             for (Work w : source.papers) {
                 if (w.kind() != 'w2' || !hasIncomplete(w)) {
                     continue;
@@ -2604,6 +2611,7 @@ public with sharing class DocumentChecker {
         item.memberKey = source.memberKey;
         item.jobKey = source.jobKey;
         item.stubsWanted = stubsWanted;
+        item.householdStubsWanted = householdStubsWanted;
         item.stubParts = stubTexts.size();
         if (stubsWanted != null) {
             List<String> asked = new List<String>{ stubsWanted };

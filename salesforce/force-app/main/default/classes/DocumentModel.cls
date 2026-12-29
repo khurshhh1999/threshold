@@ -12,8 +12,14 @@ public with sharing class DocumentModel {
         public String recordAddress;
         public String requestStatus;
         public String approvedRequestKey;
+        public String checkedRewrite;
+        public String checkedLocks;
+        public String checkedVersion;
+        public String checkedKey;
+        public String approvedTextKey;
         /** The date every age, window and year is counted from. The checker refuses a packet without one. */
         public Date reviewDate;
+        public Date replyBy;
         /** False when the household's record has no review date, so today was used. */
         public Boolean reviewDateOnRecord = true;
         public List<Member> members = new List<Member>();
@@ -131,6 +137,7 @@ public with sharing class DocumentModel {
         public String person;
         /** With no current stub: the stubs asked for once for every program, and how many of the first parts that covers. */
         public String stubsWanted;
+        public String householdStubsWanted;
         public Integer stubParts = 0;
         /** For income_or_zero: each program's zero-income form, or null when none is published. */
         public Map<String, String> zeroIncomeForms = new Map<String, String>();
@@ -140,6 +147,7 @@ public with sharing class DocumentModel {
         public String householdRef;
         public String rulesVersion;
         public Date reviewDate;
+        public Date replyBy;
         /** False when the household's record has no review date, so today was used. */
         public Boolean reviewDateOnRecord = true;
         public List<ProgramAnswer> programs = new List<ProgramAnswer>();

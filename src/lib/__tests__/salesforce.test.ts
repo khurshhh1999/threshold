@@ -100,6 +100,19 @@ describe("Salesforce project text", () => {
       expect(agent, output).toMatch(new RegExp(`^ {12}${output}: string\\n {15}description: "[^"]*"\\n {15}filter_from_agent: True$`, "m"));
   });
 
+  it("takes rewrite keys only from the checker and clears them when the reply date changes", () => {
+    const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    const binding = agent.slice(agent.indexOf("         check_request_rewrite:"), agent.indexOf("         approve_document_request:"));
+    expect(binding).toContain("with rewrittenText = ...");
+    expect(binding).toContain("set @variables.request_key = @outputs.requestKey");
+    expect(binding).toContain("set @variables.approval_line = @outputs.approvalLine");
+    expect(binding).toContain('set @variables.request_key = ""');
+    expect(binding).toContain('set @variables.approval_line = ""');
+    const outputs = agent.slice(agent.indexOf("      check_request_rewrite:\n"), agent.indexOf("      set_reply_by:\n"));
+    for (const output of ["requestKey", "approvalLine"])
+      expect(outputs).toMatch(new RegExp(`${output}: string\\n {15}description: "[^"]*"\\n {15}filter_from_agent: True`));
+  });
+
   it("keeps what publishing writes out of deploys, but not the agent's own source", () => {
     const ignored = readFileSync(join(root, ".forceignore"), "utf8").split("\n").filter((l) => l && !l.startsWith("#"));
     expect(ignored).toEqual(["**/aiAgents/**", "**/aiAgentDefinitionVersions/**"]);

@@ -131,6 +131,7 @@ function jobItem(
   const parts = new Parts();
   // With no current stub, the item's sentence asks for stubs once for every program; the parts keep the split.
   let stubsWanted: string | null = null;
+  let householdStubsWanted: string | undefined;
   const stubTexts = new Set<string>();
   const window = `from ${formatDate(ctx.windowStart)} to ${formatDate(ctx.reviewDate)}`;
   const stubRule = (p: DocProgramId) => paperRule(p, "pay_stub", null, ctx.rules);
@@ -239,6 +240,15 @@ function jobItem(
         : n === 1
           ? `the most recent pay stub${dated ? `, ${since}` : ""}`
           : `the ${count(n)} most recent pay stubs in a row${dated ? `, the newest ${since}` : ""}`;
+    const real = (ids: DocProgramId[]) => ids.filter((id) => !docPrograms.find((p) => p.id === id)!.referenceOnly);
+    const rw = real(W), rr = real(R), rc = real(C);
+    const run = rr.length ? stubRule(rr[0]).terms.consecutive!.min : 0;
+    const needed = Math.max(run, rw.length && frequency ? span(frequency, windowDays) : 0, 1);
+    const recent = rw.length || rc.length;
+    householdStubsWanted = rw.length && !frequency
+      ? `a pay stub for every payday ${window}${rr.length ? `, and the ones before them to make ${count(run)} in a row` : ""}`
+      : needed === 1 ? `the most recent pay stub${recent ? `, ${since}` : ""}`
+      : `the ${count(needed)} most recent pay stubs in a row${recent ? `, the newest ${since}` : ""}`;
     for (const w of source.papers.filter((x) => counted(x) && x.paper.kind === "w2" && incomplete(x)))
       parts.add(
         copyText(w),
@@ -276,6 +286,7 @@ function jobItem(
     ...parts.all.filter((p) => !stubTexts.has(p.text)).map((p) => p.text),
   ];
   const item: NeedItem = {
+    ...(householdStubsWanted && { householdStubsWanted }),
     id: `job-${source.key}`,
     kind: "pay_stubs",
     text: stubsWanted

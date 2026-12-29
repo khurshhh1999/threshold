@@ -81,7 +81,7 @@ export default function RequestPanel({ householdId, check, docs, approval, block
             one of Threshold&apos;s six programs.
           </p>
         </div>
-        {canAct && approval !== "current" && !docs.confirmed && (
+        {canAct && !leadOnly && approval !== "current" && !docs.confirmed && (
           <DashboardButton size="sm" variant="secondary" disabled={busy} onClick={word}>
             <Sparkles size={13} aria-hidden="true" />
             {busy ? "Wording…" : "Word it with Claude"}
@@ -92,7 +92,7 @@ export default function RequestPanel({ householdId, check, docs, approval, block
       {leadOnly && (
         <p className="doc-note" role="note">
           Only Lead Reduction, which is reference only, still wants more papers. Threshold&apos;s own programs don&apos;t
-          need this request.
+          need this request. Nothing needs to be asked of the household.
         </p>
       )}
       {approval === "current" && docs.approved && (

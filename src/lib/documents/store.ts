@@ -6,7 +6,7 @@ import { checkHousehold, validateAction } from "./check";
 import { fieldNames } from "./papers";
 import { rulesVersion, sampleReviewDate } from "./rules";
 import { nameReasons, type HouseholdCheck, type Packet, type PersonAction, type ReadFields, type ValueField } from "./types";
-import { requestSignature } from "./wording";
+import { householdItems, requestSignature } from "./wording";
 
 /**
  * Saved document state for this browser, under its own storage key, and the
@@ -428,6 +428,7 @@ export function approveBlocked(docs: HouseholdDocs, check: HouseholdCheck, role:
   if (Object.keys(docs.live).length)
     return "A live reading is on screen. Return to the stored reading to approve a request.";
   if (!check.stillNeeded.length) return "Nothing is needed from the household right now.";
+  if (!householdItems(check.stillNeeded).length) return "Nothing is needed from the household right now. Lead is reference only.";
   if (approvalStatus(docs, check) === "current") return "This request is already approved.";
   return null;
 }

@@ -304,6 +304,8 @@ export type NeedPart = {
 };
 
 export type NeedItem = {
+  /** Combined stubs for the household, excluding reference-only requirements. */
+  householdStubsWanted?: string;
   id: string;
   kind:
     "pay_stubs" | "pay_frequency" | "social_security" | "benefit_letter" | "member_income" | "income_or_zero";

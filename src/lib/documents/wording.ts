@@ -65,7 +65,6 @@ const opening = "Hello. Thank you for the papers you have sent so far. To finish
 const openingNoPapers = "Hello. To finish looking at your household's income, we need a few papers from you.";
 const closing =
   "You can give copies of these papers to the person helping you. If something is hard to find, please tell them. We are here to help.";
-const nothingNeeded = "Thank you. There is nothing more to ask for right now.";
 
 /** Program names a household would recognise, never the internal ids. */
 const plainProgram: Record<DocProgramId, string> = {
@@ -218,6 +217,28 @@ function about(item: NeedItem): About {
   };
 }
 
+/** Household requests exclude every reference-only program; staff keep the original items. */
+export function householdItems(items: NeedItem[]): NeedItem[] {
+  return items.flatMap((item) => {
+    const real = (ids: DocProgramId[]) => ids.filter((id) => !docPrograms.find((p) => p.id === id)?.referenceOnly);
+    const parts = item.parts.map((p) => ({ ...p, programs: real(p.programs) })).filter((p) => p.programs.length);
+    if (!parts.length) return [];
+    const programs = real(item.programs);
+    const heading = item.text.slice(0, item.text.indexOf(": "));
+    const combined = combinedAsks(item, heading);
+    let text = item.text;
+    if (combined && item.householdStubsWanted) {
+      const tail = combined.slice(1).filter((p) => real(p.programs).length).map((p) => p.text);
+      const asked = [item.householdStubsWanted, ...tail];
+      text = `${heading}: ${asked.length > 1 ? `${asked.slice(0, -1).join(", ")}, and ${asked.at(-1)}` : asked[0]}.`;
+    } else if (item.kind === "pay_stubs" || item.kind === "pay_frequency" || item.kind === "social_security" || item.kind === "benefit_letter") {
+      text = `${heading}: ${parts.map((p) => `${p.text}, for ${listWords(p.programs.map(shortName))}`).join("; ")}.`;
+    }
+    return [{ ...item, text, programs, parts,
+      ...(item.zeroIncomeForms && { zeroIncomeForms: item.zeroIncomeForms.filter((f) => real([f.program]).length) }) }];
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Template
 
@@ -282,7 +303,9 @@ const renderItem = (t: TemplateItem) =>
 
 /** The whole request as one text: opening, one block per item in the checker's order, closing. */
 export function composeRequest(items: NeedItem[], wording: RequestWording): string {
-  if (!items.length) return nothingNeeded;
+  if (!items.length) return "Thank you. There is nothing more to ask for right now.";
+  items = householdItems(items);
+  if (!items.length) return "";
   const byId = new Map(wording.items.map((w) => [w.id, w.text.trim()]));
   return [wording.opening.trim(), ...items.map((i) => byId.get(i.id) ?? ""), closing].join("\n\n");
 }
@@ -312,7 +335,7 @@ export function requestSignature(items: NeedItem[]): string {
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   const hash = (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
-  return `req1-${items.length}-${hash}`;
+  return `req2-${items.length}-${hash}`;
 }
 
 /** True when the household has sent no papers at all. */
@@ -323,18 +346,18 @@ const sentNothing = (check: Partial<Pick<HouseholdCheck, "papers">>) =>
 export function buildRequestTemplate(
   check: Pick<HouseholdCheck, "stillNeeded"> & Partial<Pick<HouseholdCheck, "papers">>,
 ): RequestDraft {
-  const items = check.stillNeeded;
+  const items = householdItems(check.stillNeeded);
   const built = items.map((item) => ({ id: item.id, t: templateItem(about(item)) }));
   const wording: RequestWording = {
     opening: sentNothing(check) ? openingNoPapers : opening,
     items: built.map(({ id, t }) => ({ id, text: renderItem(t) })),
   };
   return {
-    text: composeRequest(items, wording),
+    text: composeRequest(check.stillNeeded, wording),
     itemIds: items.map((i) => i.id),
-    signature: requestSignature(items),
+    signature: requestSignature(check.stillNeeded),
     wording,
-    items: built.map(({ id, t }) => ({
+    items: check.stillNeeded.map((item) => ({ id: item.id, t: templateItem(about(item)) })).map(({ id, t }) => ({
       id,
       heading: t.heading,
       lines: [...t.lines, ...(t.trailer ? [{ text: t.trailer, programs: [], referenceOnly: false }] : [])],
@@ -344,6 +367,7 @@ export function buildRequestTemplate(
 
 /** What Claude is given to word: no full names, no amounts, employers only when plain. */
 export function wordingInput(items: NeedItem[], context: WordingContext = {}) {
+  items = householdItems(items);
   return {
     ...(context.noPapers && {
       received: "Nothing has been received from this household yet. Do not thank them for papers.",
@@ -532,6 +556,8 @@ function checkItem(a: About, text: string, others: About[], context: WordingCont
   for (const form of a.forms) if (!contains(text, form)) say(`the form "${form}" is missing`);
 
   const said = removeAll(text, [a.employer, a.who]);
+  if (a.item.kind === "income_or_zero" && /income affidavit/i.test(removeAll(said, a.forms)))
+    say("an added income affidavit outside the program forms");
   const need = facts(a.need.join("\n"));
   const got = facts(said);
   if (!sameSet(got.papers, need.papers)) say("the papers asked for differ");
@@ -562,6 +588,7 @@ function checkItem(a: About, text: string, others: About[], context: WordingCont
  * eligibility claim, threat, link or contact detail. When unsure, it rejects.
  */
 export function verifyWording(items: NeedItem[], input: unknown, context: WordingContext = {}): WordingCheck {
+  items = householdItems(items);
   const parsed = requestWordingSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reasons: ["not in the expected shape"] };
   const wording = parsed.data;

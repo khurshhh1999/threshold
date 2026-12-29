@@ -52,9 +52,9 @@ public with sharing class DocumentDrafts {
 
     /** The request as a caseworker would review it. A template, not a model's wording. */
     public static String draftText(DocumentModel.HouseholdCheck check) {
-        return check.stillNeeded.isEmpty()
+        return !DocumentWording.hasHouseholdRequest(check)
             ? ''
-            : DocumentWording.requestText(check) + '\n\nDraft for a caseworker to review. It has not been sent.';
+            : DocumentWording.requestText(check) + (check.replyBy == null ? '' : '\n\nReply by ' + DocumentDates.formatDate(check.replyBy) + '.') + '\n\nDraft for a caseworker to review. It has not been sent.';
     }
 
     /**
@@ -64,7 +64,7 @@ public with sharing class DocumentDrafts {
      * approved by mistake. Blank when there is nothing to ask for.
      */
     public static String draftKey(Id packetId, DocumentModel.HouseholdCheck check) {
-        if (check.stillNeeded.isEmpty()) {
+        if (!DocumentWording.hasHouseholdRequest(check)) {
             return '';
         }
         List<String> reviewed = new List<String>{ String.valueOf(packetId), DocumentDates.iso(check.reviewDate), DocumentChecker.requestSignature(check.stillNeeded), itemsText(check), draftText(check) };
@@ -83,12 +83,14 @@ public with sharing class DocumentDrafts {
 
     /** The whole draft with the approval line under it, in one piece, so the line comes with the text it approves. */
     public static String reviewText(DocumentModel.HouseholdCheck check, String key) {
-        if (check.stillNeeded.isEmpty()) {
+        return reviewText(check, key, false);
+    }
+
+    public static String reviewText(DocumentModel.HouseholdCheck check, String key, Boolean alreadyApproved) {
+        if (!DocumentWording.hasHouseholdRequest(check)) {
             return '';
         }
-        return 'Draft request for ' + check.householdRef + '. ' + reviewDateText(check) + '\n\n' + draftText(check) + '\n\n' + (check.approval == 'current'
-            ? 'This request was already approved.'
-            : 'To approve exactly this draft, an approver types this line:\n' + approvalLine(check.householdRef, key));
+        return 'Draft request for ' + check.householdRef + '. ' + reviewDateText(check) + '\n\n' + draftText(check) + '\n\n' + (alreadyApproved ? 'This request was already approved.' : 'To approve exactly this draft, an approver types this line:\n' + approvalLine(check.householdRef, key));
     }
 
     /** True only when the person's own message is the approval line, character for character. equals() is used because == ignores case in Apex. */
@@ -100,6 +102,7 @@ public with sharing class DocumentDrafts {
     public static String summary(DocumentModel.HouseholdCheck check) {
         List<String> lines = new List<String>();
         lines.add('Household ' + check.householdRef + ': ' + check.answerCodes() + ' (LIHEAP / Efficiency / Solar / Lead). Queue: ' + check.queue + '.');
+        lines.add(check.replyBy == null ? 'no reply-by date set' : 'Reply by ' + DocumentDates.formatDate(check.replyBy) + '.');
         lines.add(programLines(check));
         lines.add(figures(check));
         if (check.approval == 'stale') {

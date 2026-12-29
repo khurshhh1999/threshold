@@ -560,14 +560,21 @@ describe("approval and what is left", () => {
   it("an approved request finishes a household only when the request was what was left", () => {
     for (const c of documentCases) {
       const before = check(emptyState(), c.ref);
-      if (!before.stillNeeded.length) continue;
+      if (!buildRequestTemplate(before).itemIds.length) {
+        expect(approveBlocked(householdDocs(emptyState(), household(c.ref).id), before, "caseworker")).not.toBeNull();
+        continue;
+      }
       const after = check(approve(emptyState(), c.ref), c.ref).queue;
       expect(after, c.ref).toBe(before.queue === "Request needed" ? "Done" : before.queue);
     }
   });
 
-  it("0027 can still be confirmed, and stays in that queue, after Lead's request is approved", () => {
-    const state = approve(emptyState(), "0027");
+  it("0027 refuses a Lead-only request and stays ready to confirm", () => {
+    const state = emptyState();
+    const draft = buildRequestTemplate(check(state, "0027"));
+    const result = approveRequest(state, "caseworker", household("0027"), {signature: draft.signature, itemIds: draft.itemIds, text: draft.text, source: "template"}, at);
+    expect(result.error).toContain("Lead is reference only");
+    expect(result.state).toEqual(state);
     expect(queueRows(households, state).find((r) => r.ref === "0027")).toMatchObject({
       queue: "Ready to confirm",
       needed: "Confirm income",
