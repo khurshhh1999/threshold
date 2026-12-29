@@ -100,7 +100,7 @@ public with sharing class ApproveDocumentRequest {
                     version = row.packet.checkedVersion;
                     content = DocumentRewrites.locked(row.result, version);
                     text = row.packet.checkedRewrite;
-                    if (DocumentRewrites.validate(content, text) != null || !content.snapshot.equals(row.packet.checkedLocks)) {
+                    if (!DocumentRewrites.validStored(content, text, row.packet.checkedLocks)) {
                         fail(out, CHANGED_SINCE); continue;
                     }
                     expectedKey = DocumentRewrites.key(row.packetId, row.result, content, text);

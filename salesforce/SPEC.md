@@ -1,5 +1,14 @@
 # Spec: parts not built, and how the review date works
 
+> **Replacement status, 29 Dec 2026: local work only, not deployed.**
+> Deployment attempt 3 reached the agreed cap and failed: 105 Apex tests ran,
+> with 2 failures, and DocumentPromptWriter had 0% coverage. The two failures
+> were null assertion messages in the new tests. Agent version 5 remains
+> active. No replacement-agent transcript, activation or sample reload was run.
+> Sections describing the new flow below describe local code, not a verified
+> deployment. Earlier verification statements refer to the previous implementation.
+
+
 **Status: deployed to a Developer Edition org and tried on 29 Dec 2026.
 Sections 1 to 3 are described only and remain unbuilt. Sections 4 and 5 are
 built. All 83 Apex tests passed; the published agent's Spanish approval and
@@ -148,40 +157,32 @@ not say which it means, and no program staff have confirmed it. Under it:
 
 ## 5. Reader versions
 
-`DocumentRewrites` holds the marked facts, fixed sending sentences and Spanish
-glossary. `CheckRequestRewrite` accepts only those complete fact lines once
-each, in any order, with one optional permitted greeting. It refuses missing,
-changed or added facts. This closed sentence check cannot prove translation
-accuracy or tone. A Spanish reader should approve Spanish text. Short is at
-most 320 characters; plain and Spanish are at most 4000. No free paraphrase
-outside that grammar is accepted.
+The replacement uses `Threshold_Request_Rewrite`, a Flex prompt template with
+required free-text Locked_Facts and Version inputs. `DocumentPromptWriter`
+is the mockable ConnectApi boundary. `GenerateRequestRewrite` generates for
+one packet per call, with at most three attempts and a 30-second retry-start
+guard. The remaining list positions return their own refusal. No generation
+happens after a packet lock or application save.
 
-`SetReplyBy` requires the approver permission. It sets or clears `Reply_By__c`,
-without a default, and rejects dates before the review date. Blank means no
-household deadline and the staff message "no reply-by date set". Changing it
-clears the saved checked candidate. Approval reads and rechecks saved text
-under the existing packet lock, then binds the exact version and words to
-Apex's key and the person's typed line. Logs keep the version, rewrite flag,
-exact text and locked snapshot. Nothing is sent.
+`DocumentRewrites` checks markers, glossary paper names, safe employer names,
+counts, English or fixed Spanish dates, named conditions and the fixed sending
+sentence. It refuses recognized extra numbers, dates, papers, currency,
+contacts, approval and promise words. It strips markers from household text.
+It cannot prove meaning, tone, translation accuracy or negation. The tests
+explicitly accept a negated sentence with every fact still present. A person
+who reads the language must approve. Short is at most 320 clean characters;
+raw candidates are at most 4000, and saved checking evidence at most 16000.
 
-The agent chooses a reader version during a conversation, arranges permitted
-lines and answers follow-up questions from the actions. It cannot change
-facts, add papers, decide eligibility or approve a request. The website gets
-only the Lead household-text fix and keeps its existing Word it feature.
+`CheckRequestRewrite` locks, rereads, checks and saves after all generation.
+Approval rechecks the saved evidence and clean text under the existing lock,
+then checks the exact typed line. The log keeps version, rewrite flag, exact
+clean text and locked facts. Set Reply By, the approval permission and the
+reference-only Lead rules remain unchanged. Nothing is sent.
 
-Staff requirements and program answers still include reference-only Lead.
-Only parts wanted by a non-reference-only program enter household text.
-Lead-only households have no draft or approval line; approval refuses them.
-The queue, figures and hand-written case expectations do not change.
+The agent chooses a version and answers follow-up questions. The prompt
+template writes the words; Apex decides whether they pass. The agent cannot
+submit its own candidate, drop facts, decide eligibility or approve anything.
+The website keeps only the already completed Lead fix.
 
-## Replacement rewrite proof status
-
-On 29 Dec 2026, the retrieved `Threshold_Request_Rewrite` Flex template was
-deployed from the repo into `practice`. The three existing test classes
-passed all 83 tests. The first read-only Apex generation failed with
-`ConnectApi.ConnectApiException: Failed to generate Einstein LLM generations response`
-after 17 ms. It returned no text and consumed no DML statements or callouts
-in the measured counters. One live invocation and no successful generations
-were recorded. The proof gate stopped further implementation. Section 5
-still describes the existing closed sentence implementation, not the proposed
-fact validator and generation action.
+The README records proof timings, documented limits, masking, deployment and
+live verification. It distinguishes measured behavior from unverified limits.

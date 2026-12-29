@@ -25,10 +25,12 @@ Map<String, Object> facts = new Map<String, Object>{
     'employer' => DocumentWording.safeEmployer(item.employer),
     'programs' => new List<String>{'energy bill help', 'home energy upgrades', 'community solar'},
     'programsSpanish' => new List<String>{'ayuda con la factura de energía', 'mejoras de energía del hogar', 'energía solar comunitaria'},
-    'replyBy' => row.result.replyBy == null ? null : DocumentDates.formatDate(row.result.replyBy),
     'sendingEnglish' => DocumentRewrites.SEND,
     'sendingSpanish' => DocumentRewrites.SEND_ES
 };
+if (row.result.replyBy != null) {
+    facts.put('replyBy', DocumentDates.formatDate(row.result.replyBy));
+}
 System.assertEquals(Date.newInstance(2026, 12, 15), row.result.reviewDate);
 ConnectApi.WrappedValue lockedInput = new ConnectApi.WrappedValue();
 lockedInput.value = JSON.serialize(facts);
@@ -36,10 +38,12 @@ ConnectApi.WrappedValue versionInput = new ConnectApi.WrappedValue();
 versionInput.value = 'spanish';
 ConnectApi.EinsteinPromptTemplateGenerationsInput request = new ConnectApi.EinsteinPromptTemplateGenerationsInput();
 request.inputParams = new Map<String, ConnectApi.WrappedValue>{
-    'Input.Locked_Facts' => lockedInput,
-    'Input.Version' => versionInput
+    'Input:Locked_Facts' => lockedInput,
+    'Input:Version' => versionInput
 };
 request.isPreview = false;
+request.additionalConfig = new ConnectApi.EinsteinLlmAdditionalConfigInput();
+request.additionalConfig.applicationName = 'PromptBuilderPreview';
 Integer dmlBefore = Limits.getDmlStatements();
 Integer calloutsBefore = Limits.getCallouts();
 Integer cpuBefore = Limits.getCpuTime();
@@ -61,6 +65,8 @@ try {
         'dmlDelta' => Limits.getDmlStatements() - dmlBefore,
         'calloutDelta' => Limits.getCallouts() - calloutsBefore,
         'errorType' => e.getTypeName(),
-        'error' => e.getMessage()
+        'error' => e.getMessage(),
+        'exceptionText' => String.valueOf(e),
+        'stackTrace' => e.getStackTraceString()
     }));
 }

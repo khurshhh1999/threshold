@@ -1,5 +1,14 @@
 # Deploying to a free Developer Edition org
 
+> **Replacement status, 29 Dec 2026: local work only, not deployed.**
+> Deployment attempt 3 reached the agreed cap and failed: 105 Apex tests ran,
+> with 2 failures, and DocumentPromptWriter had 0% coverage. The two failures
+> were null assertion messages in the new tests. Agent version 5 remains
+> active. No replacement-agent transcript, activation or sample reload was run.
+> Sections describing the new flow below describe local code, not a verified
+> deployment. Earlier verification statements refer to the previous implementation.
+
+
 > **Status: deployed to a Developer Edition org and tried on 29 Dec 2026.**
 > Part 2 passed 83 Apex tests and 480 repository tests. Agent version 5 was
 > validated, published and activated in `practice`; the eight samples were
@@ -188,12 +197,11 @@ Neither permission set grants direct edits. Reply by has no default and is
 set or cleared through Set Reply By. A past date relative to review is refused.
 Blank produces no household deadline.
 
-The agent chooses plain, Spanish or short during the conversation and can
-arrange Apex's permitted lines for the reader. It cannot change facts,
-decide eligibility or approve anything. The check accepts exact marked lines,
-not arbitrary paraphrases, and cannot prove translation accuracy or tone.
-A Spanish version should be approved by someone who reads Spanish. See the
-README for limits, examples and the approval log fields.
+The agent chooses plain, Spanish or short and calls Generate Request Rewrite.
+The prompt template writes the candidate. Apex checks the facts, then strips
+markers before saving and producing an approval line. The check cannot prove
+meaning, tone, translation accuracy or negation. A person who reads the
+language must approve. The README lists the exact checks and limits.
 
 ## Request template bootstrap proof
 
@@ -216,9 +224,17 @@ so deployment alone has not been proved to create it in a fresh org. This
 proof used manual creation first; it does not establish that manual creation
 is required in every org.
 
-The first Apex generation failed with no returned text. See the README for
-the exact error and measured counters. The replacement flow is not ready.
-The existing agent was not republished or changed during this proof.
+The initial Apex request failed with no text. The proof script now uses colon
+input keys and the documented additionalConfig with applicationName set to
+PromptBuilderPreview. Omitting the null reply-by fact and correcting the keys
+each still failed; adding the additional config then succeeded. The next two
+calls also succeeded. See the README for measured times and verification.
+
+Run permission is Execute Prompt Templates. Assign the standard Prompt Template
+User permission set separately from Document Review Staff. Its API name in
+practice is EinsteinGPTPromptTemplateUser. Managing a template requires Prompt
+Template Manager. No standard permission set is embedded inside ours. A user
+without execution permission gets a plain refusal and nothing is saved.
 
 Users who execute templates need Execute Prompt Templates, normally through
 the standard Prompt Template User permission set. People managing templates

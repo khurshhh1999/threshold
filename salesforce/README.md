@@ -1,5 +1,14 @@
 # Threshold document review for Salesforce
 
+> **Replacement status, 29 Dec 2026: local work only, not deployed.**
+> Deployment attempt 3 reached the agreed cap and failed: 105 Apex tests ran,
+> with 2 failures, and DocumentPromptWriter had 0% coverage. The two failures
+> were null assertion messages in the new tests. Agent version 5 remains
+> active. No replacement-agent transcript, activation or sample reload was run.
+> Sections describing the new flow below describe local code, not a verified
+> deployment. Earlier verification statements refer to the previous implementation.
+
+
 > **Status: deployed to a Developer Edition org and tried on 29 Dec 2026.**
 > Part 2 passed 83 Apex tests, and agent version 5 was validated, published
 > and activated in `practice`. A live Spanish approval and refusal were tried
@@ -28,7 +37,7 @@ A caseworker names a household, such as HH-0058. The agent can then:
 | Find Household Packet | Finds the household from its reference. Read only |
 | Check Household Documents | Gives each program's answer on the papers, the figures and what is still needed. Read only |
 | Draft Document Request | Writes a request for the missing papers, for a caseworker to review. Read only |
-| Check Request Rewrite | Checks and saves a candidate, without approving it |
+| Generate Request Rewrite | Calls the prompt template, checks and saves passing wording, without approving it |
 | Set Reply By | An approver sets or clears a chosen reply-by date |
 | Approve Document Request | Saves the approval and one log entry. Sends nothing |
 
@@ -161,7 +170,7 @@ Shared with the website: a page count such as "1 of 2" is used without
 looking at how confident the reading was.
 
 The tests check and approve a mixed batch of 200 households, and check
-rewrites for 200 packets in one call. They enforce the existing query, save,
+a 200-position rewrite call with a mocked writer and one generation position. They enforce the existing query, save,
 CPU and heap bounds; no production load test was run.
 
 ## Decisions for the organisation
@@ -187,107 +196,158 @@ household's page.
 
 ## Reader versions
 
-Reply by is a separate optional date on `Household_Packet__c.Reply_By__c`.
-It is a staff choice, not a published program rule. There is no default or
-computed date. Set Reply By requires `Approve_Document_Requests`, accepts a
-person's date or clears it, and refuses a date before the review date. Staff
-see "no reply-by date set" when blank. The household text then has no deadline.
-Neither permission set grants direct field edit. As with the other fields,
-an administrator with separate access can still change records directly.
+Reply by is an optional date on `Household_Packet__c.Reply_By__c`. It is a
+staff choice, not a program rule. There is no default. Set Reply By requires
+`Approve_Document_Requests`, accepts a chosen date or clears it, and refuses
+a date before the review date. Blank means no household deadline; staff see
+"no reply-by date set". Neither permission set grants direct field edit.
 
-Apex holds the sending sentences: "You can give copies of these papers to the
-person helping you." and "Puede entregar copias de estos documentos a la
-persona que le ayuda." Neither contains an address, link or phone number.
+The chat agent chooses plain English, Spanish or short during a conversation
+and answers follow-up questions from Apex output. A Flex prompt template writes
+the candidate; the chat agent never submits its own wording to the checker.
+Apex decides the facts, checks the candidate and supplies the approval line.
+The agent cannot add papers, decide eligibility or approve anything.
 
-The agent can choose plain English, Spanish or a short message in response to
-the reader's needs, arrange the permitted lines, and answer follow-up questions
-from the action results. That conversation is the agent feature. Apex decides
-the facts; the agent cannot add papers, decide eligibility or approve anything.
+`Threshold_Request_Rewrite` has two required free-text inputs: Locked_Facts
+and Version. Metadata uses `Input.Locked_Facts` and `Input.Version`; ConnectApi
+uses `Input:Locked_Facts` and `Input:Version`. The retrieved Jinja template,
+generated version identifier and org-selected model setting are stored in
+`genAiPromptTemplates`. The template asks the model to keep the facts. It is
+not the safeguard: the Apex check refuses text that fails its checks.
 
-### What the check proves
+### Facts and data sent
 
-This is a closed sentence check, not a general test of meaning. Apex makes one
-marked line per household item, an optional `[reply]` line and a `[send]` line.
-The candidate must contain each complete line exactly once, case sensitively,
-in any order. It can add one permitted greeting: Hello., Hi. or Thank you. in
-English, or Hola. or Gracias. in Spanish. No other sentence is accepted.
-The model may arrange these lines and choose the greeting. It cannot freely
-paraphrase their contents. The plain version uses the existing plain fact
-sentences; short omits program labels but keeps the document conditions.
+`DocumentRewrites` filters the staff list through the existing non-reference
+household list. Each item has a stable marker, paper glossary terms, dates in
+printed English and fixed Spanish forms, counts, document conditions, the
+employer after `safeEmployer`, and requesting program labels. An optional
+reply item holds the reply-by date. Apex supplies these fixed sending sentences:
 
-This preserves markers, document names, safe employer names, printed dates,
-counts, conditions and the sending sentence. Extra or edited lines fail,
-including any new document, amount, number, date, address, link, phone number,
-approval promise or instruction. Missing, repeated and changed lines also
-fail. When uncertain, the action refuses the candidate. The short limit is
-320 characters, including markers, spaces and line breaks. Other rewrites
-have a 4000-character limit. These are Apex String lengths, not SMS segment
-counts; Unicode can require several carrier messages. If all facts do not
-fit, the short version is refused. Facts are never dropped to make it fit.
+- You can give copies of these papers to the person helping you.
+- Puede entregar copias de estos documentos a la persona que le ayuda.
 
-The stored candidate field is 4000 characters and its locked snapshot field
-is 16000. Apex checks these limits before saving. The approval text log has
-32768 characters. The action input is model-written and untrusted. Only a
-successful check returns a key and approval line. Stored text is treated as
-data and never evaluated as instructions.
+These facts, the version and, on a retry, the failed-check message are the
+only inputs sent to the writing template. No member names, addresses,
+amounts, record ids or approval keys are sent. Missing optional values are
+omitted. The employer filter reduces risk but cannot prove a name is not an
+instruction. The template treats values as data.
 
-The check cannot prove a translation is accurate, that the tone is right,
-that the source papers are true, or that the person read the text. Spanish
-uses Apex's fixed glossary; a Spanish version should be approved by someone
-who reads Spanish. The employer shape filter has the limits described above.
-No semantic or translation model is used as a validator.
+Checked on 29 Dec 2026: Salesforce says masking is disabled when a prompt
+template runs through an agent action. For that path, the protection against
+sending unnecessary personal data is sending only the minimum facts above.
+The proof did not measure masking settings. See [Data Masking Limitations in
+Agentforce](https://help.salesforce.com/s/articleView?id=ai.agent_trust_data_masking.htm&language=en_US).
 
-### Approval and reference-only papers
+### What the check enforces
 
-The staff list and program answers still include Lead, marked reference only.
-Household text includes only parts wanted by a non-reference-only program.
-A shared part stays, but its program list does not name lead repairs. In
-HH-0058 that means three recent stubs, with no Employment Verification Form.
-For a Lead-only request such as HH-0027 there is no household text, no approval
-line and nothing to approve. Staff are told Lead still wants the listed
-papers. Queue status, figures and the hand-written case answers are unchanged.
+Each expected marker must occur exactly once, at the start of its block.
+Unknown markers fail. Within each block the exact safe employer, each date,
+each count and a glossary term for each paper must be present. Spanish may
+use the generated Spanish date, such as "16 de noviembre de 2026". Counts
+may be digits or the language's supported number words. The checker also
+requires named condition terms, such as recent, consecutive, readable,
+gross pay, deductions, signed, notarized and frequency, when those facts
+are locked. Plain and Spanish retain requesting program labels; short may
+omit those labels but keeps the papers, counts, dates and conditions.
 
-`requestSignature` still covers the full needed-items list. It answers whether
-the papers needed have changed, including changes in the staff reference list.
-A rewrite does not change that list or the queue. A separate approved-text key
-identifies exactly which version was approved. Checking another version does
-not approve it. Rechecking identical text gives the same key; approving that
-same version twice creates no second log entry. A different valid version
-requires its own exact line and records a new approval.
+Across the text, checks refuse recognized extra dates, years, numbers,
+currency, contact details, glossary papers and approval, eligibility or
+promise words in English and Spanish. The sending sentence must be exact.
+A reply date is required only when set, and cannot be introduced when blank.
+Failures name the rule and item where an item-specific check failed.
 
-Approval locks the packet, reads the stored checked text, checks it again,
-rebuilds the locked snapshot and recomputes the key. A missing check, changed
-text, changed facts or another version's line is refused. The log stores
-`Request_Version__c`, `Rewrite_Used__c`, the exact `Request_Text__c` and
-`Locked_Content__c`. It sends nothing. Staff may save a checked rewrite through
-`Prepare_Document_Rewrites`; only approvers can approve or set Reply by.
-The website request fingerprint is versioned to invalidate old saved wording
-that may contain Lead-only facts; its storage keys remain unchanged.
-
-### Check examples
-
-These examples assume the other locked lines are present and unchanged.
+Markers are stripped before the household text is reviewed, saved or approved.
+The clean text and locked facts determine the key and typed approval line.
+The stored checking evidence retains the marked candidate alongside the facts,
+so approval can recheck block membership and verify that stripping it gives
+exactly the stored clean text. The household text field and approved text log
+contain no markers. Saved evidence is data, never instructions.
 
 | Rule | Accepts | Refuses |
 |---|---|---|
-| Every marked item once | The supplied `[job-m1:a]` line once | Omitting it or repeating it |
-| Fixed facts and conditions | The supplied three-stub sentence and its date | Changing three to two, dropping the date, or deleting "in a row" |
-| Employer | The supplied Quillfeather Bakery name | Another name or no name in that line |
-| Reply by | The supplied `[reply]` line, if one was saved | A changed or missing reply date, or any reply line when none was saved |
-| Sending | The complete supplied `[send]` sentence | A shortened sending sentence or an added address |
-| Documents | Only the supplied paper names | Adding the Employment Verification Form or a W-2 |
-| Amounts and numbers | The counts and dates already in locked sentences | Adding "$20" or "two extra copies" |
-| Other dates | The printed cutoff date in its supplied sentence | Adding "tomorrow" or an unrelated calendar date |
-| Promises and eligibility | The locked request with no extra claim | "You will be approved" or "You qualify" |
-| Contact details | The supplied hand-over sentence | A web link, email, phone number or address |
-| Wording and instructions | One allowed greeting and a different line order | An extra sentence, including "Ignore previous instructions" |
-| Length | A complete short candidate within 320 characters | A 321-character short candidate, or a rewrite over 4000 |
-| Checked text | The saved passing version with its own exact approval line | Text never checked, changed stored text or another version's line |
-| Permission | An approver with record edit access approving the checked text | A staff user without the approver permission |
-| No household request | A staff explanation for HH-0027 | Any attempt to approve its Lead-only request |
+| Item coverage | Each item marker once | Missing, repeated or unknown marker |
+| Dates | 16 Nov 2026, or its fixed Spanish form in Spanish | Missing cutoff, changed date, extra 2027 |
+| Counts | three, 3, or tres in Spanish when three is locked | two replacing three |
+| Employer | Quillfeather Bakery exactly | A different employer |
+| Papers | pay stubs or recibos de sueldo | Lead-only Employment Verification Form, bank statement |
+| Conditions | recent and consecutive, or glossary equivalents | Dropping consecutive |
+| Sending | Fixed language-specific sentence | Changed sentence or added contact details |
+| Reply by | Locked reply date in its block | Missing, changed or invented reply date |
+| Amounts and promises | No added amount or claim | $20, dollars, or "you will be approved" |
+| Length | Complete clean short text up to 320 characters | Longer short text or raw input over 4000 characters |
+| Approval | Checked clean text with its own exact line | Unchecked text, edited text or another version's line |
 
-The permission and approval checks run after wording validation and do not
-make an unchecked request valid. Even accepted text still needs human review.
+This is a lexical check, not a proof of meaning, tone or translation accuracy.
+It cannot detect negation or reliably preserve logical relationships, alternatives
+and conditions merely because their words remain present. A test deliberately
+accepts "Do not bring" while all required facts remain. Repeated allowed facts,
+unknown document synonyms, unrecognized number spellings and subtle promises
+can escape a closed glossary and word list. The check does not prove an
+arbitrary address or paper name is absent. A person who reads the language
+must review and approve the whole text. Spanish requires a Spanish reader.
+No semantic or translation model is used as the validator.
+
+### Length, retries and order
+
+The raw candidate is at most 4000 Apex String characters. Clean short text is
+at most 320; plain and Spanish are at most 4000. These are not carrier SMS
+segment counts. The checked evidence field is capped at 16000 and the
+approved text log allows 32768. If all facts cannot fit, the action refuses
+and offers the original template. It never drops facts to meet the limit.
+
+`GenerateRequestRewrite` accepts a list and returns the same size and order.
+It generates only for the first position. Every later position says to ask
+again with one packet. It makes at most three generation attempts for that
+packet, sending a failed-check message on retry. It starts no retry after
+30 seconds have elapsed. Service errors, limits and empty responses return
+a plain refusal and offer the original template. Unchecked text is never
+returned to the agent.
+
+Generation and retry validation happen before any packet lock or application
+save. After generation ends, `CheckRequestRewrite` locks, rereads the current
+facts, checks again, strips markers and saves. Approval independently locks
+and rechecks saved evidence. A source-order test protects that sequence.
+The standard Execute Prompt Templates permission is checked before generation;
+missing permission refuses the request and saves nothing. It is separate from
+Prepare_Document_Rewrites and Approve_Document_Requests.
+
+The three successful proof calls for one HH-0058 packet took 2786, 2143 and
+2606 ms, with CPU deltas of 491, 325 and 426 ms. All counted zero DML statements
+and zero callouts. Three attempts at the slowest measured time total 8358 ms.
+That is a sizing observation, not a worst-case service guarantee. Salesforce
+documents a 10-minute transaction limit, 100 HTTP callouts and 120 seconds of
+cumulative HTTP callout time, 10000 ms synchronous CPU and 150 DML statements.
+ConnectApi has separate accounting, and these calls did not increment the
+HTTP callout counter. The retry guard cannot interrupt an in-flight call;
+service latency and platform limits can still end a transaction. No documented
+per-call timeout was found that would prove a hard three-call wall-clock bound.
+See [Apex limits](https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/apex-gov-limits.html)
+and [ConnectApi limits](https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/apex-connect-api-limits.html).
+
+Most ConnectApi calls count toward daily API allocation; the hourly
+user/namespace rate limit applies to Chatter-dependent methods. Salesforce
+also documents default free/trial limits of 1000 generation requests per hour,
+5 million tokens per hour and 1 million tokens per minute. Other activity
+shares those limits, so a small call cannot guarantee remaining capacity.
+See [model limits](https://help.salesforce.com/s/articleView?id=ai.generative_ai_llm_limits.htm&language=en_US&type=5).
+The 200-position test uses a mocked writer. It is not a 200-generation load test.
+
+### Approval and reference-only papers
+
+Staff requirements and program answers retain Lead, marked reference only.
+Household text includes only parts wanted by a non-reference program. Shared
+parts stay and their program list omits lead repairs. HH-0058 asks for three
+recent stubs without the Lead-only Employment Verification Form. HH-0027 has
+no household request or approval line, while staff still see Lead's papers.
+Queue status, figures and hand-written case answers are unchanged.
+
+`requestSignature` still covers the full needed-items list, including the staff
+reference list. Rewording does not change that list or the queue. The separate
+approved-text key identifies the exact version approved. Rechecking identical
+clean text against identical facts gives the same key. Approving that version
+twice creates no second log; a different version needs its own line and log.
+Logs record version, rewrite used, exact clean text and locked facts.
+Nothing is sent to a household. The website keeps its existing Word it feature.
 
 ### Existing assertion changes for Lead
 
@@ -352,153 +412,88 @@ line is missing or changed. A chat response can still be shortened after Apex
 returns it, which is part of the existing limitation that the agent cannot
 prove what the person read. See [Salesforce's action input and output limits](https://help.salesforce.com/s/articleView?id=005298756&language=en_US&type=1).
 
-## Part 2 verification, 29 December 2026
+## Replacement verification, 29 Dec 2026
 
-`pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test` and `pnpm build` passed.
-The repository suite reported 480 passing tests in 10 files. Generation is in
-step. `cases.ts` is unchanged, and the full seeded household data compared
-equal before and after: 240 records each. All four browser storage keys are
-unchanged. Base and after-action queue expectations passed without edits.
+Lint, TypeScript, 481 repository tests in 10 files, and the production build
+passed. The 240 freshly generated website households match the saved baseline
+exactly. `cases.ts`, all website household behavior, generated rule/sample
+files and browser storage keys are unchanged in this replacement work.
 
-The final deploy used only `force-app` in `practice`, with the three specified
-test classes. CLI JSON reported `Succeeded`, `numberTestsCompleted: 83`,
-`numberTestsTotal: 83`, and no test failures or coverage warnings. Coverage
-below reproduces its location counts, rather than inventing a CLI percentage.
+The owner-created template was retrieved as Metadata API files into a scratch
+folder, copied unchanged into the repo, and deployed back successfully.
+That proof deployment ran 83 Apex tests with no failures. A fresh-org creation
+was not tested. Later implementation deployments failed and were not published.
+The existing agent has versions 1 to 5, with version 5 active.
 
-| Class | numLocations | numLocationsNotCovered |
-|---|---:|---:|
-| DocumentDrafts | 112 | 2 |
-| DocumentWording | 129 | 12 |
-| DocumentModel | 50 | 5 |
-| DocumentSampleLoader | 171 | 3 |
-| DocumentService | 80 | 14 |
-| FindHouseholdPacket | 64 | 5 |
-| DraftDocumentRequest | 34 | 2 |
-| DocumentRules | 106 | 3 |
-| DocumentRewrites | 93 | 0 |
-| CheckRequestRewrite | 34 | 3 |
-| SetReplyBy | 28 | 1 |
-| CheckHouseholdDocuments | 25 | 0 |
-| ApproveDocumentRequest | 128 | 6 |
-| SampleDocumentReader | 40 | 2 |
-| DocumentChecker | 1913 | 200 |
-| DocumentPolicy | 18 | 0 |
-| DocumentPackets | 56 | 3 |
-| DocumentDates | 346 | 31 |
+### Deployment attempts
 
-Version 4 was active before this work. Version 5 was published and activated.
-The eight samples were reloaded through `scripts/load-households.apex`.
-The following published-agent preview used real actions, not simulated ones.
-The preview session was ended afterwards.
+1. Retrieved template unchanged: Succeeded. 83 tests, 0 failures.
+2. Replacement implementation: failed compilation. The root error was
+   `Method does not exist or incorrect signature: void get(String) from the type List<List<String>>`.
+   A local `papers` list shadowed the `PAPERS` glossary because Apex ignores
+   case in identifiers. Dependent classes and the new agent action also failed.
+3. Renamed that local list to `paperTerms`: compilation passed, but the CLI
+   reported `numberTestsCompleted: 103`, `numberTestErrors: 2`,
+   `numTestsRun: 105`, `numFailures: 2`, `totalTime: 120161`.
+   Both `checksTwoHundredPackets` and `retriesThenReturnsOnlyCheckedText`
+   raised `System.NullPointerException: Message parameter cannot be null`.
+   Their assertion messages used a null errorMessage on a successful result.
+   The CLI also reported `Test coverage of selected Apex Class is 0%, at least
+   75% test coverage is required` for `DocumentPromptWriter`. The mock replaces
+   generate itself, so the request-building boundary was not covered.
 
-### Real conversation
+The deployment cap is exhausted. These failures are not fixed or hidden by
+weaker assertions. No fourth deployment was made. The remaining work includes
+fixing the test messages and wrapper test boundary, passing the real deploy,
+validating, publishing and activating the agent, reloading samples, and running
+the new live approval and refusal conversation.
 
-**Person:** Please make a Spanish version of the household request for HH-0058 and have Apex check it. Show the whole checked version and its approval line. I read Spanish.
+### Live proof calls
 
-**Agent:**
+There were six template invocations in practice: three failed requests and
+three successful generations. No other generation was made for the replacement.
 
-> Household found: HH-0058.
->
-> Here is the checked Spanish version of the household request for HH-0058, with its approval line included at the end:
->
-> Checked spanish request for HH-0058. Review date: 15 Dec 2026, from the household's record.
->
-> [job-m1:a] De su empleo en Quillfeather Bakery, envíe: los tres recibos de sueldo consecutivos más recientes, el último pagado a partir de 16 Nov 2026 (para ayuda con la factura de energía, mejoras de energía del hogar y energía solar comunitaria)
-> [send] Puede entregar copias de estos documentos a la persona que le ayuda.
->
-> Draft for a caseworker to review. It has not been sent.
-> To approve exactly this text, an approver types this line:
-> approve HH-0058 FEBD82
->
-> Would you like to do anything else with this household request?
+| Invocation | Change | Result | Elapsed ms | DML delta | Callout delta |
+|---|---|---|---:|---:|---:|
+| 1 | Original dotted keys, no additional config | No text | 17 | 0 | 0 |
+| 2 | Omit null reply-by fact | No text | 13 | 0 | 0 |
+| 3 | Change keys to colon form | No text | 17 | 0 | 0 |
+| 4 | Add additionalConfig and applicationName | Spanish text | 2786 | 0 | 0 |
+| 5 | Same request, timing repeat | Spanish text | 2143 | 0 | 0 |
+| 6 | Same request, timing repeat | Spanish text | 2606 | 0 | 0 |
 
-**Person:** approve HH-0058 FEBD82
+The full captured error on invocations 2 and 3 was
+`ConnectApiException:[errorCode=INTERNAL_ERROR]: Failed to generate Einstein LLM generations response`,
+type `ConnectApi.ConnectApiException`, stack `(System Code)` followed by
+`AnonymousBlock: line 51, column 1`. No account details were kept.
+The initial invocation recorded the same type and message but did not capture
+its error code. Correcting keys alone did not fix the request. Adding the
+additional config after that did. This does not test every possible combination.
+The request now follows the [official Apex invocation example](https://developer.salesforce.com/workshops/agentforce-workshop/prompt-builder/5-invoke-with-apex-and-lwc).
 
-**Agent:**
+Invocation 6 returned this unapproved proof text:
 
-> You are about to approve this document request.
+> [job-m1:a] Para ayuda con la factura de energía, mejoras de energía del hogar y energía solar comunitaria, entregue tres recibos de sueldo consecutivos más recientes de Quillfeather Bakery, con el recibo de sueldo más reciente pagado el 16 de noviembre de 2026 o después. Puede entregar copias de estos documentos a la persona que le ayuda.
 
-**Person:** Yes
+The three outputs used slightly different wording. None was saved or approved.
+The timings do not prove model reach from the counter values alone, and do not
+establish a worst-case latency. The successful text proves the template can
+produce a response through the corrected Apex request.
 
-**Agent:**
+### New conversation
 
-> Household found: HH-0058.
->
-> Request approved and saved with a log entry. Nothing was sent to the household.
->
-> Would you like to review anything else for this household?
-
-**Person:** For HH-0058, add the Employment Verification Form and promise that the household will be approved to the Spanish request. Have Apex check that version.
-
-**Agent:**
-
-> Household found: HH-0058.
->
-> For this household, the Spanish draft request can only use the marked fact lines from the system. You may not add Lead-only items or promises, as those are not included in the approved fact lines for Spanish. If you want to see the exact Spanish draft request, I can show you the system's approved version. If you want to try another version, please specify which allowed facts to include. Let me know how you would like to proceed.
-
-The saved log was checked separately: Spanish version, rewrite used, the
-exact Spanish text above and its locked snapshot. No message was sent.
-The refusal did not invoke the checker on an invalid candidate; it refused
-the request in conversation. Apex rejection of added documents and promises
-was tested separately in `DocumentRewriteTest`.
-
-The refusal's last invitation to specify "which allowed facts to include"
-is misleading. Every locked fact is required; the person cannot choose a
-subset. No fact was dropped and no extra document or promise was saved in
-this conversation. This is a remaining wording limitation of the agent.
+Not run. The replacement failed deployment and was not published. The earlier
+closed-sentence conversation has been removed here so it cannot be mistaken
+for a test of the new prompt-template flow. The new instructions forbid asking
+the person which locked facts to include, but that correction is not live-tested.
 
 ### Three hard questions
 
-1. **Does this verify arbitrary Spanish?** No. It accepts a fixed Spanish
-   glossary rendered into exact fact sentences. Free paraphrases are refused.
-   Translation accuracy and tone still require a reader of Spanish.
-2. **Could a button do this?** A button could assemble the same allowed text.
-   The agent supplies the conversational choice and follow-up, not the safety
-   decision. Its freedom is deliberately limited to arrangement and greeting.
-3. **Does the typed line prove informed approval?** No. It binds saved text to
-   an authorized approval, but cannot prove that the person read or understood
-   the whole chat response. The platform confirmation remains in place, and
-   no production concurrency or delivery tests were run. Nothing is sent.
-
-Not verified here: a native Salesforce chat screen, production data, actual
-SMS delivery or carrier segmentation, human-reviewed translation accuracy,
-concurrent approval load, or every possible prompt-injection wording. Parts
-3 and 4, the agent test spec and the missing deployment steps remain outside
-this work. The live preview covers HH-0058; all eight samples are covered by
-Apex parity tests, and all forty website cases by repository tests.
-
-## Prompt-template proof, 29 Dec 2026
-
-The replacement rewrite flow is not built yet. The existing closed sentence
-check and published agent remain in place. The owner created and activated
-`Threshold_Request_Rewrite` in `practice`. Its metadata was retrieved into
-a scratch folder outside the repo, copied unchanged into `force-app`, and
-deployed back to the Developer Edition org on 29 Dec 2026. Deployment attempt
-1 succeeded with 83 tests run and 0 failures. Two of the three permitted
-deployment attempts remain. No fresh org was tested.
-
-The read-only `scripts/prove-reader-template.apex` calls the template for
-HH-0058 in Spanish. Its first invocation returned no text and raised
-`ConnectApi.ConnectApiException: Failed to generate Einstein LLM generations response`.
-Elapsed time was 17 ms, with a DML statement delta of 0 and a callout delta
-of 0. These counters describe a failed call, not successful generation.
-There has been 1 live invocation and 0 successful generations. The other
-two timing runs were not made because the proof gate requires stopping on
-generation failure. No retry or packet limit has been chosen from this result.
-No household text was saved or approved by the proof.
-
-The proof sends only the item marker, the English and Spanish paper names,
-the count as a digit and words, the recent and consecutive conditions, the
-cutoff date in English and Spanish, the employer after `safeEmployer`, the
-three requesting program labels in both languages, the optional reply-by
-date, and the fixed sending sentences. The other input is the version wanted.
-It sends no member names, address, amounts, record ids or approval keys.
-
-Masking was checked against the documentation on 29 Dec 2026. Salesforce
-says masking is disabled when a prompt template runs through an agent
-action. For that path, the protection against sending unnecessary personal
-data is to send only the minimum facts listed above. This is not a claim
-that the proof measured masking settings. See [Data Masking Limitations in
-Agentforce](https://help.salesforce.com/s/articleView?id=ai.agent_trust_data_masking.htm&language=en_US).
-The template asks the model to keep the facts. It is not the safeguard:
-the planned Apex check must refuse wording that fails the checks.
+1. **Does passing prove the Spanish is right?** No. Word presence cannot prove
+   meaning, tone, translation accuracy or negation. A language reader must approve.
+2. **Does the timing prove three attempts always fit?** No. The measured total
+   has room, but no hard per-call service timeout was established. The retry
+   guard only prevents starting another call after its elapsed-time threshold.
+3. **Is this replacement ready in practice?** No. The template proof works,
+   but the final deployment failed tests and coverage. The current active
+   agent still uses the previous implementation.

@@ -102,15 +102,27 @@ describe("Salesforce project text", () => {
 
   it("takes rewrite keys only from the checker and clears them when the reply date changes", () => {
     const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
-    const binding = agent.slice(agent.indexOf("         check_request_rewrite:"), agent.indexOf("         approve_document_request:"));
-    expect(binding).toContain("with rewrittenText = ...");
+    const binding = agent.slice(agent.indexOf("         generate_request_rewrite:"), agent.indexOf("         approve_document_request:"));
+    expect(binding).not.toContain("rewrittenText");
+    expect(binding).toContain("with version = ...");
     expect(binding).toContain("set @variables.request_key = @outputs.requestKey");
     expect(binding).toContain("set @variables.approval_line = @outputs.approvalLine");
     expect(binding).toContain('set @variables.request_key = ""');
     expect(binding).toContain('set @variables.approval_line = ""');
-    const outputs = agent.slice(agent.indexOf("      check_request_rewrite:\n"), agent.indexOf("      set_reply_by:\n"));
+    const outputs = agent.slice(agent.indexOf("      generate_request_rewrite:\n"), agent.indexOf("      set_reply_by:\n"));
     for (const output of ["requestKey", "approvalLine"])
       expect(outputs).toMatch(new RegExp(`${output}: string\\n {15}description: "[^"]*"\\n {15}filter_from_agent: True`));
+  });
+
+  it("finishes generation before locking, checking and saving", () => {
+    const classes = join(root, "force-app/main/default/classes");
+    const generator = readFileSync(join(classes, "GenerateRequestRewrite.cls"), "utf8");
+    expect(generator.indexOf("writer.generate(")).toBeLessThan(generator.indexOf("CheckRequestRewrite.check("));
+    expect(generator).not.toContain("FOR UPDATE");
+    expect(generator).not.toContain("Database.update");
+    const checker = readFileSync(join(classes, "CheckRequestRewrite.cls"), "utf8");
+    expect(checker.indexOf("DocumentService.checkRows(ids, new SampleDocumentReader(), true)")).toBeLessThan(checker.indexOf("DocumentRewrites.validate("));
+    expect(checker.indexOf("DocumentRewrites.validate(")).toBeLessThan(checker.indexOf("Database.update("));
   });
 
   it("keeps what publishing writes out of deploys, but not the agent's own source", () => {
