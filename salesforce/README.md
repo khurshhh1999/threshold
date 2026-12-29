@@ -466,3 +466,39 @@ concurrent approval load, or every possible prompt-injection wording. Parts
 3 and 4, the agent test spec and the missing deployment steps remain outside
 this work. The live preview covers HH-0058; all eight samples are covered by
 Apex parity tests, and all forty website cases by repository tests.
+
+## Prompt-template proof, 29 Dec 2026
+
+The replacement rewrite flow is not built yet. The existing closed sentence
+check and published agent remain in place. The owner created and activated
+`Threshold_Request_Rewrite` in `practice`. Its metadata was retrieved into
+a scratch folder outside the repo, copied unchanged into `force-app`, and
+deployed back to the Developer Edition org on 29 Dec 2026. Deployment attempt
+1 succeeded with 83 tests run and 0 failures. Two of the three permitted
+deployment attempts remain. No fresh org was tested.
+
+The read-only `scripts/prove-reader-template.apex` calls the template for
+HH-0058 in Spanish. Its first invocation returned no text and raised
+`ConnectApi.ConnectApiException: Failed to generate Einstein LLM generations response`.
+Elapsed time was 17 ms, with a DML statement delta of 0 and a callout delta
+of 0. These counters describe a failed call, not successful generation.
+There has been 1 live invocation and 0 successful generations. The other
+two timing runs were not made because the proof gate requires stopping on
+generation failure. No retry or packet limit has been chosen from this result.
+No household text was saved or approved by the proof.
+
+The proof sends only the item marker, the English and Spanish paper names,
+the count as a digit and words, the recent and consecutive conditions, the
+cutoff date in English and Spanish, the employer after `safeEmployer`, the
+three requesting program labels in both languages, the optional reply-by
+date, and the fixed sending sentences. The other input is the version wanted.
+It sends no member names, address, amounts, record ids or approval keys.
+
+Masking was checked against the documentation on 29 Dec 2026. Salesforce
+says masking is disabled when a prompt template runs through an agent
+action. For that path, the protection against sending unnecessary personal
+data is to send only the minimum facts listed above. This is not a claim
+that the proof measured masking settings. See [Data Masking Limitations in
+Agentforce](https://help.salesforce.com/s/articleView?id=ai.agent_trust_data_masking.htm&language=en_US).
+The template asks the model to keep the facts. It is not the safeguard:
+the planned Apex check must refuse wording that fails the checks.

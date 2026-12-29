@@ -173,3 +173,15 @@ Staff requirements and program answers still include reference-only Lead.
 Only parts wanted by a non-reference-only program enter household text.
 Lead-only households have no draft or approval line; approval refuses them.
 The queue, figures and hand-written case expectations do not change.
+
+## Replacement rewrite proof status
+
+On 29 Dec 2026, the retrieved `Threshold_Request_Rewrite` Flex template was
+deployed from the repo into `practice`. The three existing test classes
+passed all 83 tests. The first read-only Apex generation failed with
+`ConnectApi.ConnectApiException: Failed to generate Einstein LLM generations response`
+after 17 ms. It returned no text and consumed no DML statements or callouts
+in the measured counters. One live invocation and no successful generations
+were recorded. The proof gate stopped further implementation. Section 5
+still describes the existing closed sentence implementation, not the proposed
+fact validator and generation action.

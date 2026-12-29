@@ -194,3 +194,33 @@ decide eligibility or approve anything. The check accepts exact marked lines,
 not arbitrary paraphrases, and cannot prove translation accuracy or tone.
 A Spanish version should be approved by someone who reads Spanish. See the
 README for limits, examples and the approval log fields.
+
+## Request template bootstrap proof
+
+On 29 Dec 2026, the owner created and activated the new Flex template
+`Threshold_Request_Rewrite` in `practice`. Retrieve only that template into
+a scratch folder outside the repo:
+
+```sh
+sf project retrieve start -m "GenAiPromptTemplate:Threshold_Request_Rewrite" \
+  -o practice --target-metadata-dir /tmp/threshold-reader-proof/retrieved --unzip
+```
+
+The retrieved metadata uses Jinja, `Input.Locked_Facts` and `Input.Version`.
+Both inputs are required `primitive://String` values. Preserve the retrieved
+generated version identifier and model setting. The repo copy is
+`force-app/main/default/genAiPromptTemplates/Threshold_Request_Rewrite.genAiPromptTemplate-meta.xml`.
+Deploying that copy over the existing template succeeded with the three
+specified test classes: 83 tests run, 0 failures. No fresh org was tested,
+so deployment alone has not been proved to create it in a fresh org. This
+proof used manual creation first; it does not establish that manual creation
+is required in every org.
+
+The first Apex generation failed with no returned text. See the README for
+the exact error and measured counters. The replacement flow is not ready.
+The existing agent was not republished or changed during this proof.
+
+Users who execute templates need Execute Prompt Templates, normally through
+the standard Prompt Template User permission set. People managing templates
+need Prompt Template Manager. Assign these separately; they are not nested
+inside the project's permission sets. See [Prompt Builder troubleshooting](https://help.salesforce.com/s/articleView?id=ai.prompt_builder_troubleshoot.htm&language=en_US&type=5).
