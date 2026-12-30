@@ -247,23 +247,38 @@ public with sharing class DocumentRewrites {
             if (fact.employer != null) {
                 item.put('employer', fact.employer);
             }
-            List<String> programs = new List<String>();
-            for (String program : fact.programs) {
-                programs.add(DocumentGlossary.byName(program).phrases(inSpanish)[0]);
-            }
-            if (!programs.isEmpty()) {
-                item.put('programsThatWantIt', programs);
+            if (!fact.programs.isEmpty()) {
+                item.put('sentenceSayingWhatItIsFor', programSentence(fact, inSpanish));
             }
             items.add(item);
         }
         Map<String, Object> data = new Map<String, Object>{
             'items' => items,
-            'sendingSentence' => inSpanish ? SEND_ES : SEND
+            'sendingSentenceWrittenOnceAfterTheLastItem' => inSpanish ? SEND_ES : SEND
         };
         if (failure != null) {
             data.put('failedCheckToCorrect', failure);
         }
         return JSON.serialize(data);
+    }
+
+    /** For example "This is for energy bill help, home energy upgrades and community solar." */
+    private static String programSentence(Fact fact, Boolean inSpanish) {
+        List<String> names = new List<String>();
+        for (String program : fact.programs) {
+            names.add(DocumentGlossary.byName(program).phrases(inSpanish)[0]);
+        }
+        String last = names.remove(names.size() - 1);
+        String all = names.isEmpty() ? last : String.join(names, ', ') + (inSpanish ? ' y ' : ' and ') + last;
+        return (inSpanish ? 'Esto es para ' : 'This is for ') + all + '.';
+    }
+
+    /** One pay stub or several, as the checker's sentence says it. */
+    private static List<String> payStubPhrases(Fact fact, Boolean inSpanish) {
+        if (fact.wanted.contains('pay stubs')) {
+            return new List<String>{ inSpanish ? 'recibos de sueldo' : 'pay stubs' };
+        }
+        return new List<String>{ inSpanish ? 'recibo de sueldo' : 'pay stub' };
     }
 
     private static List<List<String>> phraseLists(Fact fact, Boolean inSpanish) {
@@ -275,7 +290,7 @@ public with sharing class DocumentRewrites {
             phrases.add(new List<String>{ String.valueOf(year) });
         }
         for (String name : fact.terms) {
-            phrases.add(DocumentGlossary.byName(name).phrases(inSpanish));
+            phrases.add(name == 'pay stub' ? payStubPhrases(fact, inSpanish) : DocumentGlossary.byName(name).phrases(inSpanish));
         }
         for (LockedDate day : fact.dates) {
             phrases.add(datePhrases(day, inSpanish));
@@ -432,7 +447,7 @@ public with sharing class DocumentRewrites {
             // Each fact uses up one mention, so "most recent" can't stand for "the newest" as well.
             Matcher found = DocumentGlossary.words(term.expression(inSpanish), left);
             if (!found.find()) {
-                return 'the ' + term.kind + ' is missing: ' + name + '.';
+                return 'the ' + term.kind + ' is missing: ' + name + '. Say it with words such as "' + term.phrases(inSpanish)[0] + '".';
             }
             left = left.substring(0, found.start()) + DONE + left.substring(found.end());
         }

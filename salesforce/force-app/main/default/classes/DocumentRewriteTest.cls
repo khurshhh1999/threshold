@@ -422,6 +422,7 @@ private class DocumentRewriteTest {
         }
         Assert.isTrue(facts.contains('Quillfeather Bakery'), 'The plain employer name is a locked fact.');
         Assert.isTrue(facts.contains('on or after 16 Nov 2026'), 'The sentence with its cutoff should be sent, not only the date.');
+        Assert.isTrue(facts.contains('Esto es para ayuda con la factura de energía, mejoras de energía del hogar y energía solar comunitaria.'), 'The programs should be sent as one ready sentence.');
     }
 
     @IsTest

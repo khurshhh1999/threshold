@@ -70,6 +70,11 @@ public with sharing class DocumentGlossary {
     private static final List<String> RECENT_ES = new List<String>{
         'más recientes', 'más reciente', 'más nuevos', 'más nuevo', 'recientes', 'reciente', 'últimos', 'últimas', 'último', 'última'
     };
+    // The same words for one paper, with the clearest ones first for the writing template.
+    private static final List<String> NEWEST = new List<String>{ 'newest', 'latest', 'most recent', 'recent' };
+    private static final List<String> NEWEST_ES = new List<String>{
+        'el más reciente', 'el último', 'más recientes', 'más reciente', 'más nuevos', 'más nuevo', 'recientes', 'reciente', 'últimos', 'últimas', 'último', 'última'
+    };
 
     /** Longer names come before the shorter names they contain. */
     public static final List<Term> TERMS = new List<Term>{
@@ -88,7 +93,7 @@ public with sharing class DocumentGlossary {
         new Term('condition', 'every payday', 'for every payday', new List<String>{ 'every payday', 'each payday', 'every pay day', 'each pay day', 'every pay date', 'each pay date' }, new List<String>{ 'cada día de pago', 'todos los días de pago', 'cada fecha de pago', 'todas las fechas de pago' }),
         new Term('condition', 'in a row', 'in a row', new List<String>{ 'in a row', 'consecutive' }, new List<String>{ 'consecutivos', 'consecutivas', 'seguidos', 'seguidas' }),
         new Term('condition', 'most recent', 'most recent', RECENT, RECENT_ES),
-        new Term('condition', 'the newest one', 'the newest', RECENT, RECENT_ES),
+        new Term('condition', 'the newest one', 'the newest', NEWEST, NEWEST_ES),
         new Term('condition', 'both pages', 'both pages', new List<String>{ 'both pages', 'two pages' }, new List<String>{ 'ambas páginas', 'las dos páginas', 'dos páginas' }),
         new Term('condition', 'clear copy', 'clear copy', new List<String>{ 'clear copy', 'clear copies' }, new List<String>{ 'copia clara', 'copias claras', 'copia legible', 'copias legibles' }),
         new Term('condition', 'gross pay', 'the gross pay', new List<String>{ 'gross pay' }, new List<String>{ 'sueldo bruto', 'salario bruto', 'pago bruto' }),
@@ -110,7 +115,7 @@ public with sharing class DocumentGlossary {
         // Needed when locked, harmless when the rewrite adds them.
         new Term('condition', 'your job', 'your job', new List<String>{ 'your job' }, new List<String>{ 'su empleo', 'su trabajo' }).canBeAdded(),
         new Term('condition', 'tell the person helping you', 'tell the person helping you', new List<String>{ 'tell the person helping you' }, new List<String>{ 'avise a la persona que le ayuda', 'informe a la persona que le ayuda', 'dígaselo a la persona que le ayuda', 'hable con la persona que le ayuda' }).canBeAdded(),
-        new Term('condition', 'paid', 'paid', new List<String>{ 'paid' }, new List<String>{ 'pagados', 'pagadas', 'pagado', 'pagada', 'con fecha de pago' }).canBeAdded(),
+        new Term('condition', 'paid', 'paid', new List<String>{ 'paid' }, new List<String>{ 'con fecha de pago', 'pagados', 'pagadas', 'pagado', 'pagada' }).canBeAdded(),
         new Term('condition', 'dated', 'dated', new List<String>{ 'dated', 'with a date' }, new List<String>{ 'fechada', 'fechado', 'con fecha' }).canBeAdded(),
         new Term('condition', 'or, for a choice of papers', 'or', new List<String>{ 'or' }, new List<String>{ 'o', 'u' }).canBeAdded(),
 
