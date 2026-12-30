@@ -7,6 +7,7 @@
  * The brief has five parts: the date it was counted from, where the household
  * stands for each program, the papers on file, what is still to collect (with
  * who each paper comes from and what counts), and what to confirm in person.
+ * It is laid out as plain lines so the chat model can show it whole.
  */
 public with sharing class DocumentVisitBriefs {
     public static final String BAD_DATE = 'Give the visit date as YYYY-MM-DD, or leave it blank. No brief was prepared.';
@@ -207,7 +208,11 @@ public with sharing class DocumentVisitBriefs {
         return words.isEmpty() ? SOURCE_NOT_RECORDED : DocumentDates.listWords(words);
     }
 
-    /** Each thing still needed, as the checker lists it, then who each paper comes from and what counts. */
+    /**
+     * Each thing still needed, as the checker lists it, with who each paper
+     * comes from. Then what counts for each paper, once, in the stored rule's
+     * own words. The windows and dates are in the checker's lines above them.
+     */
     private static List<String> toCollect(DocumentModel.HouseholdCheck check) {
         List<String> lines = new List<String>();
         lines.add('Papers and proofs to collect');
@@ -215,6 +220,7 @@ public with sharing class DocumentVisitBriefs {
             lines.add('Nothing to collect from the household.');
             return lines;
         }
+        List<String> rules = new List<String>();
         Integer n = 1;
         for (DocumentModel.NeedItem item : check.stillNeeded) {
             lines.addAll(DocumentDrafts.itemLines(item, n));
@@ -243,7 +249,6 @@ public with sharing class DocumentVisitBriefs {
             for (String asked : askedOrder) {
                 lines.add('   - ' + askedName(asked) + ': ' + comesFrom(asked, wantedBy.get(asked)) + '.');
             }
-            List<String> rules = new List<String>();
             for (String asked : askedOrder) {
                 // Program order, so Lead comes last.
                 for (String program : DocumentPolicy.PROGRAM_IDS) {
@@ -251,15 +256,21 @@ public with sharing class DocumentVisitBriefs {
                         continue;
                     }
                     DocumentRules.Rule rule = ruleFor(asked, program);
-                    if (rule != null) {
-                        rules.add('   - ' + askedName(asked) + ', for ' + DocumentDrafts.programNames(new List<String>{ program }) + ': ' + rule.reason);
+                    if (rule == null) {
+                        continue;
+                    }
+                    String line = '- ' + askedName(asked) + ', for ' + DocumentDrafts.programNames(new List<String>{ program }) + ': ' + rule.reason;
+                    // Two items that ask for the same paper share one line.
+                    if (!rules.contains(line)) {
+                        rules.add(line);
                     }
                 }
             }
-            if (!rules.isEmpty()) {
-                lines.add('   What counts, in the stored rule\'s own words:');
-                lines.addAll(rules);
-            }
+        }
+        if (!rules.isEmpty()) {
+            lines.add('');
+            lines.add('What counts, in each stored rule\'s own words');
+            lines.addAll(rules);
         }
         return lines;
     }
@@ -270,23 +281,33 @@ public with sharing class DocumentVisitBriefs {
      * person. Both come from the checker as they are.
      */
     private static List<String> confirmInPerson(DocumentModel.Packet packet, DocumentModel.HouseholdCheck check) {
-        List<String> found = new List<String>();
+        // Papers held for the same reason share one line.
+        List<String> reasons = new List<String>();
+        Map<String, List<String>> papersHeld = new Map<String, List<String>>();
         for (DocumentModel.PaperOnFile paper : check.papers) {
             for (DocumentModel.PaperCheck c : check.paperChecks.get(paper.key)) {
                 if (!DocumentChecker.blocking(c)) {
                     continue;
                 }
-                String line = '- ' + paperName(packet, paper) + ': ' + (c.detail != null ? c.detail : c.label + ' could not be settled.');
+                String reason = c.detail != null ? c.detail : c.label + ' could not be settled.';
                 for (DocumentModel.Difference d : c.differences) {
                     if (d.label == 'Name') {
-                        line += ' On the paper: ' + d.onPaper + '. On the record: ' + d.onRecord + '.';
+                        reason += ' On the paper: ' + d.onPaper + '. On the record: ' + d.onRecord + '.';
                     } else {
                         // Addresses stay on the record. The worker is told to look.
-                        line += ' The ' + d.label.toLowerCase() + ' on the paper also differs from the record.';
+                        reason += ' The ' + d.label.toLowerCase() + ' on the paper also differs from the record.';
                     }
                 }
-                found.add(line);
+                if (!papersHeld.containsKey(reason)) {
+                    papersHeld.put(reason, new List<String>());
+                    reasons.add(reason);
+                }
+                papersHeld.get(reason).add(paperName(packet, paper));
             }
+        }
+        List<String> found = new List<String>();
+        for (String reason : reasons) {
+            found.add('- ' + String.join(papersHeld.get(reason), '; ') + ': ' + reason);
         }
         for (DocumentModel.ProgramAnswer p : check.programs) {
             if (p.answer == 'ask') {

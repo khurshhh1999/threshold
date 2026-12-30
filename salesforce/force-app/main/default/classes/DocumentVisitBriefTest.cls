@@ -128,8 +128,18 @@ private class DocumentVisitBriefTest {
         for (String ruleId : new List<String>{ 'liheap-pay-stub', 'dcseu-pay-stub', 'solar-pay-stub', 'lead-pay-stub', 'lead-employment-form' }) {
             Assert.isTrue(toCollect.contains(': ' + DocumentRules.byId(ruleId).reason), ruleId + ': ' + toCollect);
         }
-        Assert.isTrue(toCollect.contains('   - Pay stubs, for Lead (reference only): '), toCollect);
+        Assert.isTrue(toCollect.contains('\n- Pay stubs, for Lead (reference only): '), toCollect);
         Assert.isTrue(brief.contains('- Lead (reference only, not one of Threshold\'s six programs): More needed.'), brief);
+    }
+
+    @IsTest
+    static void twoJobsShareOneLineForEachRule() {
+        String brief = briefOn('0107', SAMPLE_DAY);
+        String rules = section(brief, 'What counts, in each stored rule\'s own words', 'Confirm in person');
+        Assert.areEqual(1, rules.countMatches('- Pay stubs, for Lead (reference only): '), rules);
+        Assert.areEqual(1, rules.countMatches('- Pay stubs, for LIHEAP: '), rules);
+        // Each job still says who its own papers come from.
+        Assert.areEqual(2, brief.countMatches('   - Pay stubs: the employer.'), brief);
     }
 
     // ------------------------------------------------------------------
@@ -190,9 +200,9 @@ private class DocumentVisitBriefTest {
         Assert.isTrue(nothing.contains('   - Pay stubs: the employer.'), nothing);
         Assert.isTrue(nothing.contains('   - Social Security letter: the Social Security Administration.'), nothing);
         Assert.isTrue(nothing.contains('   - Zero-income form: the household itself.'), nothing);
-        Assert.isTrue(nothing.contains('   - Zero-income form, for LIHEAP: ' + DocumentRules.byId('liheap-zero-income').reason), nothing);
+        Assert.isTrue(nothing.contains('\n- Zero-income form, for LIHEAP: ' + DocumentRules.byId('liheap-zero-income').reason), nothing);
         // Efficiency does not name a Social Security letter, and the brief says so in the rule's words.
-        Assert.isTrue(nothing.contains('   - Social Security letter, for Efficiency: ' + DocumentRules.byId('dcseu-social-security').reason), nothing);
+        Assert.isTrue(nothing.contains('\n- Social Security letter, for Efficiency: ' + DocumentRules.byId('dcseu-social-security').reason), nothing);
 
         Assert.areEqual('the employer', DocumentVisitBriefs.comesFrom(DocumentModel.FREQUENCY_LETTER, new List<String>{ 'dc-liheap' }));
         Assert.areEqual('the employer', DocumentVisitBriefs.comesFrom('w2', DocumentPolicy.PROGRAM_IDS));
@@ -237,12 +247,13 @@ private class DocumentVisitBriefTest {
         // The address is never printed, on the paper or on the record.
         Assert.isFalse(confirm.contains(packet.recordAddress), confirm);
         // Each line is one of the checker's own held checks, or a program it answered Ask a person.
-        Integer held = 0;
+        Set<String> held = new Set<String>();
         for (DocumentModel.PaperOnFile paper : check.papers) {
             for (DocumentModel.PaperCheck c : check.paperChecks.get(paper.key)) {
                 if (DocumentChecker.blocking(c)) {
-                    held++;
+                    held.add(c.detail);
                     Assert.isTrue(confirm.contains(': ' + c.detail), c.detail);
+                    Assert.isTrue(confirm.contains(paper.description), 'every held paper is named: ' + paper.description);
                 }
             }
         }
@@ -253,8 +264,9 @@ private class DocumentVisitBriefTest {
                 Assert.isTrue(confirm.contains(' answer is Ask a person: ' + p.reason), p.reason);
             }
         }
-        Assert.isTrue(held > 0 && asks == 4, held + ' held, ' + asks + ' asks');
-        Assert.areEqual(held + asks + 1, confirm.split('\n').size(), 'nothing else is listed: ' + confirm);
+        Assert.isTrue(held.size() > 0 && asks == 4, held.size() + ' held, ' + asks + ' asks');
+        // Papers held for the same reason share a line.
+        Assert.areEqual(held.size() + asks + 1, confirm.split('\n').size(), 'nothing else is listed: ' + confirm);
     }
 
     @IsTest
