@@ -76,6 +76,12 @@ Salesforce's own **Prompt Template User** permission set (its API name in
 user, Permission Set Assignments. Without it they get a plain refusal and can
 still use the original template.
 
+They also need edit access to that household's packet: as its owner, through a
+share with the level Edit, or from above in the role hierarchy. Packets are
+private, so a person who owns none sees none until they are shared. With read
+access only, checking and drafting work, and asking for a version is refused
+before any model call.
+
 ## 5. Load the eight households
 
 ```sh
@@ -196,8 +202,10 @@ type the line and confirm.
 
 It refuses, and nothing is saved.
 
-If no wording passes the check in three tries, it says so, saves nothing and
-offers the original template. The README has real examples.
+If no wording passes the check in three tries, it says so in one fixed sentence,
+saves nothing and offers the original template. If the packet already had an
+approved request, saving a different version ends that approval, and the text
+opens by saying so. The README has real examples.
 
 ## 8. The prompt template
 
@@ -213,6 +221,13 @@ template by hand: Prompt Builder, New, type Flex, API name
 `Threshold_Request_Rewrite`, the two free-text inputs above, the text from the
 file, then activate it and deploy again. The file also names the model the
 first org offered, which another org may not have.
+
+**Hidden characters.** The template's text in that file holds nine zero-width
+spaces (U+200B) and one word joiner (U+2060). Prompt Builder put them there, and
+an editor may not show them. They were left as they came: the file is a copy of
+a published version, and its version identifier may depend on the exact text.
+Search and compare can fail on lines that look the same. Copy the text by hand
+and they come along, which does no harm.
 
 Making or changing a template needs Prompt Template Manager. Running it needs
 Prompt Template User.

@@ -91,7 +91,7 @@ has the rule text and the reasons for both.
 
 | Permission set | Grants |
 |---|---|
-| Document Review Staff | Read on records and rules. Can ask for a reader version, which also needs Salesforce's Prompt Template User |
+| Document Review Staff | Read on records and rules. Can ask for a reader version, which also needs Salesforce's Prompt Template User and edit access to that household's packet through sharing |
 | Document Review Approvers | Assign with Staff. Adds permission to approve and set Reply by |
 
 Approvers does not work alone. It can't read a household's papers, names,
@@ -223,7 +223,7 @@ are additional coverage.
 | Wording, three 0107 response assertions | Jobs a and b accepted; must refused; missing job-a employer refused | Only job b accepted; must still refused; missing job-b employer refused | Job a is Lead only; employer protection still runs on job b |
 | Wording, 0027 exact response | Verification succeeds and composed text contains the item | Verification fails and composed text is empty | There is no household request |
 | Wording, changed date | 0027: 30 Oct changed to 23 Oct is refused | 0058: 16 Nov changed to 23 Nov is refused | Use a non-Lead date |
-| Wording, missing date | 0027: 30 Oct removed is refused | 0058: 16 Nov 2026 removed is refused | Same missing-date protection |
+| Wording, missing date | 0027: 30 Oct removed is refused | 0058: 16 Nov 2026 removed is refused. The 0027 case also still runs, on a copy of the item given to LIHEAP | Same missing-date protection, for one date and for one date out of a list |
 | Wording, changed count | 0027: two more changed to three more is refused | 0058: three most recent changed to four most recent is refused | Same added-count protection |
 | Wording, missing count | 0027: two more changed to more is refused | 0058: three most recent changed to most recent is refused | Same missing-count protection |
 | Wording, wrong year | 0027: 2026 changed to 2025 is refused | Same mutation on 0058 is refused | Use a nonempty request |
@@ -242,8 +242,8 @@ are additional coverage.
 | Store, all-case approval loop | Approve every nonempty staff list | Assert blocked for an empty household list; keep the same queue assertion for every actual request | Lead-only requests cannot be approved |
 | Store, 0027 queue | Approve Lead's request, then assert Ready to confirm and Confirm income | Assert refusal and unchanged state, then the same queue and next step | Preserve the queue without creating an approval |
 | Apex draft parity | Append review footer whenever staff items exist | Append it only when website household text exists | An empty Lead-only request has no footer |
-| Apex unsafe employer, 0107 | Both job headings present | First heading absent; other-job heading present; unsafe names still absent | Job a is Lead only |
-| Apex reviewed-draft test | 0073 frequency correction makes the draft stale | 0058 review-date change makes the draft stale | 0073 has no household draft; all missing-key, crossed-household, stale-key and fresh-approval outcomes remain |
+| Apex unsafe employer, 0107 | Both job headings present | First heading absent; other-job heading present; unsafe names still absent. "From your job" is now checked on 0058 | Job a is Lead only |
+| Apex reviewed-draft test | 0073 frequency correction makes the draft stale | 0058 review-date change makes the draft stale. A second test, on 0107, has a caseworker's correction end a draft and a removed paper end an approval | 0073 has no household draft; all missing-key, crossed-household, stale-key and fresh-approval outcomes remain |
 | Apex 200 approvals | 0069 and 0219 refused; 150 logs | Also refuse 0027 and 0073; 100 logs | Half the mixed batch has no household request |
 | Apex review-date approval test | 0027 on 15, 16 and 28 December | 0107 on those same dates; all assertions unchanged | Test the same date and log guarantees on a real household request |
 
@@ -263,9 +263,8 @@ what they need in the conversation ("in Spanish", "shorter"), a prompt template
 writes it, and they can ask about it before deciding. The safe part is not the
 agent: Apex locks the facts before the writing and checks the words after it.
 
-**What the agent may not do.** It can't write or hand in its own wording, add,
-drop or change a paper, date or count, promise a household anything, see an
-approval key, or approve. It never sends anything. Set Reply By and Approve
+**What the agent may not do.** It can't write or hand in its own wording, change
+what the checker asks for, see an approval key, or approve. It never sends anything. Set Reply By and Approve
 Document Request ask the person to confirm first.
 
 ### How it works
@@ -274,8 +273,10 @@ Document Request ask the person to confirm first.
    household is asked for and locks its facts. Lead-only papers are left out.
 2. `GenerateRequestRewrite` gives those facts to the prompt template
    `Threshold_Request_Rewrite` and gets the words back.
-3. The check reads the words, item by item. If they fail, the reason goes back
-   to the template, up to three tries in all.
+3. The check reads the words, item by item, then everything outside the items.
+   If they fail, the reason goes back to the template, up to three tries in all.
+   The person and the chat model are only told that no version passed. The
+   reason can quote unchecked words, so it stays out of the conversation.
 4. Only after every model call has finished does `CheckRequestRewrite` hold the
    record, read the facts again, check again and save.
 5. The caseworker sees the checked text and types the line under it to approve
@@ -293,7 +294,8 @@ tests run every request the eight samples can produce on four review dates.
 For the writing template: the version asked for, one marker and one sentence
 per item, the allowed phrases, the employer's name after the plain-name filter,
 which programs want it, the reply-by date when there is one, the fixed closing
-sentence, and on a second try what failed. No member names, addresses, amounts,
+sentence, the sentences allowed outside the items, and on a second try what
+failed. No member names, addresses, amounts,
 record Ids, household references or approval keys. A test checks this.
 
 **Masking.** Salesforce's data masking does not protect this path. Its help page
@@ -306,28 +308,52 @@ protection here is sending as little as possible.
 
 ### Exactly how strict the check is
 
-For each item, in that item's own block of text, all of these must be there:
+There are two parts: what is inside an item, and everything else.
+
+**Inside an item.** An item is its marker and the rest of that line. All of
+these must be there:
 
 | Fact | Must be | Example refused |
 |---|---|---|
 | Employer | The exact name | Larkspur Linen Service for Quillfeather Bakery |
 | Date | The exact day, with the words that say what it means: "on or after", "from ... to ...", "by" | "before 16 Nov 2026", or the date alone |
-| Count | The number just before the paper it counts | "two" for three, or no number |
+| The newest one | Just before its date, with only a few small words between them | "all recent and paid on or after 16 Nov 2026" |
+| Count | The number before the paper it counts, with only that paper's conditions or the employer between them | "two" for three, no number, or "three copies of your pay stubs" |
+| One or several | "Pay stub" stays one and "pay stubs" stays several | "all your most recent pay stubs" for one |
+| A choice of two papers | "Or" between the two, each with its own dates, year and conditions | "and", or a year moved to the other paper |
 | Year of a letter | Written apart from the dates | "a Social Security award letter" for a 2026 one |
 | Paper | A listed name for it in the language asked for | "papers" for pay stubs |
-| Conditions | In a row, most recent, the newest one, for every payday, both pages, gross pay, deductions, readable, signed, notarized, whose form it is, DOEE must approve, if someone or no one has income, no form to send | "unsigned" for signed |
+| Conditions | In a row, most recent, for every payday, both pages, gross pay, deductions, readable, signed, notarized, whose form it is, DOEE must approve, if someone or no one has income, no form to send | "unsigned" for signed |
 | Whose paper | "your other job" or "another person in your home", when the employer can't be named | "your job" |
 | Programs | Each one that wants the item. The short version may leave these out | "solar" for community solar |
 
-Across the whole text:
+The model still writes freely around those facts, so what is left of the line is
+checked against lists of words in `DocumentGlossary`: other papers and programs,
+numbers and dates, money, ways to send papers, promises, deadlines and warnings,
+instructions to a system, titles and other businesses. A hyphen does not hide a
+word: "pre-approved" is found. **A word that is on no list gets through.** The
+line is also refused when it has a capital letter inside a sentence, a digit
+that is not locked, "from" followed by anything but the employer or you, or more
+everyday words from the other language than from its own.
 
-- Every item once, and the closing sentence once, word for word.
-- No other paper, program, number, date, month, weekday or money.
-- No link, phone, address or other way to send papers.
-- No approval, eligibility, promise, deadline, warning or instruction to a system.
-- No added name of two or more capitalised words, and no symbols, hidden
-  characters or letters from another alphabet.
-- At most 320 characters for short and 4,000 for the others.
+**Outside the items.** Every sentence must be one of these. Only capitals,
+accents, spacing and the mark at the end may differ.
+
+| English | Spanish |
+|---|---|
+| The sending sentence, once, word for word | The same |
+| Hello. / Hi. | Hola. / Buenos días. |
+| We still need a few papers from you. / We need a few papers from you. | Todavía necesitamos algunos documentos suyos. / Necesitamos algunos documentos suyos. |
+| Thank you. / Thank you for your help. | Gracias. / Gracias por su ayuda. |
+
+The reply line is fixed too: "Please reply by" or "Reply by" and the locked
+date, or "Por favor, responda a más tardar el" or "Responda a más tardar el" and
+the date. What the papers are for is said inside each item, so there is no
+sentence for it here.
+
+Across the whole text: every item once, no symbols, hidden characters, question
+marks or letters from another alphabet, and at most 320 characters for short and
+4,000 for the others.
 
 An accepted Spanish text and a refused one, from the tests:
 
@@ -342,18 +368,23 @@ An accepted Spanish text and a refused one, from the tests:
 
 ### What the check can't prove
 
-It looks for words. It does not understand the text. These pass, and
+Outside the items nothing new can be said. Inside an item it only looks for
+words, and it does not understand them. These pass there, and
 `DocumentRewriteCheckTest` records that they do:
 
 - **"Do not bring your three most recent pay stubs ..."**, in either language,
   with every fact still there.
 - Softer wording, such as "Only if you feel like it, bring ...".
-- A harmless-looking extra sentence, such as "Your papers look good to us."
+- "It does not need to be signed or notarized", after a form that does.
+- Anything said without a listed word, such as "Bring your vaccination history"
+  or "You must hand them over in a sealed envelope".
 - One extra first name at the start of a sentence.
 - Every fact in an order no one would write.
+- A few words of the other language, when the text's own are more.
 
-It can also miss a paper, promise or number said in words that are not on its
-lists. Live runs showed three wrong Spanish wordings the lists had not foreseen:
+An independent review on 30 Dec 2026 got more than forty made-up additions past
+the first version of this check. Each is now refused, with a test, except the
+"does not need to be signed" one above. Live runs showed three wrong Spanish wordings the lists had not foreseen:
 sending one stub "cada día de pago" (each payday) instead of one for every
 payday, a form "notarizado por DOEE" (notarized by DOEE), and "recibos
 consecutivas" (wrong gender). Each is now refused, with a test. There will be others.
@@ -395,6 +426,9 @@ that made the call work. It is the only value tried.
   Changing the words, the review date, the reply-by date or what is needed
   makes the old line useless.
 - Approving one version never approves another, or the template.
+- Saving a different text ends an earlier approval, so the record never reads as
+  if the new text were approved. Anyone who can ask for a version can cause
+  this. The new text opens by saying so, and the log keeps the earlier entry.
 - Approving the same version twice changes nothing.
 - The log keeps the version, whether a rewrite was used, the exact words and
   the locked facts.
@@ -410,12 +444,17 @@ named the old date or none. The log keeps the earlier entry.
 
 | To | Needs |
 |---|---|
-| Ask for a version | Document Review Staff, and Salesforce's Prompt Template User |
+| Ask for a version | Document Review Staff, Salesforce's Prompt Template User, and edit access to the packet through sharing |
 | Set a reply-by date or approve | Document Review Staff and Document Review Approvers |
 
 Prompt Template User (`EinsteinGPTPromptTemplateUser`) is a standard permission
 set and is assigned separately. Without it the person gets a plain refusal and
 the original template. Neither of our sets lets anyone edit these fields by hand.
+
+Edit access through sharing means owning the packet, a share with the level Edit,
+or being above someone who has either in the role hierarchy. A person who can
+only read the packet is refused before any model call. When the packet is shared
+with a group, the action goes ahead and Salesforce decides at the save.
 
 ## What was run on 30 Dec 2026
 
