@@ -338,7 +338,8 @@ these must be there:
 The model still writes freely around those facts, so what is left of the line is
 checked against lists of words in `DocumentGlossary`: other papers and programs,
 numbers and dates, money, ways to send papers, promises, deadlines and warnings,
-instructions to a system, titles and other businesses. A hyphen does not hide a
+instructions to a system, titles, other people, employers and other businesses, and
+originals. A hyphen does not hide a
 word: "pre-approved" is found. **A word that is on no list gets through.** The
 line is also refused when it has a capital letter inside a sentence, a digit
 that is not locked, "from" followed by anything but the employer or you, or more
@@ -469,8 +470,8 @@ with a group, the action goes ahead and Salesforce decides at the save.
 
 ## What was run on 30 Dec 2026
 
-The last real deploy ran 163 Apex tests with 0 failures and no coverage
-warnings (`numTestsRun: 163`, `numFailures: 0`). Agent version 18 was validated,
+The last real deploy ran 164 Apex tests with 0 failures and no coverage
+warnings (`numTestsRun: 164`, `numFailures: 0`). Agent version 18 was validated,
 published and activated, and the samples were reloaded afterwards, so nothing
 is left approved. The website's 487 tests, lint, type check and build passed.
 `cases.ts` is unchanged, and the 240 made-up households are identical to `main`.

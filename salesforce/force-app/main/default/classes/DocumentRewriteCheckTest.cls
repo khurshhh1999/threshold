@@ -553,6 +553,22 @@ private class DocumentRewriteCheckTest {
     }
 
     @IsTest
+    static void otherPeopleEmployersAndOriginalsAreRefused() {
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        for (String extra : new List<String>{
+            'Bring the originals, not copies.', 'Or any other employer.', 'Bring your children too.', 'We know where you live.'
+        }) {
+            refuses(content, plainWith(extra), 'added to the item');
+        }
+        DocumentRewrites.Content spanish = facts('0058', 'spanish');
+        for (String extra : new List<String>{
+            'Traiga los originales.', 'O de cualquier otro empleador.', 'Traiga a sus hijos.', 'Sabemos dónde vive.'
+        }) {
+            refuses(spanish, spanishWith(extra), 'added to the item');
+        }
+    }
+
+    @IsTest
     static void theCountIsUsedUpWhereItCountsThePaper() {
         DocumentRewrites.Content content = facts('0058', 'plain');
         refuses(content, plainWith('Please bring them by 3.'), 'the digit of a locked count, used as a time');

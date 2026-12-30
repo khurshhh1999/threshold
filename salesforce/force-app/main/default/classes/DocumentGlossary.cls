@@ -169,8 +169,8 @@ public with sharing class DocumentGlossary {
     private static final String SYSTEM_WORDS = 'ignor*, instruction*, prompt*, system*, assistant*';
     private static final String SYSTEM_WORDS_ES = 'instruccion*, sistema*';
 
-    private static final String OTHER_PAPERS = 'certificate*, license*, licence*, card, cards, receipt*, bill, bills, contract*, affidavit*, statement*, letter, letters, record, records, proof*, passport*, visa, visas, lease*, return, returns, stub, stubs, paycheck*, check, checks, form, forms, 1099, id, ids, identification*, identity, immigration, tax, taxes, social security, birth, bank';
-    private static final String OTHER_PAPERS_ES = 'certificado*, acta, actas, partida*, licencia*, tarjeta*, recibo, recibos, factura*, contrato*, declaracion*, estado de cuenta, estados de cuenta, carta, cartas, comprobante*, constancia*, prueba*, pasaporte*, talón, talones, cheque*, formulario*, seguro social, identificacion*, identidad, cédula*, inmigra*, migratori*, impuesto*, nacimiento, banco*, bancari*';
+    private static final String OTHER_PAPERS = 'certificate*, license*, licence*, card, cards, receipt*, bill, bills, contract*, affidavit*, statement*, letter, letters, record, records, proof*, passport*, visa, visas, lease*, return, returns, stub, stubs, paycheck*, check, checks, form, forms, 1099, id, ids, identification*, identity, immigration, tax, taxes, social security, birth, bank, original*';
+    private static final String OTHER_PAPERS_ES = 'certificado*, acta, actas, partida*, licencia*, tarjeta*, recibo, recibos, factura*, contrato*, declaracion*, estado de cuenta, estados de cuenta, carta, cartas, comprobante*, constancia*, prueba*, pasaporte*, talón, talones, cheque*, formulario*, seguro social, identificacion*, identidad, cédula*, inmigra*, migratori*, impuesto*, nacimiento, banco*, bancari*, original*';
 
     private static final String CALENDAR = 'jan, feb, mar, apr, jun, jul, aug, sep, sept, oct, nov, dec, january, february, march, april, june, july, august, september, october, november, december, mon, tue, wed, thu, fri, sat, sun, monday, tuesday, wednesday, thursday, friday, saturday, sunday';
     private static final String CALENDAR_ES = 'enero, febrero, marzo, abril, mayo, junio, julio, agosto, septiembre, octubre, noviembre, diciembre, lunes, martes, miércoles, jueves, viernes, sábado*, domingo*';
@@ -178,8 +178,8 @@ public with sharing class DocumentGlossary {
     private static final String LARGER_NUMBERS = 'both, pair*, couple*, dozen*, half, twice, thirteen, fourteen, fifteen, sixteen, seventeen, eighteen, nineteen, twenty, thirty, forty, fifty, sixty, seventy, eighty, ninety, hundred*, thousand*, million*';
     private static final String LARGER_NUMBERS_ES = 'ambos, ambas, par, pares, docena*, mitad, trece, catorce, quince, dieciséis, diecisiete, dieciocho, diecinueve, veinte, veinti*, treinta, cuarenta, cincuenta, sesenta, setenta, ochenta, noventa, cien, ciento*, mil, miles, millon*';
 
-    private static final String PEOPLE_AND_PLACES = 'dr, mr, mrs, ms, prof, doctor*, service, services, company, companies, shop, store';
-    private static final String PEOPLE_AND_PLACES_ES = 'dra, sr, sra, srta, lic, servicio*, empresa*, compañía*, tienda*, negocio*';
+    private static final String PEOPLE_AND_PLACES = 'dr, mr, mrs, ms, prof, doctor*, service, services, company, companies, shop, store, employer*, boss, children, child, kids, family, neighbor*, live, lives';
+    private static final String PEOPLE_AND_PLACES_ES = 'dra, sr, sra, srta, lic, servicio*, empresa*, compañía*, tienda*, negocio*, empleador*, patrón, jefe*, hijo*, hija*, niño*, niña*, familia*, vecin*, vive, viven';
 
     /** The lists by the reason given when one of their words is found. English and Spanish are both looked for in every version. */
     private static final Map<String, List<String>> NOT_ALLOWED = new Map<String, List<String>>{
@@ -191,7 +191,7 @@ public with sharing class DocumentGlossary {
         'instructions to a system' => new List<String>{ SYSTEM_WORDS, SYSTEM_WORDS_ES },
         'a paper that is not asked for' => new List<String>{ OTHER_PAPERS, OTHER_PAPERS_ES },
         'a month, a weekday or a number' => new List<String>{ CALENDAR, CALENDAR_ES, LARGER_NUMBERS, LARGER_NUMBERS_ES },
-        'a person\'s title or another business' => new List<String>{ PEOPLE_AND_PLACES, PEOPLE_AND_PLACES_ES }
+        'another person, a title or another business' => new List<String>{ PEOPLE_AND_PLACES, PEOPLE_AND_PLACES_ES }
     };
 
     /** Everyday words of each language, counted to see which language a text is mostly in. */
