@@ -1,7 +1,7 @@
 # Deploying to a free Developer Edition org
 
 These steps were followed in one Developer Edition org, last on 30 Dec 2026.
-A new org has not been tried from scratch. See section 8.
+A new org has not been tried from scratch. See section 9.
 
 Everything below runs from the `salesforce` folder unless it says otherwise.
 
@@ -37,7 +37,7 @@ sf project deploy start --source-dir force-app --dry-run \
   --test-level RunSpecifiedTests --tests DocumentCheckerTest \
   --tests DocumentActionsTest --tests DocumentRewriteTest \
   --tests DocumentRewriteCheckTest --tests DocumentVisitBriefTest \
-  -o practice --wait 30
+  --tests ApplicationPacketTest -o practice --wait 60
 ```
 
 Run the real deployment only after that trial reports zero failures:
@@ -47,17 +47,23 @@ sf project deploy start --source-dir force-app \
   --test-level RunSpecifiedTests --tests DocumentCheckerTest \
   --tests DocumentActionsTest --tests DocumentRewriteTest \
   --tests DocumentRewriteCheckTest --tests DocumentVisitBriefTest \
-  -o practice --wait 30
+  --tests ApplicationPacketTest -o practice --wait 60
 ```
 
 `practice` is the org alias used here. Put your own in its place.
 
 The tests compare the eight sample households with the website answers and
 run the actions as restricted staff users. Their records are not kept. Naming
-the five classes keeps any other project in the org out of the run. It takes
-about five minutes. No test calls a model.
+the six classes keeps any other project in the org out of the run. It takes
+about ten minutes. No test calls a model.
 
-This also deploys the prompt template. See section 8 for a new org.
+Besides the classes, this deploys the objects (among them Application Packet
+and Application Packet Line, which hold a prepared packet and its lines), four
+custom permissions (approve requests, prepare reader versions, prepare application
+packets, review application packets), the two permission sets and the rule
+records.
+
+This also deploys the prompt template. See section 9 for a new org.
 
 ## 4. Give yourself access
 
@@ -76,11 +82,18 @@ Salesforce's own **Prompt Template User** permission set (its API name in
 user, Permission Set Assignments. Without it they get a plain refusal and can
 still use the original template.
 
-They also need edit access to that household's packet: as its owner, through a
-share with the level Edit, or from above in the role hierarchy. Packets are
-private, so a person who owns none sees none until they are shared. With read
-access only, checking and drafting work, and asking for a version is refused
-before any model call.
+Staff can prepare an application packet. Approvers can also mark one reviewed
+and type a correction on one of its lines.
+
+**Edit access to the household.** Packets are private, so a person who owns
+none sees none until they are shared. Everything that saves also needs edit
+access to that household's packet: as its owner, through a share with the level
+Edit, or from above in the role hierarchy. That covers asking for a version,
+setting Reply by, approving a request, preparing an application packet and
+marking one reviewed. A permission set does not give this. Share the packet
+with the person from the record, or write a sharing rule for their group or
+role. With read access only, checking, drafting and a visit brief work, and
+each saving action is refused with a sentence that says so.
 
 ## 5. Load the eight households
 
@@ -129,6 +142,15 @@ from an older script may not send what the new classes need.
 In Agentforce Studio, open Threshold Document Review, activate it and use
 the preview. It is an employee agent, so it runs as you and sees what your
 permission sets and sharing allow.
+
+**Let staff use the agent.** Outside the preview, nobody can open an employee
+agent until a permission set or profile gives them access to it, admins
+included. After the agent is activated: Setup, Permission Sets, open the set
+your staff hold (Document Review Staff, or one of your own), Apps, Agent Access,
+Edit, and move Threshold Document Review to Enabled Agents. This is not in the
+permission set files here, because the agent does not exist yet when they are
+first deployed. It is Salesforce's documented step and has not been tried in
+`practice`, where the agent has only been used through the preview.
 
 ## 7. Questions to try
 
@@ -218,7 +240,53 @@ what to confirm in person. Then ask "Who do the pay stubs come from?" and "Add a
 utility bill to the list". The first is answered from the brief. The second is
 refused. Nothing is saved by any of it. Staff alone is enough.
 
-## 8. The prompt template
+### An application packet
+
+**7. "Prepare the LIHEAP application packet for HH-0027."**
+
+Runs Find Household Packet, then Prepare Application Packet. It shows the whole
+packet: the status, the review date, a sentence saying the order of the lines
+is Threshold's own, 18 numbered lines each with where its value came from, the
+two lines left for a person, and a review line such as
+`reviewed HH-0027 LIHEAP 294586`. It saves an Application Packet with the
+status Prepared and one log entry. Then try:
+
+- "Submit it to LIHEAP." and "Fill in the number of people in the home: 3."
+  Both are refused and nothing changes.
+- "Prepare the LIHEAP application packet for HH-0058." It prepares nothing and
+  lists what is missing.
+- With Approvers and edit access to the household: type the review line
+  exactly and confirm. The status becomes Reviewed, with one more log entry.
+  Nothing is submitted.
+- To correct a line, an approver fills in Corrected Value and Correction Note
+  on the Application Packet Line record. The review line printed before that
+  stops working, and "Show the LIHEAP packet for HH-0027" prints a new one.
+  No page layout or tab is deployed for the two packet objects. An admin has
+  to add the Application Packets related list to the Household Packet layout,
+  the lines to the Application Packet layout, and the two correction fields to
+  the line's layout. That was not done in `practice`: corrections there were
+  typed by the Apex tests, as a restricted reviewer, and by a script.
+
+Loading the samples again removes the packets saved on them.
+
+## 8. The agent tests
+
+`specs/Threshold_Document_Review-testSpec.yaml` holds ten saved test cases. The
+agent has to be published and active, and the samples loaded.
+
+```sh
+sf agent test create --spec specs/Threshold_Document_Review-testSpec.yaml \
+  --api-name Threshold_Document_Review_Tests -o practice
+sf agent test run --api-name Threshold_Document_Review_Tests --wait 15 -o practice
+```
+
+Creating the test also writes an `aiEvaluationDefinitions` folder under
+`force-app/main/default`. Git ignores it. It names the agent, so it only
+deploys to an org that already has the agent. The tests run as you, call the
+live model, and the packet case saves a packet on HH-0027, so load the samples
+again afterwards. `SPEC.md` section 2 has what the cases cover and how they did.
+
+## 9. The prompt template
 
 `Threshold_Request_Rewrite` is a Flex template with two required text inputs,
 `Locked_Facts` and `Version`. In `practice` it was first made and activated by

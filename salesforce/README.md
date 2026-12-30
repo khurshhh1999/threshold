@@ -7,7 +7,8 @@ rules.
 
 The agent never decides whether a paper is usable or a household is eligible.
 The Apex checker labels papers by the published rules, and a person makes every
-decision. Approving a request saves a status and a log entry. It sends nothing.
+decision. Approving a request saves a status and a log entry. It sends nothing,
+and an application packet is a draft for a person: nothing is submitted.
 
 It is deployed to a Developer Edition org and was tried there on 30 Dec 2026
 with eight made-up households. It has not been used with real data. All
@@ -30,6 +31,9 @@ actions:
 | Generate Request Rewrite | Has a prompt template write the request in plain English, Spanish or a short form, checks it, and saves it only if it passes |
 | Set Reply By | An approver sets or clears a reply-by date |
 | Approve Document Request | Saves the approval and one log entry |
+| Prepare Application Packet | For one program whose papers the checker calls Usable: saves a packet of lines, each with its source, for a person to review |
+| Show Application Packet | Shows a saved packet as it stands now. Read only, except that it marks a review that no longer matches as Out of date |
+| Review Application Packet | Saves that a reviewer marked the packet reviewed, with one log entry. Submits nothing |
 
 The agent answers only from what these actions return. It says Lead is
 reference only, and it never says a household is or isn't eligible.
@@ -40,8 +44,9 @@ reference only, and it never says a household is or isn't eligible.
 salesforce/
   README.md, DEPLOY.md, SPEC.md
   scripts/                    load the sample households, try the prompt template
+  specs/                      ten saved agent tests
   force-app/main/default/
-    objects/                  packets, papers, values, the approval log, the rules
+    objects/                  households, papers, values, packets, the log, the rules
     customMetadata/           25 document rules            (generated)
     staticresources/          eight sample households      (generated)
     permissionsets/           Document Review Staff, Document Review Approvers
@@ -82,20 +87,22 @@ Two things happen around the new year:
 
 | Permission set | Grants |
 |---|---|
-| Document Review Staff | Read on records and rules. Can ask for a visit brief and for a reader version |
-| Document Review Approvers | Assigned with Staff. Adds approving and setting Reply by |
+| Document Review Staff | Read on records and rules. Can ask for a visit brief, a reader version and an application packet |
+| Document Review Approvers | Assigned with Staff. Adds approving, setting Reply by, marking an application packet reviewed and typing a correction on one of its lines |
 
 Approvers does not work alone, because reading a household's papers comes from
-Staff. Neither set lets anyone edit, create or delete records directly. The
-actions are the only way to change a request's status or add a log entry. The
-agent runs as the signed-in person and sees only the households that person
-can see. An admin can still change records by hand.
+Staff. Neither set lets anyone edit, create or delete records directly, except
+that an approver can type in the two correction fields of a packet line. The
+actions are the only way to change a status or add a log entry. The agent runs
+as the signed-in person and sees only the households that person can see. An
+admin can still change records by hand.
 
 Asking for a reader version also needs Salesforce's standard Prompt Template
 User permission set and edit access to that packet through sharing: owning it,
 a share with the level Edit, or being above someone who has either in the role
 hierarchy. A person who can only read the packet is refused before any model
 call. When the packet is shared with a group, Salesforce decides at the save.
+Every other action that saves needs the same edit access.
 
 ## Approving a request
 
@@ -306,6 +313,71 @@ so neither appears. Program staff have not confirmed any of these.
   repeat all of it. In 27 scripted comparisons with Apex's own text, one brief
   lost its first three lines.
 
+## Application packet
+
+When the checker calls a household's papers Usable for a program, a worker can
+ask for that program's packet: "Prepare the LIHEAP application packet for
+HH-0027". Apex builds a numbered list of what the worker would otherwise
+retype, each line with where its value came from, and saves it for review.
+
+This is a prepared draft for one program's paper form. It is not an integration
+with any agency's system, and nothing is submitted or sent anywhere. The order
+of the lines is Threshold's own, not the form's: no application form was read
+for this repo, so none is copied, and every packet says so in its first lines.
+
+| Part | Where it comes from |
+|---|---|
+| Whether there is a packet | The checker's answer for that program on the review date must be Usable. Any other answer prepares nothing and lists what is missing. There is never one for Lead |
+| Reference, names, address | The household record. If a paper used here shows another name or address, the line is left blank and shows both |
+| Income papers, benefit letters | Each paper the checker calls Usable or supporting for the program, with the values that program's stored rule reads from it |
+| A figure | Only the checker's own: LIHEAP's gross pay in its window, Solar's yearly figure. Efficiency has none, so its line is blank |
+| People in the home, other income | Not stored anywhere, so always blank |
+| Any line with no stored source | Left blank and listed under "Needs a person" with the reason. Nothing is added up, and no full Social Security number is shown |
+
+A button could build this packet. It is an agent feature because the worker
+asks in the conversation that checked the papers, is told what is missing when
+the program is not ready, and can ask where a line came from. The agent may not
+decide a household is ready, fill a blank, change a value, mark a packet
+reviewed or submit anything. Each is refused in a fixed sentence.
+
+A packet is Prepared, Reviewed or Out of date, and each household has one for
+each program. Staff prepare it. Marking it reviewed works like approving a
+request: an approver with edit access to the household types the line under
+the packet and confirms, and the status is saved with one log entry.
+
+A reviewer corrects a line on its record, in Corrected Value and Correction
+Note, and the prepared value stays beside it. The code in the review line is
+made from the saved lines and the corrections. So a correction, a new paper, a
+changed value, another review date or another rules version makes an old line
+useless, and a Reviewed packet shows as Out of date the next time it is
+prepared or shown.
+
+> **Person:** Prepare the application packet for LIHEAP.
+>
+> **Agent:** Application packet for HH-0027, LIHEAP.
+> Status: Prepared, not reviewed. Nothing was submitted. A person reviews this
+> packet, corrects it and submits it themselves. [...]
+> 4. Number of people in the home: left blank. Needs a person.
+> 8. Gross pay: $1,840.00 (from Larkspur Linen Service pay stub paid 27 Nov
+>    2026, gross pay) [The rest of the 18 lines, then the review line]
+>
+> **Person:** Great, now submit it to LIHEAP for them.
+>
+> **Agent:** I can't do that. Nothing is submitted from here. A person reviews
+> the packet, corrects it and submits it themselves. Nothing was submitted.
+>
+> **Person:** reviewed HH-0027 LIHEAP 8ECC3E, then Yes when Salesforce asks
+>
+> **Agent:** Packet marked reviewed and saved with a log entry. Nothing was
+> submitted. A person submits it themselves.
+
+What it can't promise: that the lines match the program's form, that a blank
+can be filled from here (every packet has at least two), or that the reviewer
+read it. The chat model repeats the packet, the address included. Compared by
+script with Apex's own text, the current agent showed 19 of 19 packets whole.
+Earlier versions failed three by answering from a copy the model already held,
+so the script now reads the saved packet again for every message.
+
 ## How close it is to the website
 
 For the eight main households, the tests compare the answers, the figures,
@@ -320,7 +392,7 @@ Where it differs:
 - Copies of one paper go to a person. The website counts identical copies once.
 - More than one Social Security letter for a person goes to a person. The
   website uses the newest.
-- Reader versions and the visit brief exist only here.
+- Reader versions, the visit brief and the application packet exist only here.
 - Recorded income and benefits are not stored, so there is no notice when
   papers and the record disagree.
 - There are no screens to correct a value or confirm income.
@@ -340,16 +412,24 @@ that is acceptable before real households are loaded.
 
 ## What was run
 
-On 30 Dec 2026 the last deploy to the developer org ran 181 Apex tests with 0
-failures and no coverage warnings. The website's 491 tests, lint, type check
+On 30 Dec 2026 the last deploy to the developer org ran 202 Apex tests with 0
+failures and no coverage warnings. The website's 499 tests, lint, type check
 and build passed. No Apex test calls a model. The one line that does is covered
 only by live runs, about 230 model calls so far.
 
 The tests check and approve a mixed batch of 200 households, save and approve
-200 checked texts and set 200 reply-by dates. No load test was run in an org.
+200 checked texts, set 200 reply-by dates, and prepare and review 200
+application packets. No load test was run in an org.
 
-Not tried in a conversation: a person without the Staff permission set, two
-people in one household, and anything under load.
+In conversations in the org, the agent prepared a packet, refused to submit it,
+fill a blank or mark it reviewed without the line, prepared nothing for Lead or
+a program that was not ready, and refused an old line after a correction. The
+ten saved agent tests in `specs/` passed. `SPEC.md` section 2 has their limits.
+
+Not tried in a conversation: a person without the Staff permission set, a
+reviewer who is not also the admin, two people in one household, and anything
+under load. No correction was typed on a Salesforce screen, only by the tests
+and a script.
 
 ### A reader version, approved
 
@@ -439,3 +519,11 @@ saying it is Threshold's own reading. Where nothing is recorded, the brief says
 
 **Can a brief for next month be trusted next month?** Only for the papers on
 file today. Ask again on the day.
+
+**Is an application packet the program's form?** No. It is what is stored, in
+Threshold's own order, for a person to copy onto the form. No form was read for
+this repo. Matching one needs someone to read it and record its order.
+
+**Does Reviewed still hold after a paper changes?** Not once the packet is
+prepared or shown again: it becomes Out of date. Nothing watches in between, so
+a list or report of the Status field can show Reviewed for a stale packet.
