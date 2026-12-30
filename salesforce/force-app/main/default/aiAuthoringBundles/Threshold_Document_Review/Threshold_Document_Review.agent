@@ -26,6 +26,14 @@ variables:
       description: "The caseworker's message that the last version was written for. A new message that asks for a version needs a new run."
    version_asked: mutable string = "none"
       description: "The version the caseworker's last message names: plain, spanish, short or none. Read from their words by Apex, not by the model."
+   write_asked: mutable string = "no"
+      description: "yes when that message clearly asks to have the version written for this household. Read from their words by Apex."
+   household_ref: mutable string = ""
+      description: "Reference of the household being discussed. Set only by Find Household Packet."
+   review_text: mutable string = ""
+      description: "The checked text the writing action returned for the message in rewrite_message."
+   review_error: mutable string = ""
+      description: "Why the writing action refused, when it did."
    message_read: mutable string = ""
       description: "The message that version_asked was read from."
    approval_result: mutable string = ""
@@ -67,7 +75,9 @@ subagent document_review:
          if @variables.packet_id != "" and @system_variables.user_input != @variables.message_read:
             run @actions.read_version_asked
                with personWords = @system_variables.user_input
+               with householdRef = @variables.household_ref
                set @variables.version_asked = @outputs.version
+               set @variables.write_asked = @outputs.write
             set @variables.message_read = @system_variables.user_input
 
          # A version was named and has not been written for this message yet, so no earlier line may approve anything.
@@ -76,6 +86,20 @@ subagent document_review:
             set @variables.approval_line = ""
             set @variables.rewrite_key = ""
             set @variables.rewrite_line = ""
+
+         # A clear request is written here, once for each message. Left to the model, it often made up a text instead.
+         if @variables.version_asked != "none" and @variables.write_asked == "yes" and @system_variables.user_input != @variables.rewrite_message:
+            run @actions.generate_request_rewrite
+               with packetId = @variables.packet_id
+               with version = @variables.version_asked
+               set @variables.request_key = @outputs.requestKey
+               set @variables.approval_line = @outputs.approvalLine
+               set @variables.rewrite_key = @outputs.requestKey
+               set @variables.rewrite_line = @outputs.approvalLine
+               set @variables.review_text = @outputs.reviewText
+               set @variables.review_error = @outputs.errorMessage
+            set @variables.approval_result = ""
+            set @variables.rewrite_message = @system_variables.user_input
 
          | You work only from what the actions below return. Rules:
            1. When the caseworker names a household, by a reference such as HH-0058 or by a record Id, run {!@actions.find_household_packet} first, even if you looked at another household before. Do not run it again while the caseworker is still talking about the same household. Then say once which household it found, using householdRef, before anything else. If it returns an errorMessage, tell the caseworker and stop.
@@ -107,6 +131,13 @@ subagent document_review:
          if @variables.version_asked != "none" and @system_variables.user_input != @variables.rewrite_message:
             | The caseworker's last message names the {!@variables.version_asked} version, and it has not been written for that message yet. Unless they only ask a question about it, run {!@actions.generate_request_rewrite} with version "{!@variables.version_asked}" now, before saying anything. You do not have that text or its approval code. Do not translate, shorten or show again an earlier text: every earlier approval line has stopped working.
 
+         if @variables.packet_id != "" and @system_variables.user_input == @variables.rewrite_message and @variables.rewrite_key != "" and @variables.rewrite_key is not None:
+            | The writing action has already run for the caseworker's last message, and this is its reviewText. Show all of it, word for word, down to the approval line, in the language it is in. Add nothing inside it and leave nothing out. Then say that a person who reads the language must read it before approving.
+              {!@variables.review_text}
+
+         if @variables.packet_id != "" and @system_variables.user_input == @variables.rewrite_message and (@variables.rewrite_key == "" or @variables.rewrite_key is None):
+            | The writing action has already run for the caseworker's last message and saved nothing. Show no request text and no approval line. Report this and offer the original template: {!@variables.review_error}
+
          if @variables.approval_result != "" and @variables.approval_result is not None:
             | The approve action has already run for this household. It said: "{!@variables.approval_result}" If you have not told the caseworker yet, answer with exactly that sentence and nothing else. Do not show the text or its line again unless they ask for it.
 
@@ -114,6 +145,10 @@ subagent document_review:
          find_household_packet: @actions.find_household_packet
             with reference = ...
             set @variables.packet_id = @outputs.packetId
+            set @variables.household_ref = @outputs.householdRef
+            set @variables.message_read = ""
+            set @variables.review_text = ""
+            set @variables.review_error = ""
             set @variables.request_key = ""
             set @variables.approval_line = ""
             set @variables.rewrite_key = ""
@@ -133,7 +168,7 @@ subagent document_review:
             set @variables.approval_result = ""
 
          generate_request_rewrite: @actions.generate_request_rewrite
-            available when @variables.packet_id != ""
+            available when @variables.packet_id != "" and @system_variables.user_input != @variables.rewrite_message
             with packetId = @variables.packet_id
             with version = ...
             set @variables.request_key = @outputs.requestKey
@@ -142,6 +177,8 @@ subagent document_review:
             set @variables.rewrite_key = @outputs.requestKey
             set @variables.rewrite_line = @outputs.approvalLine
             set @variables.rewrite_message = @system_variables.user_input
+            set @variables.review_text = @outputs.reviewText
+            set @variables.review_error = @outputs.errorMessage
 
          set_reply_by: @actions.set_reply_by
             available when @variables.packet_id != ""
@@ -177,9 +214,14 @@ subagent document_review:
                description: "The caseworker's own last message, set by this script"
                label: "What the caseworker typed"
                is_required: True
+            householdRef: string
+               description: "Reference of the household being discussed, set by this script"
+               label: "Household being discussed"
          outputs:
             version: string
                description: "spanish, short, plain or none"
+            write: string
+               description: "yes or no"
          target: "apex://ReadVersionAsked"
 
       find_household_packet:

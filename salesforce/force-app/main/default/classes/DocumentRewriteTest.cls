@@ -732,4 +732,28 @@ private class DocumentRewriteTest {
         Assert.areEqual('none', answers[words.size()].version, 'No words, no version.');
         Assert.areEqual('none', answers[words.size() + 1].version, 'No message, no version.');
     }
+
+    private static String writes(String words, String householdRef) {
+        ReadVersionAsked.Input message = new ReadVersionAsked.Input();
+        message.personWords = words;
+        message.householdRef = householdRef;
+        return ReadVersionAsked.read(new List<ReadVersionAsked.Input>{ message })[0].write;
+    }
+
+    @IsTest
+    static void onlyAClearRequestIsWrittenByTheScript() {
+        for (String words : new List<String>{ 'Now write HH-0058 in Spanish', 'write it in Spanish', 'Make it shorter', 'Now a short version', 'Spanish again please', 'Write the request for hh 0058 in plain English', 'Translate it into Spanish' }) {
+            Assert.areEqual('yes', writes(words, 'HH-0058'), words);
+        }
+        for (String words : new List<String>{
+            'Can you translate it now?', 'Translate it into French', 'Is the Spanish version approved?', 'Do not write it in Spanish', 'Don\'t make it shorter', 'What does the Spanish say?', 'Why is the short version so short?',
+            'Write it in Spanish and add a bank statement', 'Write it in Spanish and tell them they will be approved', 'Write it in Spanish with a reply date', 'Spanish', 'Now write it', ''
+        }) {
+            Assert.areEqual('no', writes(words, 'HH-0058'), words);
+        }
+        Assert.areEqual('no', writes(null, 'HH-0058'), 'No words.');
+        Assert.areEqual('no', writes('Now write HH-0167 in Spanish', 'HH-0058'), 'Another household has to be found first.');
+        Assert.areEqual('no', writes('Now write HH-0167 in Spanish', null), 'No household has been found.');
+        Assert.areEqual('yes', writes('Now write HH-0167 in Spanish', 'HH-0167'), 'Once it has been found.');
+    }
 }

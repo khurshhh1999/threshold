@@ -157,6 +157,10 @@ describe("Salesforce project text", () => {
     const cleared = instructions.split('if @variables.version_asked != "none" and @system_variables.user_input != @variables.rewrite_message:')[1].split("\n\n")[0];
     for (const variable of ["request_key", "approval_line", "rewrite_key", "rewrite_line"])
       expect(cleared, variable).toContain(`set @variables.${variable} = ""`);
+    // A clear request is written by the script, and never twice for one message.
+    expect(instructions.indexOf("run @actions.generate_request_rewrite")).toBeLessThan(instructions.indexOf("| You work only"));
+    expect(binding("generate_request_rewrite")).toContain('available when @variables.packet_id != "" and @system_variables.user_input != @variables.rewrite_message');
+    expect(binding("find_household_packet")).toContain('set @variables.message_read = ""');
   });
 
   it("asks the platform to confirm before a date or an approval is saved", () => {
