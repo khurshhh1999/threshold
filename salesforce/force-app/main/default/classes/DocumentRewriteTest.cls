@@ -404,6 +404,21 @@ private class DocumentRewriteTest {
     }
 
     @IsTest
+    static void aSpaceInsideAMarkerIsNotAReasonToRefuse() {
+        Id id = packet('HH-0058');
+        User u = writerUser(id);
+        FixedWriter writer = useFixedWriter();
+        writer.failures.add(plain().replace('[job-m1:a]', '[ job-m1:a ]'));
+        System.runAs(u) {
+            dmlAtStart = Limits.getDmlStatements();
+            GenerateRequestRewrite.Output result = generate(id, 'plain');
+            Assert.isTrue(result.ok, 'The words are right, so the text should pass: ' + result.errorMessage);
+            Assert.areEqual(1, writer.calls, 'No second call should be needed.');
+            Assert.areEqual(DocumentRewrites.clean(plain()), saved(id).Checked_Rewrite__c, 'The saved text should hold no marker.');
+        }
+    }
+
+    @IsTest
     static void onlyMinimumFactsAreSent() {
         Id id = packet('HH-0058');
         User u = writerUser(id);

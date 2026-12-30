@@ -123,7 +123,7 @@ public with sharing class GenerateRequestRewrite {
             String text;
             result.generationCount++;
             try {
-                text = firstText(writer.generate(prompt));
+                text = DocumentRewrites.withTidyMarkers(firstText(writer.generate(prompt)));
             } catch (Exception e) {
                 result.errorMessage = SERVICE_FAILED;
                 return null;

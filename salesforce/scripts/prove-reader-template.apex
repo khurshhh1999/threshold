@@ -40,7 +40,7 @@ try {
     evidence.put('cpuDeltaMs', Limits.getCpuTime() - cpuBefore);
     String text = response.generations == null || response.generations.isEmpty() ? null : response.generations[0].text;
     evidence.put('text', text);
-    evidence.put('checkFailure', DocumentRewrites.validate(content, text));
+    evidence.put('checkFailure', DocumentRewrites.validate(content, DocumentRewrites.withTidyMarkers(text)));
 } catch (Exception e) {
     evidence.put('elapsedMs', System.now().getTime() - started);
     evidence.put('errorType', e.getTypeName());

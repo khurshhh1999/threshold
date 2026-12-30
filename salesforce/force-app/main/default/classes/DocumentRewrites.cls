@@ -357,6 +357,11 @@ public with sharing class DocumentRewrites {
         return failure == null ? null : 'Before the first item: ' + failure;
     }
 
+    /** The template sometimes writes "[ item]" for "[item]". Only spaces just inside a bracket are removed, never words. */
+    public static String withTidyMarkers(String text) {
+        return text == null ? null : text.replaceAll('\\[ +', '[').replaceAll(' +\\]', ']');
+    }
+
     /** Each marker once, at the start of a line, and no others. */
     private static String markerFailure(Content content, String text) {
         Set<String> missing = new Set<String>();
@@ -369,7 +374,7 @@ public with sharing class DocumentRewrites {
         while (markers.find()) {
             String marker = markers.group();
             if (!expected.contains(marker)) {
-                return 'The text has a marker that was not supplied.';
+                return 'The text has a marker that was not supplied. Copy each marker exactly, with no space inside its brackets.';
             }
             if (!missing.remove(marker)) {
                 return 'Repeated item marker: ' + marker + '.';
