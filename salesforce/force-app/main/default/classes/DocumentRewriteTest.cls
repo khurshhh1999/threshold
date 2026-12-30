@@ -48,6 +48,11 @@ private class DocumentRewriteTest {
         Assert.isNull(DocumentRewrites.validate(DocumentRewrites.locked(sample('0058'), 'short'), shortText()), 'The complete short request should pass.');
     }
     @IsTest static void missingDateFails() { refuses(plain().replace('16 Nov 2026', ''), 'missing date'); }
+    @IsTest static void cutoffRelationshipIsRequired() {
+        String changed = spanish().replace('el último pagado el 16 de noviembre de 2026 o después', 'con fecha del 16 de noviembre de 2026');
+        Assert.isNotNull(DocumentRewrites.validate(DocumentRewrites.locked(sample('0058'), 'spanish'), changed), 'The cutoff relationship and newest-pay-stub fact should survive the rewrite.');
+        Assert.isNotNull(DocumentRewrites.validate(DocumentRewrites.locked(sample('0058'), 'spanish'), spanish().replace(' o después', '')), 'Keeping the date but dropping on or after should fail.');
+    }
     @IsTest static void changedCountFails() { refuses(plain().replace('three', 'two'), 'changed count'); }
     @IsTest static void swappedEmployerFails() { refuses(plain().replace('Quillfeather Bakery', 'Larkspur Linen Service'), 'employer'); }
     @IsTest static void unlockedPaperFails() { refuses(plain() + ' Bring a bank statement.', 'paper'); }

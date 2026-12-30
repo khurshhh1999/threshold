@@ -53,6 +53,8 @@ public with sharing class DocumentRewrites {
     };
     private static final Map<String, List<String>> CONDITIONS = new Map<String, List<String>>{
         'recent' => new List<String>{'recent','reciente'},
+        'newest' => new List<String>{'newest','most recent','más reciente','último','última'},
+        'on or after' => new List<String>{'on or after','o después','o posterior'},
         'consecutive' => new List<String>{'in a row','consecutive','consecutiv'},
         'clear' => new List<String>{'clear','readable','legible'},
         'gross pay' => new List<String>{'gross pay','sueldo bruto','salario bruto'},
