@@ -345,26 +345,25 @@ public with sharing class DocumentRewrites {
         return (inSpanish ? 'Esto es para ' : 'This is for ') + all + '.';
     }
 
+    /** The phrases to use, in lists. The template picks one from each list. */
     private static List<List<String>> phraseLists(Fact fact, Boolean inSpanish) {
         List<List<String>> phrases = new List<List<String>>();
-        for (Integer n : fact.counts) {
-            phrases.add(new List<String>{ inSpanish ? DocumentGlossary.NUMBERS_ES[n] : DocumentGlossary.NUMBERS[n] });
-        }
-        for (Integer year : fact.years) {
-            phrases.add(new List<String>{ String.valueOf(year) });
-        }
         Boolean hasNewest = false;
         for (LockedDate day : fact.dates) {
             hasNewest = hasNewest || day.relation == 'newest';
         }
+        // Facts said in one breath are given as one phrase. Given apart, the template sometimes left one out.
+        Set<String> inPaperPhrase = new Set<String>{ 'in a row', 'most recent' };
         for (String name : fact.terms) {
-            if (name == 'paid' && hasNewest) {
-                // "The newest paid on or after" already says it. Asked for twice, the template wrote it twice.
+            DocumentGlossary.Term term = DocumentGlossary.byName(name);
+            if (term.kind == 'paper') {
+                phrases.add(paperPhrases(fact, term, inSpanish));
+            } else if (name == 'paid' && hasNewest) {
+                // "The newest paid on or after" already says it.
                 continue;
+            } else if (!inPaperPhrase.contains(name)) {
+                phrases.add(term.phrases(inSpanish));
             }
-            List<String> all = DocumentGlossary.byName(name).phrases(inSpanish);
-            // Pay stubs have many names. The template is given one, so its wording stays steady.
-            phrases.add(name.startsWith('pay stub') ? new List<String>{ all[0] } : all);
         }
         for (LockedDate day : fact.dates) {
             phrases.add(datePhrases(day, inSpanish));
@@ -373,6 +372,48 @@ public with sharing class DocumentRewrites {
             phrases.addAll(phraseLists(fact.choices[0], inSpanish));
             phrases.add(new List<String>{ inSpanish ? 'o' : 'or' });
             phrases.addAll(phraseLists(fact.choices[1], inSpanish));
+        }
+        return phrases;
+    }
+
+    /** "Three most recent pay stubs in a row", or "2026 Social Security award letter": the paper with its count, year and order. */
+    private static List<String> paperPhrases(Fact fact, DocumentGlossary.Term paper, Boolean inSpanish) {
+        List<String> names = paper.phrases(inSpanish);
+        if (paper.name.startsWith('pay stub')) {
+            // Pay stubs have many names. The template is given one, so its wording stays steady.
+            names = new List<String>{ names[0] };
+        }
+        List<String> phrases = new List<String>();
+        for (String name : names) {
+            List<String> parts = new List<String>{ name };
+            if (inSpanish) {
+                for (Integer n : fact.counts) {
+                    parts.add(0, DocumentGlossary.NUMBERS_ES[n]);
+                }
+                if (fact.terms.contains('in a row')) {
+                    parts.add('consecutivos');
+                }
+                if (fact.terms.contains('most recent')) {
+                    parts.add(paper.name == 'pay stubs' ? 'más recientes' : 'más reciente');
+                }
+                for (Integer year : fact.years) {
+                    parts.add('de ' + year);
+                }
+            } else {
+                if (fact.terms.contains('most recent')) {
+                    parts.add(0, 'most recent');
+                }
+                for (Integer n : fact.counts) {
+                    parts.add(0, DocumentGlossary.NUMBERS[n]);
+                }
+                for (Integer year : fact.years) {
+                    parts.add(0, String.valueOf(year));
+                }
+                if (fact.terms.contains('in a row')) {
+                    parts.add('in a row');
+                }
+            }
+            phrases.add(String.join(parts, ' '));
         }
         return phrases;
     }

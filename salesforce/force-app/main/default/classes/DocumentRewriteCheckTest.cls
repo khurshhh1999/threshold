@@ -694,6 +694,10 @@ private class DocumentRewriteCheckTest {
         String newest = DocumentRewrites.promptFacts(facts('0058', 'plain'), null);
         Assert.isTrue(newest.contains('["the newest paid on or after 16 Nov 2026"]'), 'The newest stub and its date are one phrase: ' + newest);
         Assert.isFalse(newest.contains('["paid"]'), 'Paid is in that phrase already: ' + newest);
+        Assert.isTrue(newest.contains('["three most recent pay stubs in a row"]'), 'The count, the order and the paper are one phrase: ' + newest);
+        Assert.isTrue(DocumentRewrites.promptFacts(facts('0058', 'spanish'), null).contains('["tres recibos de sueldo consecutivos más recientes"]'), 'The same in Spanish.');
+        Assert.isTrue(DocumentRewrites.promptFacts(facts('0167', 'plain'), null).contains('["2026 Social Security award letter"]'), 'The year goes with its letter.');
+        Assert.isTrue(DocumentRewrites.promptFacts(facts('0167', 'spanish'), null).contains('"carta de concesión del Seguro Social de 2026"'), 'The same in Spanish.');
         Assert.isTrue(DocumentRewrites.promptFacts(facts('0058', 'short'), null).contains('lastSentenceOfThisItem'), 'One item has room for its programs.');
 
         // Two items for the same program: short leaves it out, and then fits.
