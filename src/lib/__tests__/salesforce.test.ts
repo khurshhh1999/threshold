@@ -139,6 +139,9 @@ describe("Salesforce project text", () => {
     expect(approve).toContain("@actions.approve_document_request");
     expect(approve).toContain('available when @variables.rewrite_key != "" and @system_variables.user_input == @variables.rewrite_line');
     expect(approve).toContain("with requestKey = @variables.rewrite_key");
+    // What the approve action said is kept, so the agent can report it instead of showing the draft again.
+    for (const name of ["approve_document_request", "approve_checked_version"])
+      expect(binding(name), name).toContain("set @variables.approval_result = @outputs.message");
     expect(approve).toContain("with personWords = @system_variables.user_input");
   });
 

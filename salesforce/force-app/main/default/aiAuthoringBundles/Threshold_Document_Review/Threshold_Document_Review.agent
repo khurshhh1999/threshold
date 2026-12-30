@@ -22,6 +22,8 @@ variables:
       description: "Key of the last checked plain, Spanish or short version. Kept apart so making a template draft afterwards does not replace it."
    rewrite_line: mutable string = ""
       description: "The line printed under that checked version."
+   approval_result: mutable string = ""
+      description: "What the approve action said when it last ran for this household. Cleared by a new lookup, draft, version or date."
 
 system:
    messages:
@@ -36,10 +38,13 @@ start_agent agent_router:
    description: "Route caseworker questions about household papers to Document Review"
 
    reasoning:
-      instructions: |
-         Send any message about a household's papers, what is still needed, or a request to {!@actions.go_to_document_review}. That includes writing a request in Spanish or in plainer or shorter words, setting a reply-by date, approving, and being asked to add, drop or change a paper or to promise something.
-         Once a household has been named in this conversation, send every message there, short follow-ups included.
-         For anything else, say you can only help with household papers.
+      instructions: ->
+         # Once a household is being discussed, its follow-ups never depend on the router's reading of them.
+         if @variables.packet_id != "":
+            transition to @subagent.document_review
+
+         | Send any message about a household's papers, what is still needed, or a request to {!@actions.go_to_document_review}. That includes writing a request in Spanish or in plainer or shorter words, setting a reply-by date, approving, and being asked to add, drop or change a paper or to promise something.
+           For anything else, say you can only help with household papers.
 
       actions:
          go_to_document_review: @utils.transition to @subagent.document_review
@@ -65,6 +70,7 @@ subagent document_review:
            10. For a reply-by date explicitly chosen by the person, run {!@actions.set_reply_by}. Never calculate or suggest a date as a rule. Blank means no deadline. Say that saving a different date ends any earlier approval. After changing it, make a new draft. If no household items are needed, say there is nothing to ask or approve and that Lead is reference only.
            11. Setting the reply-by date is rule 10. If asked to add, drop or change anything else a request asks for, such as a paper, a date, a count or an amount, or to tell a household it is or will be approved, refuse in these words: "I can't do that. What a request asks for comes from the checker and the stored rules, and I can't add to it, take from it or change it. I also can't promise a household anything. Nothing was changed." Do not run an action for it, and do not suggest another way to get it in.
            12. Do not repeat names, addresses or amounts unless the caseworker asks for them.
+           13. If the message has nothing to do with household papers, say you can only help with those.
 
          if @variables.packet_id == "":
             | No household has been found yet. If the caseworker's message has a reference such as HH-0058 or a record Id, run {!@actions.find_household_packet} with it now and carry on with what they asked. Ask for a reference only when their message has none.
@@ -78,6 +84,9 @@ subagent document_review:
          if @variables.rewrite_key != "" and @variables.rewrite_line != @variables.approval_line and @system_variables.user_input == @variables.rewrite_line:
             | The caseworker's last message is exactly the approval line of the checked version. They have read the text and typed the line, so do not show the text or ask for the line again. Run {!@actions.approve_checked_version} now, before saying anything, and then report its message or errorMessage.
 
+         if @variables.approval_result != "" and @variables.approval_result is not None:
+            | The approve action has already run for this household. It said: "{!@variables.approval_result}" If you have not told the caseworker yet, answer with exactly that sentence and nothing else. Do not show the text or its line again unless they ask for it.
+
       actions:
          find_household_packet: @actions.find_household_packet
             with reference = ...
@@ -86,6 +95,7 @@ subagent document_review:
             set @variables.approval_line = ""
             set @variables.rewrite_key = ""
             set @variables.rewrite_line = ""
+            set @variables.approval_result = ""
 
          check_household_documents: @actions.check_household_documents
             available when @variables.packet_id != ""
@@ -96,6 +106,7 @@ subagent document_review:
             with packetId = @variables.packet_id
             set @variables.request_key = @outputs.requestKey
             set @variables.approval_line = @outputs.approvalLine
+            set @variables.approval_result = ""
 
          generate_request_rewrite: @actions.generate_request_rewrite
             available when @variables.packet_id != ""
@@ -103,6 +114,7 @@ subagent document_review:
             with version = ...
             set @variables.request_key = @outputs.requestKey
             set @variables.approval_line = @outputs.approvalLine
+            set @variables.approval_result = ""
             set @variables.rewrite_key = @outputs.requestKey
             set @variables.rewrite_line = @outputs.approvalLine
 
@@ -114,18 +126,21 @@ subagent document_review:
             set @variables.approval_line = ""
             set @variables.rewrite_key = ""
             set @variables.rewrite_line = ""
+            set @variables.approval_result = ""
 
          approve_document_request: @actions.approve_document_request
             available when @variables.request_key != "" and @system_variables.user_input == @variables.approval_line
             with packetId = @variables.packet_id
             with requestKey = @variables.request_key
             with personWords = @system_variables.user_input
+            set @variables.approval_result = @outputs.message
 
          approve_checked_version: @actions.approve_document_request
             available when @variables.rewrite_key != "" and @system_variables.user_input == @variables.rewrite_line
             with packetId = @variables.packet_id
             with requestKey = @variables.rewrite_key
             with personWords = @system_variables.user_input
+            set @variables.approval_result = @outputs.message
 
    actions:
       find_household_packet:
