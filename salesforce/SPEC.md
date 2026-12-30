@@ -150,7 +150,9 @@ the README. This is why it is built this way.
 
 | Choice | Reason |
 |---|---|
-| A prompt template writes, not the chat agent | The agent never holds a text it could hand in. There is no action that takes wording |
+| A prompt template writes, not the chat agent | There is no action that takes wording, so the agent can't save its own |
+| The script starts the writing, not the chat model | Left to choose, the model often skipped it and made up a text |
+| Naming another version ends the old approval line | The model sometimes put the old line under words of its own. The line has to stop working even when the model is wrong |
 | The check locks the checker's own sentences | A fact the code doesn't know stops the rewrite, so nothing is left out in silence |
 | Each item is checked on its own line, and a choice of two papers in two halves | Otherwise two dates could swap papers and still both be present. A review found that they could inside "a pay stub ..., or a letter ...", so each half now has to hold its own dates, year and conditions |
 | A date is locked with the words around it, and "the newest" with its date | A trial request lost "on or after" and was approved. A review then dropped "the newest" and still passed |

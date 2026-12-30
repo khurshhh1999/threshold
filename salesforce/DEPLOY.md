@@ -119,7 +119,7 @@ Publishing also writes to this folder:
   which describe the published version. Git ignores them, and `.forceignore`
   keeps them out of deploys. Without that, the next deploy fails with "Can't
   edit an active bot version".
-- Whitespace in six class files and the bundle's `bundle-meta.xml`. Nothing in
+- Whitespace in the action class files and the bundle's `bundle-meta.xml`. Nothing in
   them has changed. Look at `git diff`, then discard those edits with
   `git restore` on those files only.
 

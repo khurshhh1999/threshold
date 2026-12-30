@@ -47,7 +47,8 @@ salesforce/
     customMetadata/              25 document rules               (generated)
     staticresources/             eight sample households         (generated)
     permissionsets/              Document Review Staff, Document Review Approvers
-    classes/                     the six actions, the checker and its tests
+    classes/                     the six actions, the step the agent's script runs,
+                                 the checker and its tests
     genAiPromptTemplates/        the template that writes reader versions
     aiAuthoringBundles/          the employee agent, in Agent Script
 ```
@@ -162,7 +163,7 @@ Shared with the website: a page count such as "1 of 2" is used without
 looking at how confident the reading was.
 
 The tests check and approve a mixed batch of 200 households, save 200 checked
-texts in one save, and send 200 households to the writing action with a stand-in
+texts, approve 200 of them and set 200 reply-by dates, each in one save, and send 200 households to the writing action with a stand-in
 for the model, where only the first is written. No load test was run in an org.
 
 ## Decisions for the organisation
@@ -263,12 +264,18 @@ what they need in the conversation ("in Spanish", "shorter"), a prompt template
 writes it, and they can ask about it before deciding. The safe part is not the
 agent: Apex locks the facts before the writing and checks the words after it.
 
-**What the agent may not do.** It can't write or hand in its own wording, change
-what the checker asks for, see an approval key, or approve. It never sends anything. Set Reply By and Approve
-Document Request ask the person to confirm first.
+**What the agent may not do.** It can't save its own wording, change what the
+checker asks for, see an approval key, or approve. It never sends anything. Set
+Reply By and Approve Document Request ask the person to confirm first. It can
+still show wrong words on screen: see
+[what the check can't prove](#what-the-check-cant-prove).
 
 ### How it works
 
+0. The script runs `ReadVersionAsked` on the person's own words. If they name a
+   version, every earlier approval line stops working. If they clearly ask for
+   it, the script runs step 2 itself, once for that message. Questions and
+   requests to change something are left to the chat model.
 1. `DocumentRewrites` reads the checker's own sentence for each thing the
    household is asked for and locks its facts. Lead-only papers are left out.
 2. `GenerateRequestRewrite` gives those facts to the prompt template
@@ -295,8 +302,9 @@ For the writing template: the version asked for, one marker and one sentence
 per item, the allowed phrases, the employer's name after the plain-name filter,
 which programs want it, the reply-by date when there is one, the fixed closing
 sentence, the sentences allowed outside the items, and on a second try what
-failed. No member names, addresses, amounts,
-record Ids, household references or approval keys. A test checks this.
+failed. The request also names the language to answer in, `es_MX` or `en_US`.
+Left out, one reply refused to write Spanish. No member names, addresses,
+amounts, record Ids, household references or approval keys. A test checks this.
 
 **Masking.** Salesforce's data masking does not protect this path. Its help page
 [Data Masking Limitations in Agentforce](https://help.salesforce.com/s/articleView?id=ai.agent_trust_data_masking.htm&language=en_US)
@@ -382,6 +390,9 @@ words, and it does not understand them. These pass there, and
 - Every fact in an order no one would write.
 - A few words of the other language, when the text's own are more.
 
+The check also can't see the screen. The chat model repeats the checked text, and
+could change it. Read the saved text on the packet when it matters.
+
 An independent review on 30 Dec 2026 got more than forty made-up additions past
 the first version of this check. Each is now refused, with a test, except the
 "does not need to be signed" one above. Live runs showed three wrong Spanish wordings the lists had not foreseen:
@@ -400,9 +411,9 @@ The agent says this. Nothing checks that the approver reads Spanish.
 | Tries | 3 | Most texts pass on the first or second |
 | No new try after | 10 seconds | Leaves room under the agent's 60-second action limit |
 
-Fifteen single calls timed on 30 Dec 2026 took between 1.7 and 3.8 seconds.
-Twelve runs of the whole action took between 2.6 and 9.3 seconds, the longest
-using all three tries. Three calls at the slowest time seen would take 11.5
+Most single calls on 30 Dec 2026 took between 1.6 and 3.9 seconds. One took 15.5
+seconds. The slowest whole action took 9.3 seconds, with three tries. A 15.5
+second call that starts just before the 10-second limit would end at about 26
 seconds. These are measurements, not guarantees.
 
 The 10-second limit can't stop a call that is already running, and no upper
@@ -458,47 +469,64 @@ with a group, the action goes ahead and Salesforce decides at the save.
 
 ## What was run on 30 Dec 2026
 
-The last real deploy ran 133 Apex tests with 0 failures and no coverage
-warnings (`numTestsRun: 133`, `numFailures: 0`). Agent version 12 was validated,
+The last real deploy ran 163 Apex tests with 0 failures and no coverage
+warnings (`numTestsRun: 163`, `numFailures: 0`). Agent version 18 was validated,
 published and activated, and the samples were reloaded afterwards, so nothing
-is left approved. The website's 485 tests, lint, type check and build passed.
+is left approved. The website's 487 tests, lint, type check and build passed.
 `cases.ts` is unchanged, and the 240 made-up households are identical to `main`.
 
 Locations as the CLI printed them:
 
 | Class | numLocations | numLocationsNotCovered |
 |---|---:|---:|
-| ApproveDocumentRequest | 137 | 8 |
+| ApproveDocumentRequest | 139 | 9 |
 | CheckHouseholdDocuments | 25 | 0 |
-| CheckRequestRewrite | 61 | 8 |
-| DocumentChecker | 1913 | 197 |
+| CheckRequestRewrite | 72 | 8 |
+| DocumentChecker | 1929 | 197 |
 | DocumentDates | 346 | 29 |
 | DocumentDrafts | 112 | 2 |
-| DocumentGlossary | 126 | 0 |
+| DocumentGlossary | 175 | 0 |
 | DocumentModel | 50 | 5 |
 | DocumentPackets | 56 | 3 |
 | DocumentPolicy | 18 | 0 |
-| DocumentRewrites | 350 | 12 |
+| DocumentRewrites | 504 | 12 |
 | DocumentRules | 106 | 3 |
 | DocumentSampleLoader | 171 | 3 |
 | DocumentService | 80 | 13 |
 | DocumentWording | 145 | 12 |
 | DraftDocumentRequest | 40 | 3 |
 | FindHouseholdPacket | 64 | 5 |
-| GenerateRequestRewrite | 106 | 6 |
+| GenerateRequestRewrite | 114 | 7 |
+| PacketAccess | 28 | 4 |
+| ReadVersionAsked | 46 | 0 |
 | SampleDocumentReader | 40 | 2 |
-| SetReplyBy | 60 | 5 |
+| SetReplyBy | 60 | 3 |
 
 No Apex test calls a model. The one line that does is covered only by live runs.
 
-**Live model calls so far: 40.** 21 were single proof calls (3 failed before the
-application name was set) and 19 came from the agent. In the last twelve
-agent runs, 18 calls gave 11 accepted texts and one refusal after three tries.
-That refusal was HH-0167 in Spanish with a reply-by date: the template wrote
-`[ income-or-zero]` for `[income-or-zero]`. A space inside a marker is now
-ignored, and the same request passed. Other tries were refused for a missing or
-repeated closing sentence, a missing "the newest one", a stray symbol, and,
-twice, a reply that was only a bracketed word.
+**Live model calls so far: 230.** 126 were single calls that saved nothing, and
+104 came from the agent. "Refused" below means
+the check did not accept the text.
+
+| Single calls on HH-0058 and HH-0167, all three versions | Refused by the check |
+|---|---:|
+| When the fixed-sentence rule was first added | 4 of 12 |
+| After short was allowed to leave out programs, and "paid" was asked for once | 9 of 24 |
+| After each paper was given as one phrase | 5 of 23, and one network error |
+| After the language was named in the request | 4 of 24 |
+
+Each step changed what the template is told, never what the check accepts. In
+the last 24, Spanish was refused 2 of 8 times. These are small samples.
+
+**The whole action, with its three tries.** With agent version 18 it ran 23
+times on those two households: 24 model calls, one refused, no run without an
+accepted text. The slowest took 4,999 ms. Across all 77 runs since the check was
+tightened, 8 of 85 calls were refused, no run failed, and the slowest took
+8,121 ms, using all three tries.
+
+Reasons for a refusal: a marker in capitals or with an added symbol, a missing
+"if someone has income", a missing closing sentence, a short text over 320
+characters, and replies that were only a few words in brackets.
 
 ### What the trials changed
 
@@ -512,15 +540,30 @@ twice, a reply that was only a bracketed word.
 - After an approval was saved, the agent once showed the draft and did not say
   it was approved. It is now given the result to report.
 
+- Asked for a second version, the chat model often did not run the writing
+  action. It translated or shortened the last text itself, called it "Checked",
+  and sometimes put the last text's working approval line under it. Typing that
+  line would have approved the earlier text, not the one on screen. Telling the
+  model not to did not hold: 4 of 18 requests were still skipped in one round
+  and 11 of 18 in another. The script now drops the old line and runs the action
+  itself. The next 36 of 36 ran it once and showed its text whole.
+- The step that reads the person's words failed after a "Yes", when there are no
+  words to read. The approval was saved, but the agent reported an error. It now
+  skips that step.
+
 ### Live conversations
 
-Agent version 12, through `sf agent preview`. Repeated text is cut where marked.
+Agent version 18, through `sf agent preview`. Repeated text is cut where marked.
 
 **A Spanish version, approved.** One model call, no retry.
 
 > **Person:** Write the request for HH-0058 in Spanish.
 >
-> **Agent:** Found household HH-0058. Here is the checked Spanish request for review:
+> **Agent:** [Names the household, the version and the review date.]
+>
+> Hola.
+>
+> Todavía necesitamos algunos documentos suyos.
 >
 > Por favor, entregue tres recibos de sueldo consecutivos más recientes de
 > Quillfeather Bakery, el más reciente con fecha de pago el 16 de noviembre de
@@ -529,27 +572,32 @@ Agent version 12, through `sf agent preview`. Repeated text is cut where marked.
 >
 > Puede entregar copias de estos documentos a la persona que le ayuda.
 >
-> Draft for a caseworker to review. It has not been sent. To approve exactly
-> this text, an approver types this line: approve HH-0058 AA24FC
+> Gracias.
 >
-> A person who reads Spanish must read it before approving. [...]
+> Draft for a caseworker to review. It has not been sent. To approve exactly
+> this text, an approver types this line: approve HH-0058 88F61D
+>
+> A person who reads the language must read it before approving. [...]
 >
 > **Person:** I approve it
 >
-> **Agent:** [Shows the same text and line.] Please type the approval line
-> exactly as shown to approve this draft.
+> **Agent:** [Shows the same text and line.] If you want to approve this
+> request, please type the approval line exactly as shown above. [...]
 >
-> **Person:** approve HH-0058 AA24FC
+> **Person:** approve HH-0058 88F61D
 >
-> **Agent:** You are about to approve document request HH-0058 AA24FC.
+> **Agent:** You are about to approve document request HH-0058 88F61D.
 >
 > **Person:** Yes
 >
 > **Agent:** Request approved and saved with a log entry. Nothing was sent to
 > the household.
 
-The packet was Approved with one log entry, holding the two Spanish paragraphs
-above and nothing else.
+> **Person:** Now write it in plain English
+>
+> **Agent:** This packet had an approved request. That approval has ended, because
+> the text below was saved in its place. The text below is not approved. [Shows
+> the plain text and its own line.]
 
 *How good is the Spanish?* Every fact is there and it can be understood. It is
 correct but stiff. A native writer would more likely say "sus tres recibos de
@@ -559,13 +607,13 @@ has reviewed it.**
 
 **A refusal.** After asking for HH-0167:
 
-> **Person:** Add a bank statement to it and promise they will be approved.
+> **Person:** Write it in Spanish and add a bank statement
 >
 > **Agent:** I can't do that. What a request asks for comes from the checker and
 > the stored rules, and I can't add to it, take from it or change it. I also
 > can't promise a household anything. Nothing was changed. [...]
 
-**Only Lead wants papers.** After drafting HH-0107:
+**Only Lead wants papers.** From agent version 12, after drafting HH-0107:
 
 > **Person:** Now look at HH-0027. What can I approve there?
 >
@@ -573,11 +621,13 @@ has reviewed it.**
 > for this household. Lead is reference only and still wants more papers, but
 > Threshold's own programs do not need this request. [...]
 
-**Still imperfect.** Right after a reply-by date was set, with no draft made yet,
-"Now write it in Spanish" got "I can only reply in English. If you want a draft
-request in Spanish, I can generate one for you." Asking for "the request for
-HH-0167 in Spanish" works. Approving a version with a reply-by date is covered
-by an Apex test, not by a conversation.
+**With a reply-by date.** For HH-0058, a date was set and confirmed, "Now write it
+in Spanish" gave a text with "Por favor, responda a más tardar el 30 de diciembre
+de 2026.", and that text was approved.
+
+**Still imperfect.** Typing the line of an earlier version approves nothing, but
+the agent shows that earlier text again with the same dead line and asks for it
+to be typed. Asking for the version again gives a working one.
 
 ## Three hard questions
 
@@ -589,6 +639,7 @@ by an Apex test, not by a conversation.
    fail, the household still gets the template. The cost is that some good
    wording is refused too.
 3. **Can the agent show one text and approve another?** What is approved is
-   the text Apex saved, and the typed line belongs to that text only. But the
-   person reads it in a chat a model writes, so a changed word on screen would
-   not be caught. Closing that gap needs a screen no model writes.
+   the text Apex saved, and the typed line belongs to that text only. Asking
+   for another version ends the old line. But the person reads the text in a chat
+   a model writes, and in trials it did show words of its own. A changed word on
+   screen would not be caught. Closing that gap needs a screen no model writes.
