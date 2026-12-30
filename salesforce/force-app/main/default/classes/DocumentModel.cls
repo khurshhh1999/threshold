@@ -116,10 +116,29 @@ public with sharing class DocumentModel {
         public String text;
     }
 
+    /** Two things a part can ask for that are not one of the four kinds of paper. */
+    public static final String FREQUENCY_LETTER = 'frequency_letter';
+    public static final String ZERO_INCOME_FORM = 'zero_income_form';
+
     public class NeedPart {
         public String text;
         public List<String> programs = new List<String>();
         public List<Date> dates = new List<Date>();
+        /**
+         * What the part asks for: pay_stub, w2, employment_verification,
+         * "benefit_letter:" and the benefit, frequency_letter or
+         * zero_income_form. The request's wording never reads this. The visit
+         * brief uses it to find the stored rule for each paper.
+         */
+        public List<String> papers = new List<String>();
+    }
+
+    /** One paper the household has given, described as the checker describes it. */
+    public class PaperOnFile {
+        public String key;
+        /** "Larkspur Linen Service pay stub paid 11 Dec 2026". */
+        public String description;
+        public String memberKey;
     }
 
     public class NeedItem {
@@ -154,6 +173,8 @@ public with sharing class DocumentModel {
         /** Paper key, then program id, to the paper's label for that program. */
         public Map<String, Map<String, PaperAnswer>> paperAnswers = new Map<String, Map<String, PaperAnswer>>();
         public Map<String, List<PaperCheck>> paperChecks = new Map<String, List<PaperCheck>>();
+        /** Every paper on file, in the order the checker worked through them. */
+        public List<PaperOnFile> papers = new List<PaperOnFile>();
         /** Gross pay in LIHEAP's window, in cents. Never a yearly figure. */
         public Boolean liheapWindowShown = false;
         public Long liheapWindowCents;

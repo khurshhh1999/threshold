@@ -30,6 +30,16 @@ public with sharing class DocumentService {
      * read, so a second approval waits, then sees what the first one saved.
      */
     public static List<Row> checkRows(List<String> rawIds, DocumentReader reader, Boolean lock) {
+        return checkRows(rawIds, reader, lock, null);
+    }
+
+    /**
+     * With asOf, row i is checked as if its review date were asOf[i], and a
+     * null entry means the packet's own date. The visit brief uses this to
+     * count from the day of the visit. Row.packet stays as the record has it;
+     * only the result is for the other date. Nothing is saved either way.
+     */
+    public static List<Row> checkRows(List<String> rawIds, DocumentReader reader, Boolean lock, List<Date> asOf) {
         List<Row> rows = new List<Row>();
         Set<Id> ids = new Set<Id>();
         for (String raw : rawIds) {
@@ -66,31 +76,48 @@ public with sharing class DocumentService {
             return failAll(rows, NO_ACCESS);
         }
 
-        Map<Id, DocumentModel.HouseholdCheck> checked = new Map<Id, DocumentModel.HouseholdCheck>();
-        Map<Id, String> failed = new Map<Id, String>();
-        for (Id packetId : packets.keySet()) {
-            try {
-                checked.put(packetId, DocumentChecker.check(packets.get(packetId)));
-            } catch (DocumentRules.RuleException e) {
-                failed.put(packetId, e.getMessage());
-            } catch (QueryException e) {
-                failed.put(packetId, NO_ACCESS);
-            }
-        }
-        for (Row r : rows) {
+        // A packet on its own date is checked once, however many rows name it.
+        Map<Id, Row> onOwnDate = new Map<Id, Row>();
+        for (Integer i = 0; i < rows.size(); i++) {
+            Row r = rows[i];
             if (r.error != null) {
                 continue;
             }
             if (!packets.containsKey(r.packetId)) {
                 r.error = NOT_FOUND;
-            } else if (failed.containsKey(r.packetId)) {
-                r.error = failed.get(r.packetId);
+                continue;
+            }
+            Date day = asOf == null ? null : asOf[i];
+            if (day != null) {
+                // A copy, so the packet the other rows share keeps its own date.
+                DocumentModel.Packet dated = packets.get(r.packetId).clone();
+                dated.reviewDate = day;
+                checkInto(r, dated);
             } else {
+                if (!onOwnDate.containsKey(r.packetId)) {
+                    Row first = new Row();
+                    checkInto(first, packets.get(r.packetId));
+                    onOwnDate.put(r.packetId, first);
+                }
+                r.error = onOwnDate.get(r.packetId).error;
+                r.result = onOwnDate.get(r.packetId).result;
+            }
+            if (r.error == null) {
                 r.packet = packets.get(r.packetId);
-                r.result = checked.get(r.packetId);
             }
         }
         return rows;
+    }
+
+    /** Runs the checker for one row. The checker makes no query and no save, so this is safe in a loop. */
+    private static void checkInto(Row r, DocumentModel.Packet packet) {
+        try {
+            r.result = DocumentChecker.check(packet);
+        } catch (DocumentRules.RuleException e) {
+            r.error = e.getMessage();
+        } catch (QueryException e) {
+            r.error = NO_ACCESS;
+        }
     }
 
     private static List<Row> failAll(List<Row> rows, String message) {

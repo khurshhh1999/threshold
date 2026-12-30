@@ -14,7 +14,7 @@ public with sharing class DocumentDrafts {
     private static Map<String, String> sourceTexts = new Map<String, String>();
 
     /** "LIHEAP and Lead (reference only)". */
-    private static String programNames(List<String> programs) {
+    public static String programNames(List<String> programs) {
         List<String> names = new List<String>();
         for (String p : programs) {
             names.add(DocumentPolicy.PROGRAM_SHORT.get(p) + (DocumentPolicy.REFERENCE_ONLY.contains(p) ? ' (reference only)' : ''));
@@ -28,19 +28,7 @@ public with sharing class DocumentDrafts {
         Boolean leadOnly = !check.stillNeeded.isEmpty();
         Integer n = 1;
         for (DocumentModel.NeedItem item : check.stillNeeded) {
-            lines.add(String.valueOf(n) + '. ' + item.text);
-            for (Integer i = 0; i < item.parts.size(); i++) {
-                DocumentModel.NeedPart part = item.parts[i];
-                String program = part.programs[0];
-                if (item.kind != 'income_or_zero' || i == 0) {
-                    lines.add('   - ' + part.text + ', for ' + programNames(part.programs));
-                } else if (item.zeroIncomeForms.get(program) == null && DocumentPolicy.ZERO_INCOME_NOTE.containsKey(program)) {
-                    lines.add('   - If no, for ' + programNames(part.programs) + ': ' + DocumentPolicy.ZERO_INCOME_NOTE.get(program));
-                } else {
-                    // The part already names its program and form.
-                    lines.add('   - ' + part.text);
-                }
-            }
+            lines.addAll(itemLines(item, n));
             leadOnly = leadOnly && DocumentPolicy.REFERENCE_ONLY.containsAll(item.programs);
             n++;
         }
@@ -48,6 +36,25 @@ public with sharing class DocumentDrafts {
             lines.add(LEAD_ONLY);
         }
         return String.join(lines, '\n');
+    }
+
+    /** The numbered line for one item and a line for each of its parts. The visit brief shows the same lines. */
+    public static List<String> itemLines(DocumentModel.NeedItem item, Integer n) {
+        List<String> lines = new List<String>();
+        lines.add(String.valueOf(n) + '. ' + item.text);
+        for (Integer i = 0; i < item.parts.size(); i++) {
+            DocumentModel.NeedPart part = item.parts[i];
+            String program = part.programs[0];
+            if (item.kind != 'income_or_zero' || i == 0) {
+                lines.add('   - ' + part.text + ', for ' + programNames(part.programs));
+            } else if (item.zeroIncomeForms.get(program) == null && DocumentPolicy.ZERO_INCOME_NOTE.containsKey(program)) {
+                lines.add('   - If no, for ' + programNames(part.programs) + ': ' + DocumentPolicy.ZERO_INCOME_NOTE.get(program));
+            } else {
+                // The part already names its program and form.
+                lines.add('   - ' + part.text);
+            }
+        }
+        return lines;
     }
 
     /** The request as a caseworker would review it. A template, not a model's wording. */
