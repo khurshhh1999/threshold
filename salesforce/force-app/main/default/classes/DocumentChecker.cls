@@ -268,8 +268,8 @@ public with sharing class DocumentChecker {
         } else {
             out.queue = 'Request needed';
         }
-        // Nothing to ask for and nothing to confirm: a person has to look.
-        if (out.queue == 'Request needed' && out.stillNeeded.isEmpty()) {
+        // Nothing to ask the household for and nothing to confirm: a person has to look. Lead's own list is staff reference only.
+        if (out.queue == 'Request needed' && !DocumentWording.hasHouseholdRequest(out)) {
             out.queue = 'Needs a person';
         }
         return out;

@@ -14,6 +14,7 @@ import {
 } from "../documents/check";
 import { frequencyFromWords, yearly } from "../documents/dates";
 import { assumptions, policy, ruleById, sampleReviewDate } from "../documents/rules";
+import { householdItems } from "../documents/wording";
 import type { Paper, PersonAction, ReadFields, ReadValue } from "../documents/types";
 
 /**
@@ -170,7 +171,10 @@ describe("3. no reading shape throws", () => {
                 rank(answer(before, p.program)),
               );
             if (after.confirmation.allowed) expect(before.confirmation.allowed, where).toBe(true);
-            if (after.queue === "Request needed") expect(after.stillNeeded.length, where).toBeGreaterThan(0);
+            if (after.queue === "Request needed") {
+              expect(after.stillNeeded.length, where).toBeGreaterThan(0);
+              expect(householdItems(after.stillNeeded).length, where).toBeGreaterThan(0);
+            }
           }
         }
       }
@@ -378,6 +382,14 @@ describe("12. Request needed always has a request", () => {
       const r = check(c);
       if (r.queue === "Request needed") expect(r.stillNeeded.length, c.ref).toBeGreaterThan(0);
     }
+  });
+
+  it("asks the household for something, not only Lead's papers, on every review date tried", () => {
+    for (const c of documentCases)
+      for (const day of ["2026-11-27", "2026-12-15", "2026-12-28", "2027-01-05", "2027-02-04", "2027-06-15"]) {
+        const r = checkHousehold(householdOf(c), c, day);
+        if (r.queue === "Request needed") expect(householdItems(r.stillNeeded).length, `${c.ref} ${day}`).toBeGreaterThan(0);
+      }
   });
 });
 
