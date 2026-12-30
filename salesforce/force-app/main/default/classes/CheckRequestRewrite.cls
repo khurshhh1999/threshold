@@ -2,10 +2,14 @@
  * Checks written text against today's facts and saves it only when it passes.
  * Called by GenerateRequestRewrite after every model call has finished. It is
  * not an agent action, so an agent can't hand in wording of its own.
+ * Saving a different text ends an earlier approval, and the review text says so.
  * One result per input, in the same size and order. Never approves or sends.
  */
 public with sharing class CheckRequestRewrite {
     public static final String PERMISSION = 'Prepare_Document_Rewrites';
+    /** Always the same words, so nothing from the unchecked text can reach a person or the chat model. */
+    public static final String NOT_PASSED = 'The written text did not pass the fact check, so nothing was saved. You can use the original template.';
+    public static final String APPROVAL_ENDED = 'This packet had an approved request. That approval has ended, because the text below was saved in its place. The text below is not approved.';
 
     public class Input {
         public String packetId;
@@ -18,6 +22,8 @@ public with sharing class CheckRequestRewrite {
     public class Output {
         public Boolean ok = false;
         public String errorMessage;
+        /** What the check found. For the writing template and the tests only, never for a person. */
+        public String checkFailure;
         public String reviewText;
         public String requestKey = '';
         public String approvalLine = '';
@@ -70,22 +76,35 @@ public with sharing class CheckRequestRewrite {
                 throw new DocumentRewrites.RewriteException('Use Draft Document Request for the template.');
             }
             DocumentRewrites.Content content = DocumentRewrites.locked(row.result, request.version);
-            result.errorMessage = DocumentRewrites.validate(content, request.rewrittenText);
-            if (result.errorMessage != null) {
+            result.checkFailure = DocumentRewrites.validate(content, request.rewrittenText);
+            if (result.checkFailure != null) {
+                result.errorMessage = NOT_PASSED;
                 return null;
             }
             String cleanText = DocumentRewrites.clean(request.rewrittenText);
-            return new Household_Packet__c(
+            Household_Packet__c packet = new Household_Packet__c(
                 Id = row.packetId,
                 Checked_Version__c = content.version,
                 Checked_Rewrite__c = cleanText,
                 Checked_Locks__c = DocumentRewrites.stored(content, request.rewrittenText),
                 Checked_Key__c = DocumentRewrites.key(row.packetId, row.result, content, cleanText)
             );
+            if (endsAnApproval(row, packet.Checked_Key__c)) {
+                packet.Request_Status__c = 'Not approved';
+                packet.Approved_Request_Key__c = null;
+                packet.Approved_Text_Key__c = null;
+                packet.Request_Approved_At__c = null;
+            }
+            return packet;
         } catch (DocumentRewrites.RewriteException e) {
             result.errorMessage = e.getMessage();
             return null;
         }
+    }
+
+    /** An approval is for one exact text. Saving the same text again keeps it. The log keeps every approval. */
+    private static Boolean endsAnApproval(DocumentService.Row row, String newKey) {
+        return row.packet.requestStatus == 'Approved' && !newKey.equals(row.packet.approvedTextKey);
     }
 
     /**
@@ -105,6 +124,9 @@ public with sharing class CheckRequestRewrite {
             results[i].requestKey = updates[j].Checked_Key__c;
             results[i].approvalLine = DocumentDrafts.approvalLine(check.householdRef, results[i].requestKey);
             results[i].reviewText = DocumentRewrites.review(check, updates[j].Checked_Version__c, updates[j].Checked_Rewrite__c, results[i].requestKey);
+            if (endsAnApproval(rows[i], results[i].requestKey)) {
+                results[i].reviewText = APPROVAL_ENDED + '\n\n' + results[i].reviewText;
+            }
         }
     }
 }

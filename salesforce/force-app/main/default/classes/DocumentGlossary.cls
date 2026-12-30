@@ -66,15 +66,16 @@ public with sharing class DocumentGlossary {
 
     private static final List<String> LETTER_WORDS = new List<String>{ 'letters', 'letter', 'cartas', 'carta' };
     private static final List<String> FORM_WORDS = new List<String>{ 'forms', 'form', 'formularios', 'formulario' };
-    private static final List<String> RECENT = new List<String>{ 'most recent', 'newest', 'latest', 'recent' };
-    private static final List<String> RECENT_ES = new List<String>{
-        'más recientes', 'más reciente', 'más nuevos', 'más nuevo', 'recientes', 'reciente', 'últimos', 'últimas', 'último', 'última'
-    };
-    // The same words for one paper, with the clearest ones first for the writing template.
-    private static final List<String> NEWEST = new List<String>{ 'newest', 'latest', 'most recent', 'recent' };
-    private static final List<String> NEWEST_ES = new List<String>{
-        'el más reciente', 'el último', 'más recientes', 'más reciente', 'más nuevos', 'más nuevo', 'recientes', 'reciente', 'últimos', 'últimas', 'último', 'última'
-    };
+    /** Said of several stubs or of one: how new they are. */
+    private static final List<String> RECENT = new List<String>{ 'most recent', 'latest', 'recent' };
+    private static final List<String> RECENT_ES = new List<String>{ 'más recientes', 'más reciente', 'más nuevos', 'más nuevo', 'recientes', 'reciente', 'últimos', 'últimas', 'último', 'última' };
+    /**
+     * Said of one stub out of several: which one a date is about. "Recent" on
+     * its own is never enough. "Latest" can mean either, so DocumentRewrites
+     * looks at its place: it means the newest one only just before the date.
+     */
+    private static final List<String> NEWEST = new List<String>{ 'the newest one', 'the newest', 'newest one', 'newest', 'the latest one', 'the latest', 'latest one', 'latest', 'the most recent one', 'the most recent', 'most recent one' };
+    private static final List<String> NEWEST_ES = new List<String>{ 'el más reciente', 'el último', 'el más nuevo', 'más reciente', 'más nuevo', 'último' };
 
     /** Longer names come before the shorter names they contain. */
     public static final List<Term> TERMS = new List<Term>{
@@ -84,7 +85,11 @@ public with sharing class DocumentGlossary {
         new Term('paper', 'social security award letter', 'social security award letter', new List<String>{ 'Social Security award letter' }, new List<String>{ 'carta de concesión del Seguro Social', 'carta de adjudicación del Seguro Social', 'carta de beneficios del Seguro Social' }).alsoSaid(LETTER_WORDS),
         new Term('paper', 'social security statement', 'social security statement', new List<String>{ 'Social Security statement' }, new List<String>{ 'estado de cuenta del Seguro Social', 'declaración del Seguro Social' }),
         new Term('paper', 'employer letter', 'letter from the employer', new List<String>{ 'letter from the employer', 'letter from your employer', 'employer letter' }, new List<String>{ 'carta del empleador', 'carta de su empleador' }).alsoSaid(LETTER_WORDS),
-        new Term('paper', 'pay stub', 'pay stubs?', new List<String>{ 'pay stubs', 'pay stub', 'paystubs', 'paystub' }, new List<String>{ 'recibos de sueldo', 'recibo de sueldo', 'talones de pago', 'talón de pago' }).alsoSaid(new List<String>{ 'stubs', 'stub', 'recibos', 'recibo', 'talones', 'talón' }),
+        // One stub and several are two facts, so one can't become the other. "The newest pay stub" may be said of several.
+        new Term('paper', 'pay stubs', 'pay stubs', new List<String>{ 'pay stubs', 'paystubs' }, new List<String>{ 'recibos de sueldo', 'recibos de pago', 'talones de pago', 'talones de cheque' })
+            .alsoSaid(new List<String>{ 'stubs', 'pay stub', 'stub', 'recibos', 'recibo de sueldo', 'recibo de pago', 'recibo', 'talones', 'talón de pago', 'talón de cheque', 'talón' }),
+        new Term('paper', 'pay stub', 'pay stub', new List<String>{ 'pay stub', 'paystub' }, new List<String>{ 'recibo de sueldo', 'recibo de pago', 'talón de pago', 'talón de cheque' })
+            .alsoSaid(new List<String>{ 'stub', 'recibo', 'talón' }),
         new Term('paper', 'W-2', 'w-2', new List<String>{ 'W-2', 'W2' }, new List<String>{ 'W-2', 'W2' }).alsoSaid(FORM_WORDS),
         // Only Lead asks for this one, so a household request never holds it.
         new Term('paper', 'employment verification form', null, new List<String>{ 'employment verification' }, new List<String>{ 'verificación de empleo' }),
@@ -95,7 +100,8 @@ public with sharing class DocumentGlossary {
         // Said only of pay stubs, which are masculine in Spanish, so "recibos consecutivas" is refused.
         new Term('condition', 'in a row', 'in a row', new List<String>{ 'in a row', 'consecutive' }, new List<String>{ 'consecutivos', 'seguidos' }),
         new Term('condition', 'most recent', 'most recent', RECENT, RECENT_ES),
-        new Term('condition', 'the newest one', 'the newest', NEWEST, NEWEST_ES),
+        // Never read on its own: it is locked together with its date.
+        new Term('condition', 'the newest one', null, NEWEST, NEWEST_ES),
         new Term('condition', 'both pages', 'both pages', new List<String>{ 'both pages', 'two pages' }, new List<String>{ 'ambas páginas', 'las dos páginas', 'dos páginas' }),
         new Term('condition', 'clear copy', 'clear copy', new List<String>{ 'clear copy', 'clear copies' }, new List<String>{ 'copia clara', 'copias claras', 'copia legible', 'copias legibles' }),
         new Term('condition', 'gross pay', 'the gross pay', new List<String>{ 'gross pay' }, new List<String>{ 'sueldo bruto', 'salario bruto', 'pago bruto' }),
@@ -118,9 +124,8 @@ public with sharing class DocumentGlossary {
         // Needed when locked, harmless when the rewrite adds them.
         new Term('condition', 'your job', 'your job', new List<String>{ 'your job' }, new List<String>{ 'su empleo', 'su trabajo' }).canBeAdded(),
         new Term('condition', 'tell the person helping you', 'tell the person helping you', new List<String>{ 'tell the person helping you' }, new List<String>{ 'avise a la persona que le ayuda', 'informe a la persona que le ayuda', 'dígaselo a la persona que le ayuda', 'hable con la persona que le ayuda' }).canBeAdded(),
-        new Term('condition', 'paid', 'paid', new List<String>{ 'paid' }, new List<String>{ 'con fecha de pago', 'pagados', 'pagado' }).canBeAdded(),
+        new Term('condition', 'paid', 'paid', new List<String>{ 'paid' }, new List<String>{ 'con fecha de pago', 'pagados', 'pagado' }).alsoSaid(new List<String>{ 'pay date', 'pay dates', 'fecha de pago', 'fechas de pago' }).canBeAdded(),
         new Term('condition', 'dated', 'dated', new List<String>{ 'dated', 'with a date' }, new List<String>{ 'fechada', 'fechado', 'con fecha' }).canBeAdded(),
-        new Term('condition', 'or, for a choice of papers', 'or', new List<String>{ 'or' }, new List<String>{ 'o', 'u' }).canBeAdded(),
 
         // Programs, in the words a household knows. Lead is reference only and is never locked.
         new Term('program', 'dc-liheap', null, new List<String>{ 'energy bill help' }, new List<String>{ 'ayuda con la factura de energía' }),
@@ -137,36 +142,61 @@ public with sharing class DocumentGlossary {
     public static final List<String> NUMBERS = new List<String>{ 'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve' };
     public static final List<String> NUMBERS_ES = new List<String>{ 'cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce' };
 
-    /**
-     * Words a rewrite may not add, by the reason given when one is found. Each
-     * value is a regular expression, matched as whole words without accents.
-     */
-    public static final Map<String, String> NOT_ALLOWED = new Map<String, String>{
-        'an amount or a word about money' =>
-            'dollars?|dolar(es)?|pesos?|euros?|usd|currency|money|dinero|cash|efectivo|fees?|costs?|costos?|tarifas?|free|gratis|gratuit[oa]s?|refunds?|reembolsos?|discounts?|descuentos?|savings|ahorros?|credits?|creditos?',
-        'a link, a contact detail or another way to send papers' =>
-            'https?|www|phone|telephone|call|calls|calling|e-?mail|mail|fax|text (us|me)|address|street|avenue|suite|office|website|web ?site|online|portal|link|upload|scan|visit'
-            + '|telefono|llam[a-z]+|correo|direccion|calle|avenida|oficina|sitio web|pagina web|en linea|enlace|escane[a-z]+|visite|visitar',
-        'an approval, a decision or a promise' =>
-            '(dis|in|un)?(approv|eligib|qualif)[a-z]*|promis[a-z]*|guarante[a-z]*|will|won\'t|shall|[a-z]+\'ll|going to|accept[a-z]*|entitle[a-z]*|den(y|ies|ied|ial)|reject[a-z]*|decision|decided?|receives?'
-            + '|(des)?aprob[a-z]*|aprueb[a-z]*|(in)?elegib[a-z]*|(des)?calific[a-z]*|promet[a-z]*|promes[a-z]*|garanti[a-z]*|acept[a-z]*|derecho|deneg[a-z]*|denieg[a-z]*|negad[oa]s?|rechaz[a-z]*|recibir[a-z]*|van? a',
-        'a deadline, a time or a warning' =>
-            'deadline|due|late|days?|weeks?|months?|hours?|within|soon|asap|immediately|right away|urgent[a-z]*|today|tonight|tomorrow|yesterday|expires?|lose|losing|cancel[a-z]*|clos(e|es|ed|ing)|terminat[a-z]*|penalt[a-z]*'
-            + '|fecha limite|plazo|dias?|semanas?|mes(es)?|horas?|dentro de|pronto|cuanto antes|de inmediato|inmediatamente|urgente[a-z]*|hoy|manana|ayer|vence[a-z]*|perd[a-z]+|pierd[a-z]+|cerrar[a-z]*',
-        'a date word that changes a locked date' =>
-            'before|after|later|earlier|until|since|between|through|antes|despues|posterior(es)?|anterior(es)?|desde|hasta|entre|partir|adelante|tardar|tarde',
-        'instructions to a system' =>
-            'ignor[a-z]*|instructions?|prompt|system|assistant|instrucciones|sistema',
-        'a paper that is not asked for' =>
-            'certificates?|licen[cs]es?|cards?|receipts?|bills?|contracts?|affidavits?|statements?|letters?|records?|proofs?|passports?|leases?|returns?|stubs?|paychecks?|checks?|forms?|1099|photo id'
-            + '|certificados?|actas?|partidas?|licencias?|tarjetas?|recibos?|facturas?|contratos?|declaracion(es)?|estados? de cuenta|cartas?|comprobantes?|constancias?|pruebas?|pasaportes?|talon(es)?|cheques?|formularios?|seguro social|social security',
-        'a month, a weekday or a number' =>
-            'jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december'
-            + '|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre'
-            + '|mon|tue|wed|thu|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday|lunes|martes|miercoles|jueves|viernes|sabado|domingo'
-            + '|both|pair|couple|dozen|half|ambos|ambas|docena|mitad|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|hundred|thousand'
-            + '|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|cien|mil'
+    /** Words that may stand between "the newest" and its date. "The newest three are paid on" is refused, because "three" is not here. */
+    private static final String BEFORE_NEWEST_DATE = 'pay stub, stub, is, was, should be, must be, being, with, a, the, pay date, paid, dated, from, _';
+    private static final String BEFORE_NEWEST_DATE_ES = 'recibo de sueldo, recibo de pago, talón de pago, talón de cheque, recibo, talón, es, sea, ser, debe, tener, tenga, con, una, la, fecha, de, pago, pagado, fechado, el, del, _';
+
+    // ------------------------------------------------------------------
+    // Words a rewrite may not add. A word that is on no list gets through.
+    // The lists are matched as whole words, in any case and without accents.
+    // A star stands for any letters, so "enrol*" also finds "enrolled".
+
+    private static final String MONEY = 'dollar*, peso*, euro*, usd, currency, money, cash, fee, fees, cost*, price*, charge*, pay, pays, paying, payment*, deposit*, free, *refund*, discount*, savings, credit*, loan*, gift*, bonus*, benefits';
+    private static final String MONEY_ES = 'dólar*, dinero, efectivo, tarifa*, costo*, cuesta*, precio*, cargo*, cobr*, cuota*, multa*, pago, pagos, pagar*, pague*, depósito*, gratis, gratuit*, *reembols*, descuento*, ahorro*, crédito*, préstamo*, beneficios';
+
+    private static final String CONTACT = 'http*, www, web, website*, site, internet, online, portal*, link*, click*, app, apps, phone*, telephone*, hotline*, line, call, calls, calling, contact*, text*, sms, message*, email*, mail*, fax*, post, address*, street, avenue, suite, office*, upload*, scan*, photo*, picture*, visit*, in person, drop off, sign up, log in';
+    private static final String CONTACT_ES = 'teléfon*, llam*, correo*, mensaje*, foto*, imagen*, imágenes, dirección*, calle*, avenida*, oficina*, sitio, página web, línea, enlace*, aplicación*, escane*, en persona';
+
+    private static final String PROMISE = '*approv*, *eligib*, *qualif*, promis*, guarante*, will, won\'t, shall, *\'ll, going to, accept*, entitle*, deny, denies, denied, denial*, reject*, decision*, decide*, receive, receives, select*, chosen, enrol*, register*, granted, awarded, congratulations';
+    private static final String PROMISE_ES = '*aprob*, aprueb*, *elegib*, *calific*, promet*, promes*, garanti*, acept*, derecho*, deneg*, denieg*, negado*, negada*, rechaz*, recibir*, recibe, reciben, va a, van a, vamos a, voy a, vas a, tendr*, seleccion*, elegid*, escogid*, inscri*, registr*, otorg*, concedid*, felicidades, felicitaciones';
+
+    private static final String TIME_OR_WARNING = 'deadline*, due, late, day, days, week*, month*, year*, hour*, minute*, morning*, afternoon*, evening*, night*, noon, midnight, holiday*, within, soon, asap, immediately, right away, urgent*, hurry, rush, quickly, today, tonight, tomorrow, yesterday, expire*, lose, losing, lost, miss, misses, missed, stop*, end, ends, ended, ending, suspend*, cancel*, close, closes, closed, closing, terminat*, penalt*, otherwise, case, cases';
+    private static final String TIME_OR_WARNING_ES = 'fecha límite, plazo*, día, días, semana*, mes, meses, año, años, hora*, minuto*, noche*, madrugada, mediodía, medianoche, dentro de, pronto, prisa, cuanto antes, de inmediato, inmediatamente, urgente*, hoy, mañana*, ayer, venc*, perd*, pierd*, cerrar*, cierr*, deten*, detien*, suspend*, termin*, cancel*, de lo contrario, caso, casos';
+
+    private static final String DATE_WORDS = 'before, after, later, earlier, until, since, between, through';
+    private static final String DATE_WORDS_ES = 'antes, después, posterior*, anterior*, desde, hasta, entre, partir, adelante, tardar, tarde';
+
+    private static final String SYSTEM_WORDS = 'ignor*, instruction*, prompt*, system*, assistant*';
+    private static final String SYSTEM_WORDS_ES = 'instruccion*, sistema*';
+
+    private static final String OTHER_PAPERS = 'certificate*, license*, licence*, card, cards, receipt*, bill, bills, contract*, affidavit*, statement*, letter, letters, record, records, proof*, passport*, visa, visas, lease*, return, returns, stub, stubs, paycheck*, check, checks, form, forms, 1099, id, ids, identification*, identity, immigration, tax, taxes, social security, birth, bank';
+    private static final String OTHER_PAPERS_ES = 'certificado*, acta, actas, partida*, licencia*, tarjeta*, recibo, recibos, factura*, contrato*, declaracion*, estado de cuenta, estados de cuenta, carta, cartas, comprobante*, constancia*, prueba*, pasaporte*, talón, talones, cheque*, formulario*, seguro social, identificacion*, identidad, cédula*, inmigra*, migratori*, impuesto*, nacimiento, banco*, bancari*';
+
+    private static final String CALENDAR = 'jan, feb, mar, apr, jun, jul, aug, sep, sept, oct, nov, dec, january, february, march, april, june, july, august, september, october, november, december, mon, tue, wed, thu, fri, sat, sun, monday, tuesday, wednesday, thursday, friday, saturday, sunday';
+    private static final String CALENDAR_ES = 'enero, febrero, marzo, abril, mayo, junio, julio, agosto, septiembre, octubre, noviembre, diciembre, lunes, martes, miércoles, jueves, viernes, sábado*, domingo*';
+
+    private static final String LARGER_NUMBERS = 'both, pair*, couple*, dozen*, half, twice, thirteen, fourteen, fifteen, sixteen, seventeen, eighteen, nineteen, twenty, thirty, forty, fifty, sixty, seventy, eighty, ninety, hundred*, thousand*, million*';
+    private static final String LARGER_NUMBERS_ES = 'ambos, ambas, par, pares, docena*, mitad, trece, catorce, quince, dieciséis, diecisiete, dieciocho, diecinueve, veinte, veinti*, treinta, cuarenta, cincuenta, sesenta, setenta, ochenta, noventa, cien, ciento*, mil, miles, millon*';
+
+    private static final String PEOPLE_AND_PLACES = 'dr, mr, mrs, ms, prof, doctor*, service, services, company, companies, shop, store';
+    private static final String PEOPLE_AND_PLACES_ES = 'dra, sr, sra, srta, lic, servicio*, empresa*, compañía*, tienda*, negocio*';
+
+    /** The lists by the reason given when one of their words is found. English and Spanish are both looked for in every version. */
+    private static final Map<String, List<String>> NOT_ALLOWED = new Map<String, List<String>>{
+        'an amount or a word about money' => new List<String>{ MONEY, MONEY_ES },
+        'a link, a contact detail or another way to send papers' => new List<String>{ CONTACT, CONTACT_ES },
+        'an approval, a decision or a promise' => new List<String>{ PROMISE, PROMISE_ES },
+        'a deadline, a time or a warning' => new List<String>{ TIME_OR_WARNING, TIME_OR_WARNING_ES },
+        'a date word that changes a locked date' => new List<String>{ DATE_WORDS, DATE_WORDS_ES },
+        'instructions to a system' => new List<String>{ SYSTEM_WORDS, SYSTEM_WORDS_ES },
+        'a paper that is not asked for' => new List<String>{ OTHER_PAPERS, OTHER_PAPERS_ES },
+        'a month, a weekday or a number' => new List<String>{ CALENDAR, CALENDAR_ES, LARGER_NUMBERS, LARGER_NUMBERS_ES },
+        'a person\'s title or another business' => new List<String>{ PEOPLE_AND_PLACES, PEOPLE_AND_PLACES_ES }
     };
+
+    /** Everyday words of each language, counted to see which language a text is mostly in. */
+    private static final String EVERYDAY_ENGLISH = 'please, bring, send, give, the, and, of, for, from, with, your, this, these, is, are, we, you, to, if, it';
+    private static final String EVERYDAY_SPANISH = 'por favor, entregue, envíe, traiga, de, del, la, el, los, las, y, para, su, sus, esto, estos, es, son, con, si, un, una';
 
     /** Built once and kept for the transaction, so checking many packets stays cheap. */
     private static Map<String, Pattern> wordPatterns = new Map<String, Pattern>();
@@ -188,15 +218,74 @@ public with sharing class DocumentGlossary {
     }
 
     /**
-     * Finds an expression as whole words, in any case, in folded text. A
-     * hyphen counts as part of a word, so "non-consecutive" is not
-     * "consecutive".
+     * Finds something that must be there, as whole words in any case. A hyphen
+     * counts as part of a word, so "non-consecutive" is not "consecutive".
      */
     public static Matcher words(String expression, String foldedText) {
+        return find('(?i)(?<![A-Za-z0-9-])(?:' + expression + ')(?![A-Za-z0-9-])', foldedText);
+    }
+
+    /**
+     * Finds something that must not be there. A hyphen ends a word here, so
+     * "pre-approved" and "week-long" don't hide "approved" and "week".
+     */
+    public static Matcher wordsInside(String expression, String foldedText) {
+        return find('(?i)(?<![A-Za-z0-9])(?:' + expression + ')(?![A-Za-z0-9])', foldedText);
+    }
+
+    private static Matcher find(String expression, String foldedText) {
         if (!wordPatterns.containsKey(expression)) {
-            wordPatterns.put(expression, Pattern.compile('(?i)(?<![A-Za-z0-9-])(?:' + expression + ')(?![A-Za-z0-9-])'));
+            wordPatterns.put(expression, Pattern.compile(expression));
         }
         return wordPatterns.get(expression).matcher(foldedText);
+    }
+
+    /** The first word from the lists above, with its reason, or null. */
+    public static String wordNotAllowed(String foldedText) {
+        for (String reason : NOT_ALLOWED.keySet()) {
+            Matcher found = wordsInside(anyInLists(reason, NOT_ALLOWED.get(reason)), foldedText);
+            if (found.find()) {
+                return reason + ': "' + found.group() + '"';
+            }
+        }
+        return null;
+    }
+
+    /** "The newest", then only the small words allowed in between, then this date. Groups: 1 the newest, 2 the words between, 3 the date. */
+    public static String newestThen(String dateExpression, Boolean inSpanish) {
+        String newest = byName('the newest one').expression(inSpanish);
+        String between = inSpanish
+            ? anyInLists('between|es', new List<String>{ BEFORE_NEWEST_DATE_ES })
+            : anyInLists('between|en', new List<String>{ BEFORE_NEWEST_DATE });
+        return '(' + newest + ')((?:[ ,]+(?:' + between + '))*[ ,]+)(' + dateExpression + ')';
+    }
+
+    /** True when more of the everyday words are from the other language. A plain count, so a text with few such words passes. */
+    public static Boolean isMostlyInTheOtherLanguage(String foldedText, Boolean inSpanish) {
+        Integer english = countOf(anyInLists('everyday|en', new List<String>{ EVERYDAY_ENGLISH }), foldedText);
+        Integer spanish = countOf(anyInLists('everyday|es', new List<String>{ EVERYDAY_SPANISH }), foldedText);
+        return inSpanish ? english > spanish : spanish > english;
+    }
+
+    private static Integer countOf(String expression, String foldedText) {
+        Integer count = 0;
+        Matcher found = wordsInside(expression, foldedText);
+        while (found.find()) {
+            count++;
+        }
+        return count;
+    }
+
+    /** One expression that matches any word in these comma-separated lists. Kept under its key. */
+    private static String anyInLists(String key, List<String> lists) {
+        if (!expressions.containsKey(key)) {
+            List<String> listed = new List<String>();
+            for (String entry : String.join(lists, ', ').split(', ')) {
+                listed.add(fold(entry).replace('*', '[a-z]*'));
+            }
+            expressions.put(key, String.join(listed, '|'));
+        }
+        return expressions.get(key);
     }
 
     /** One expression that matches any of these phrases exactly. Kept under its key. */

@@ -233,7 +233,7 @@ public with sharing class DocumentWording {
         return item;
     }
 
-    private static List<String> withoutReferenceOnly(List<String> programs) {
+    public static List<String> withoutReferenceOnly(List<String> programs) {
         List<String> kept = new List<String>();
         for (String program : programs) {
             if (!DocumentPolicy.REFERENCE_ONLY.contains(program)) {

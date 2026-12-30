@@ -2559,11 +2559,35 @@ public with sharing class DocumentChecker {
             } else {
                 stubsWanted = 'the ' + DocumentDates.count(n) + ' most recent pay stubs in a row' + (dated ? ', the newest ' + since : '');
             }
-            Integer householdCount = Math.max(!windowPrograms.isEmpty() && frequency != null ? span(frequency, windowDays) : 0, 1);
-            householdStubsWanted = !windowPrograms.isEmpty() && frequency == null
-                ? 'a pay stub for every payday ' + window
-                : householdCount == 1 ? 'the most recent pay stub' + (dated ? ', ' + since : '')
-                : 'the ' + DocumentDates.count(householdCount) + ' most recent pay stubs in a row' + (dated ? ', the newest ' + since : '');
+            // The same line for the household, with reference-only programs left out.
+            List<String> householdWindow = DocumentWording.withoutReferenceOnly(windowPrograms);
+            List<String> householdRun = DocumentWording.withoutReferenceOnly(runPrograms);
+            List<String> householdCurrent = DocumentWording.withoutReferenceOnly(currentPrograms);
+            Integer householdMinRun = 0;
+            if (!householdRun.isEmpty()) {
+                householdMinRun = DocumentRules.paperRule(householdRun[0], 'pay_stub', null).consecutiveMin;
+            }
+            Integer householdCount = Math.max(householdMinRun, 1);
+            if (!householdWindow.isEmpty() && frequency != null) {
+                householdCount = Math.max(householdCount, span(frequency, windowDays));
+            }
+            Boolean householdDated = !householdWindow.isEmpty() || !householdCurrent.isEmpty();
+            if (!householdWindow.isEmpty() && frequency == null) {
+                householdStubsWanted = 'a pay stub for every payday ' + window;
+                if (!householdRun.isEmpty()) {
+                    householdStubsWanted += ', and the ones before them to make ' + DocumentDates.count(householdMinRun) + ' in a row';
+                }
+            } else if (householdCount == 1) {
+                householdStubsWanted = 'the most recent pay stub';
+                if (householdDated) {
+                    householdStubsWanted += ', ' + since;
+                }
+            } else {
+                householdStubsWanted = 'the ' + DocumentDates.count(householdCount) + ' most recent pay stubs in a row';
+                if (householdDated) {
+                    householdStubsWanted += ', the newest ' + since;
+                }
+            }
             for (Work w : source.papers) {
                 if (w.kind() != 'w2' || !hasIncomplete(w)) {
                     continue;

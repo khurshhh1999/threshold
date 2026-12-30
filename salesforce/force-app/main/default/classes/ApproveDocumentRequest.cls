@@ -65,12 +65,9 @@ public with sharing class ApproveDocumentRequest {
 
         // Holds the packets first, so two approvals at once can't both save.
         List<DocumentService.Row> rows = DocumentService.checkRows(rawIds, new SampleDocumentReader(), true);
-        List<Household_Packet__c> updates = new List<Household_Packet__c>();
-        List<Integer> updateRows = new List<Integer>();
-        Map<Integer, Reviewed> reviewedByRow = new Map<Integer, Reviewed>();
-        Map<Id, Integer> approvedRow = new Map<Id, Integer>();
+        // The approvals to save, at most one for each packet.
+        Map<Id, Approval> approvals = new Map<Id, Approval>();
         List<Integer> repeats = new List<Integer>();
-        Datetime now = System.now();
 
         for (Integer i = 0; i < rows.size(); i++) {
             DocumentService.Row row = rows[i];
@@ -110,30 +107,21 @@ public with sharing class ApproveDocumentRequest {
                 fail(out, NOT_THE_LINE);
                 continue;
             }
-            if (approvedRow.containsKey(row.packetId)) {
+            if (approvals.containsKey(row.packetId)) {
                 // Filled in after saving, from the first row that approves this packet.
                 repeats.add(i);
                 continue;
             }
-            approvedRow.put(row.packetId, i);
-            reviewedByRow.put(i, reviewed);
-            updates.add(new Household_Packet__c(
-                Id = row.packetId,
-                Request_Status__c = 'Approved',
-                Approved_Request_Key__c = DocumentChecker.requestSignature(row.result.stillNeeded),
-                Approved_Text_Key__c = reviewed.key,
-                Request_Approved_At__c = now
-            ));
-            updateRows.add(i);
+            approvals.put(row.packetId, new Approval(row, reviewed, out));
         }
 
-        if (!updates.isEmpty()) {
-            saveApprovals(rows, results, updates, updateRows, reviewedByRow);
+        if (!approvals.isEmpty()) {
+            saveApprovals(approvals.values());
         }
 
         // A packet approved twice in one call: the first decides, the rest change nothing.
         for (Integer i : repeats) {
-            Output earlier = results[approvedRow.get(rows[i].packetId)];
+            Output earlier = approvals.get(rows[i].packetId).result;
             Output out = results[i];
             out.ok = earlier.ok;
             out.changed = false;
@@ -152,6 +140,49 @@ public with sharing class ApproveDocumentRequest {
         public String text;
         /** The facts the words were checked against, kept in the log. */
         public String facts;
+    }
+
+    /** Everything needed to save one approval and to report on it. */
+    private class Approval {
+        public DocumentService.Row row;
+        public Reviewed reviewed;
+        /** The items asked for, so a later change to them shows the approval is out of date. */
+        public String itemsKey;
+        /** The result to fill in, already in its place in the returned list. */
+        public Output result;
+
+        public Approval(DocumentService.Row row, Reviewed reviewed, Output result) {
+            this.row = row;
+            this.reviewed = reviewed;
+            this.itemsKey = DocumentChecker.requestSignature(row.result.stillNeeded);
+            this.result = result;
+        }
+
+        public Household_Packet__c packetUpdate() {
+            return new Household_Packet__c(
+                Id = row.packetId,
+                Request_Status__c = 'Approved',
+                Approved_Request_Key__c = itemsKey,
+                Approved_Text_Key__c = reviewed.key,
+                Request_Approved_At__c = System.now()
+            );
+        }
+
+        public Document_Check__c logEntry() {
+            return new Document_Check__c(
+                Packet__c = row.packetId,
+                Action__c = 'Request approved',
+                Answers__c = row.result.answerCodes(),
+                Rules_Version__c = row.result.rulesVersion,
+                Review_Date__c = row.result.reviewDate,
+                Request_Key__c = itemsKey,
+                Request_Text__c = reviewed.text,
+                Request_Version__c = reviewed.version,
+                Rewrite_Used__c = reviewed.version != 'template',
+                Locked_Content__c = reviewed.facts,
+                Note__c = 'Approved by a person. ' + DocumentDrafts.NOT_SENT
+            );
+        }
     }
 
     /**
@@ -190,56 +221,51 @@ public with sharing class ApproveDocumentRequest {
      * runs after the permission check, and sharing still applies: a packet the
      * person can't edit is not saved.
      */
-    private static void saveApprovals(List<DocumentService.Row> rows, List<Output> results, List<Household_Packet__c> updates, List<Integer> updateRows, Map<Integer, Reviewed> reviewedByRow) {
+    private static void saveApprovals(List<Approval> approvals) {
         Savepoint sp = Database.setSavepoint();
-        List<Document_Check__c> logs = new List<Document_Check__c>();
-        List<Integer> loggedRows = new List<Integer>();
+        List<Approval> savedApprovals = new List<Approval>();
         try {
-            List<Database.SaveResult> saved = Database.update(updates, false, AccessLevel.SYSTEM_MODE);
-            for (Integer j = 0; j < saved.size(); j++) {
-                Integer i = updateRows[j];
-                if (!saved[j].isSuccess()) {
-                    Boolean noEdit = false;
-                    for (Database.Error e : saved[j].getErrors()) {
-                        noEdit = noEdit || String.valueOf(e.getStatusCode()).startsWith('INSUFFICIENT_ACCESS');
-                    }
-                    fail(results[i], noEdit ? NO_EDIT : NOT_SAVED);
-                    continue;
+            List<Household_Packet__c> packets = new List<Household_Packet__c>();
+            for (Approval approval : approvals) {
+                packets.add(approval.packetUpdate());
+            }
+            // One result comes back for each packet, in the same order.
+            List<Database.SaveResult> saved = Database.update(packets, false, AccessLevel.SYSTEM_MODE);
+
+            List<Document_Check__c> logs = new List<Document_Check__c>();
+            for (Integer i = 0; i < approvals.size(); i++) {
+                if (saved[i].isSuccess()) {
+                    logs.add(approvals[i].logEntry());
+                    savedApprovals.add(approvals[i]);
+                } else {
+                    fail(approvals[i].result, isAboutAccess(saved[i]) ? NO_EDIT : NOT_SAVED);
                 }
-                DocumentModel.HouseholdCheck c = rows[i].result;
-                Reviewed reviewed = reviewedByRow.get(i);
-                logs.add(new Document_Check__c(
-                    Packet__c = rows[i].packetId,
-                    Action__c = 'Request approved',
-                    Answers__c = c.answerCodes(),
-                    Rules_Version__c = c.rulesVersion,
-                    Review_Date__c = c.reviewDate,
-                    Request_Key__c = updates[j].Approved_Request_Key__c,
-                    Request_Text__c = reviewed.text,
-                    Request_Version__c = reviewed.version,
-                    Rewrite_Used__c = reviewed.version != 'template',
-                    Locked_Content__c = reviewed.facts,
-                    Note__c = 'Approved by a person. ' + DocumentDrafts.NOT_SENT
-                ));
-                loggedRows.add(i);
             }
             if (!logs.isEmpty()) {
                 Database.insert(logs, true, AccessLevel.SYSTEM_MODE);
             }
         } catch (Exception e) {
             Database.rollback(sp);
-            for (Integer i : updateRows) {
-                fail(results[i], NOT_SAVED);
+            for (Approval approval : approvals) {
+                fail(approval.result, NOT_SAVED);
             }
             return;
         }
-        for (Integer i : loggedRows) {
-            Output out = results[i];
-            out.ok = true;
-            out.changed = true;
-            out.status = 'Approved';
-            out.message = 'Request approved and saved with a log entry. ' + DocumentDrafts.NOT_SENT;
+        for (Approval approval : savedApprovals) {
+            approval.result.ok = true;
+            approval.result.changed = true;
+            approval.result.status = 'Approved';
+            approval.result.message = 'Request approved and saved with a log entry. ' + DocumentDrafts.NOT_SENT;
         }
+    }
+
+    private static Boolean isAboutAccess(Database.SaveResult saved) {
+        for (Database.Error e : saved.getErrors()) {
+            if (String.valueOf(e.getStatusCode()).startsWith('INSUFFICIENT_ACCESS')) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void fail(Output out, String message) {

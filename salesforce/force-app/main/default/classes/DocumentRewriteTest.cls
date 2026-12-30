@@ -274,6 +274,37 @@ private class DocumentRewriteTest {
         Assert.areEqual(0, logCount(), 'Nothing should be logged.');
     }
 
+    @IsTest
+    static void savingAnotherTextEndsAnEarlierApproval() {
+        Id id = packet('HH-0058');
+        System.runAs(approver(id)) {
+            CheckRequestRewrite.Output spanishText = check(id, 'spanish', spanish());
+            Assert.isTrue(approve(id, spanishText.requestKey, spanishText.approvalLine).changed, 'The Spanish text should be approved first.');
+
+            CheckRequestRewrite.Output same = check(id, 'spanish', spanish());
+            Assert.areEqual('Approved', saved(id).Request_Status__c, 'Saving the same text again should keep its approval.');
+            Assert.isFalse(same.reviewText.contains(CheckRequestRewrite.APPROVAL_ENDED), 'Nothing ended, so nothing should be said.');
+
+            CheckRequestRewrite.Output refused = check(id, 'plain', plain().replace('three', 'two'));
+            Assert.isFalse(refused.ok, 'A text that fails the check is not saved.');
+            Assert.areEqual('Approved', saved(id).Request_Status__c, 'A refused text should not end the approval.');
+
+            CheckRequestRewrite.Output plainText = check(id, 'plain', plain());
+            Assert.areEqual('Not approved', saved(id).Request_Status__c, 'The record should not read as if the plain text were approved.');
+            Assert.isNull(saved(id).Approved_Text_Key__c, 'The key of the approved text should be cleared.');
+            Assert.isTrue(plainText.reviewText.startsWith(CheckRequestRewrite.APPROVAL_ENDED), 'The person should be told first: ' + plainText.reviewText);
+            Assert.isTrue(plainText.reviewText.endsWith(plainText.approvalLine), 'The approval line should still be the last line.');
+            Assert.areEqual(1, logCount(), 'The log should keep the earlier approval.');
+            Assert.isFalse(approve(id, spanishText.requestKey, spanishText.approvalLine).ok, 'The line of the replaced text should approve nothing.');
+
+            // The template is another text too.
+            DraftDocumentRequest.Output template = draft(id);
+            Assert.isTrue(approve(id, template.requestKey, template.approvalLine).changed, 'The template should be approved.');
+            Assert.isTrue(check(id, 'spanish', spanish()).reviewText.startsWith(CheckRequestRewrite.APPROVAL_ENDED), 'A rewrite should end the approval of the template.');
+            Assert.areEqual('Not approved', saved(id).Request_Status__c, 'The status should say so.');
+        }
+    }
+
     // ------------------------------------------------------------------
     // Reply by
 
@@ -322,6 +353,36 @@ private class DocumentRewriteTest {
             Assert.isTrue(withDate.ok, 'Spanish with the locked reply date should pass: ' + withDate.errorMessage);
             Assert.isTrue(approve(id, withDate.requestKey, withDate.approvalLine).changed, 'The new words should take their own approval.');
         }
+    }
+
+    @IsTest
+    static void setsTwoHundredReplyByDatesInOneSave() {
+        List<Id> ids = DocumentSampleLoader.loadCopies('0058', 200);
+        User u = userWith(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS }, ids);
+        List<SetReplyBy.Input> requests = new List<SetReplyBy.Input>();
+        for (Id id : ids) {
+            SetReplyBy.Input request = new SetReplyBy.Input();
+            request.packetId = id;
+            request.replyBy = '2026-12-30';
+            requests.add(request);
+        }
+        // A bad date and a repeat fail in their own positions only.
+        requests[50].replyBy = 'next Friday';
+        requests[60].packetId = ids[0];
+        System.runAs(u) {
+            Test.startTest();
+            Integer saves = Limits.getDmlStatements();
+            Integer queries = Limits.getQueries();
+            List<SetReplyBy.Output> results = SetReplyBy.setDate(requests);
+            Assert.areEqual(1, Limits.getDmlStatements() - saves, 'All packets should be saved together.');
+            Assert.isTrue(Limits.getQueries() - queries <= 6, 'Queries should not grow with the number of packets.');
+            Test.stopTest();
+            Assert.areEqual(200, results.size(), 'One result per input.');
+            for (Integer i = 0; i < 200; i++) {
+                Assert.areEqual(i != 50 && i != 60, results[i].ok, 'Position ' + i + ': ' + results[i].errorMessage);
+            }
+        }
+        Assert.areEqual(198, [SELECT COUNT() FROM Household_Packet__c WHERE Id IN :ids AND Reply_By__c = 2026-12-30 WITH SYSTEM_MODE], 'Every good date should be saved.');
     }
 
     // ------------------------------------------------------------------
@@ -381,6 +442,119 @@ private class DocumentRewriteTest {
                 Boolean expected = i != 50 && i != 60;
                 Assert.areEqual(expected, results[i].ok, 'Position ' + i + ': ' + results[i].errorMessage);
             }
+        }
+    }
+
+    @IsTest
+    static void approvesTwoHundredRewritesInOneSave() {
+        List<Id> ids = DocumentSampleLoader.loadCopies('0058', 200);
+        User u = userWith(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS }, ids);
+        List<CheckRequestRewrite.Input> texts = new List<CheckRequestRewrite.Input>();
+        for (Id id : ids) {
+            CheckRequestRewrite.Input text = new CheckRequestRewrite.Input();
+            text.packetId = id;
+            text.version = 'plain';
+            text.rewrittenText = plain();
+            texts.add(text);
+        }
+        System.runAs(u) {
+            List<ApproveDocumentRequest.Input> requests = new List<ApproveDocumentRequest.Input>();
+            for (CheckRequestRewrite.Output checked : CheckRequestRewrite.check(texts)) {
+                ApproveDocumentRequest.Input request = new ApproveDocumentRequest.Input();
+                request.packetId = ids[requests.size()];
+                request.requestKey = checked.requestKey;
+                request.personWords = checked.approvalLine;
+                requests.add(request);
+            }
+            // A wrong line fails in its own position. A repeated packet is answered from its first position.
+            requests[50].personWords = 'yes';
+            requests[60] = requests[0];
+            Test.startTest();
+            Integer saves = Limits.getDmlStatements();
+            Integer queries = Limits.getQueries();
+            List<ApproveDocumentRequest.Output> results = ApproveDocumentRequest.approve(requests);
+            Assert.isTrue(Limits.getDmlStatements() - saves <= 3, 'One savepoint, one save of packets and one of log entries.');
+            Assert.isTrue(Limits.getQueries() - queries <= 6, 'Queries should not grow with the number of packets.');
+            Test.stopTest();
+            Assert.areEqual(200, results.size(), 'One result per input.');
+            for (Integer i = 0; i < 200; i++) {
+                Assert.areEqual(i != 50, results[i].ok, 'Position ' + i + ': ' + results[i].errorMessage);
+                Assert.areEqual(i != 50 && i != 60, results[i].changed, 'Position ' + i + ' changed');
+            }
+        }
+        Assert.areEqual(198, [SELECT COUNT() FROM Document_Check__c WHERE Rewrite_Used__c = TRUE WITH SYSTEM_MODE], 'One log entry for each packet approved.');
+    }
+
+    @IsTest
+    static void aRefusalNeverRepeatsUncheckedText() {
+        Id id = packet('HH-0058');
+        User u = writerUser(id);
+        FixedWriter writer = useFixedWriter();
+        // Each fails in another way: a word on the lists, a missing fact, a made-up marker.
+        writer.failures.addAll(new List<String>{ plain() + ' Bring a passport.', plain().replace('three', 'two'), plain() + '\n[tell the person zebra] Hello.' });
+        System.runAs(u) {
+            dmlAtStart = Limits.getDmlStatements();
+            GenerateRequestRewrite.Output result = generate(id, 'plain');
+            Assert.areEqual(GenerateRequestRewrite.NOT_PASSED, result.errorMessage, 'The message should be the same words every time.');
+            Assert.isTrue(result.checkFailures.contains('"passport"') && result.checkFailures.contains('[job-m1:a]'), 'The reasons should be kept for the tests: ' + result.checkFailures);
+            Assert.isNull(result.reviewText, 'No unchecked text should be returned.');
+
+            CheckRequestRewrite.Output checked = check(id, 'plain', plain() + ' Bring a passport.');
+            Assert.areEqual(CheckRequestRewrite.NOT_PASSED, checked.errorMessage, 'The check before saving should give fixed words too.');
+        }
+        for (String message : new List<String>{ GenerateRequestRewrite.NOT_PASSED, CheckRequestRewrite.NOT_PASSED }) {
+            for (String hidden : new List<String>{ '[', ']', 'passport', 'zebra', 'job-', 'locked' }) {
+                Assert.isFalse(message.contains(hidden), 'A person should not be shown: ' + hidden);
+            }
+        }
+    }
+
+    @IsTest
+    static void aWriterWhoCannotEditThePacketIsRefusedBeforeAnyModelCall() {
+        Id id = packet('HH-0058');
+        User u = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, TEMPLATE_USER });
+        DocumentTestUsers.share(new List<Id>{ id }, u.Id, 'Read');
+        FixedWriter writer = useFixedWriter();
+        System.runAs(u) {
+            Assert.areEqual(GenerateRequestRewrite.NO_EDIT, generate(id, 'plain').errorMessage, 'Read access is not enough to save a rewrite.');
+        }
+        Assert.areEqual(0, writer.calls, 'No model call should be spent.');
+    }
+
+    /** The two other ways a packet is shared. Each result is compared with whether Salesforce then lets the save through. */
+    @IsTest
+    static void accessThroughAGroupOrARoleCounts() {
+        Id id = packet('HH-0058');
+        List<String> staffWriter = new List<String>{ DocumentTestUsers.STAFF, TEMPLATE_USER };
+        User inGroup = DocumentTestUsers.create(staffWriter);
+        User worker = DocumentTestUsers.create(staffWriter);
+        User manager = DocumentTestUsers.create(staffWriter);
+        Group team = new Group(Name = 'Sample team', DeveloperName = 'Sample_Document_Team');
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            Database.insert(team, true, AccessLevel.SYSTEM_MODE);
+            Database.insert(new GroupMember(GroupId = team.Id, UserOrGroupId = inGroup.Id), true, AccessLevel.SYSTEM_MODE);
+            UserRole upper = new UserRole(Name = 'Sample manager');
+            Database.insert(upper, true, AccessLevel.SYSTEM_MODE);
+            UserRole lower = new UserRole(Name = 'Sample worker', ParentRoleId = upper.Id);
+            Database.insert(lower, true, AccessLevel.SYSTEM_MODE);
+            Database.update(new List<User>{ new User(Id = worker.Id, UserRoleId = lower.Id), new User(Id = manager.Id, UserRoleId = upper.Id) }, true, AccessLevel.SYSTEM_MODE);
+        }
+        useFixedWriter();
+
+        DocumentTestUsers.share(new List<Id>{ id }, worker.Id, 'Edit');
+        System.runAs(manager) {
+            dmlAtStart = Limits.getDmlStatements();
+            GenerateRequestRewrite.Output result = generate(id, 'plain');
+            Assert.isTrue(result.ok, 'A manager can change what a worker below them can: ' + result.errorMessage);
+        }
+        System.runAs(inGroup) {
+            Assert.isFalse(PacketAccess.canEdit(id), 'A share with someone else gives this person nothing.');
+        }
+        DocumentTestUsers.share(new List<Id>{ id }, team.Id, 'Edit');
+        System.runAs(inGroup) {
+            dmlAtStart = Limits.getDmlStatements();
+            GenerateRequestRewrite.Output result = generate(id, 'plain');
+            Assert.isTrue(result.ok, 'A share with the team lets its members save: ' + result.errorMessage);
         }
     }
 

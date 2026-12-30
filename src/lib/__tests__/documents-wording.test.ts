@@ -339,6 +339,24 @@ describe("verifyWording", () => {
     expect(rejected("0058", edit("0058", (t) => `${t}\n- anything from Friday`))).toBe(true);
   });
 
+  it("rejects one date dropped from a list of dates", () => {
+    // Only Lead asks for this list today, so the item is given a real program to put it in front of a household.
+    const items = itemsOf("0027").map((item) => ({
+      ...item,
+      programs: ["dc-liheap" as const],
+      parts: item.parts.map((part) => ({ ...part, programs: ["dc-liheap" as const] })),
+    }));
+    const { wording } = buildRequestTemplate({ stillNeeded: items });
+    expect(wording.items[0].text).toContain("30 Oct and 13 Nov 2026");
+    expect(verifyWording(items, wording).ok).toBe(true);
+    const change = (from: string, to: string) => ({
+      ...wording,
+      items: wording.items.map((w) => ({ ...w, text: w.text.replace(from, to) })),
+    });
+    expect(verifyWording(items, change("30 Oct and ", "")).ok).toBe(false);
+    expect(verifyWording(items, change("30 Oct", "23 Oct")).ok).toBe(false);
+  });
+
   it("rejects a missing or extra employer, person or form", () => {
     expect(rejected("0058", edit("0058", (t) => t.replace("Quillfeather Bakery", "work")))).toBe(true);
     expect(rejected("0107", edit("0107", (t) => t.replace("Marrowbone Print Shop", "Thistledown Grocers")))).toBe(true);

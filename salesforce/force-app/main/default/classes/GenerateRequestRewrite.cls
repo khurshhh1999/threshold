@@ -22,6 +22,8 @@ public with sharing class GenerateRequestRewrite {
     public static final String BAD_VERSION = 'Choose plain, spanish or short. Nothing was saved.';
     public static final String NOTHING_NEEDED = 'Nothing needs to be asked of the household. Lead is reference only. There is nothing to approve.';
     public static final String SERVICE_FAILED = 'The writing service is unavailable, over its limit, or refused access.' + USE_TEMPLATE;
+    public static final String NO_EDIT = 'You can see this packet but can\'t change it, so no rewrite was made. Ask for edit access to this packet.' + USE_TEMPLATE;
+    public static final String NOT_PASSED = 'The writing service was asked, but no version passed the fact check.' + USE_TEMPLATE;
     public static final String NO_TEXT = 'The writing service returned no text.' + USE_TEMPLATE;
 
     /** The one line that calls the model. Tests replace this class, so no test makes a live call. */
@@ -101,6 +103,11 @@ public with sharing class GenerateRequestRewrite {
             result.errorMessage = NOTHING_NEEDED;
             return;
         }
+        // Checked now, so no model call is spent on text that could not be saved.
+        if (!PacketAccess.canEdit(row.packetId)) {
+            result.errorMessage = NO_EDIT;
+            return;
+        }
         try {
             String passed = writeUntilItPasses(DocumentRewrites.locked(row.result, version), result);
             if (passed != null) {
@@ -138,7 +145,8 @@ public with sharing class GenerateRequestRewrite {
             }
             result.checkFailures += 'Attempt ' + result.generationCount + ': ' + failure + '\n';
         }
-        result.errorMessage = 'No version passed the check. ' + failure + USE_TEMPLATE + ' Every locked fact is required.';
+        // The reasons stay in checkFailures, which the agent can't see. They can quote unchecked words.
+        result.errorMessage = NOT_PASSED;
         return null;
     }
 
@@ -151,6 +159,9 @@ public with sharing class GenerateRequestRewrite {
         CheckRequestRewrite.Output checked = CheckRequestRewrite.check(new List<CheckRequestRewrite.Input>{ written })[0];
         result.ok = checked.ok;
         result.errorMessage = checked.errorMessage;
+        if (checked.checkFailure != null) {
+            result.checkFailures += 'Before saving: ' + checked.checkFailure + '\n';
+        }
         result.reviewText = checked.reviewText;
         result.requestKey = checked.requestKey;
         result.approvalLine = checked.approvalLine;

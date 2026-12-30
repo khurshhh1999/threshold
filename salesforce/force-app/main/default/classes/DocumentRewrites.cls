@@ -26,7 +26,7 @@ public with sharing class DocumentRewrites {
 
     /** A date and what the sentence says about it. A window has two dates, the rest have one. */
     public class LockedDate {
-        /** since: that day or later. window: from one day to another. by: that day at the latest. on: exactly that day. */
+        /** newest: the newest one is from that day or later. since: that day or later. window: from one day to another. by: that day at the latest. on: exactly that day. */
         public String relation;
         public List<String> english = new List<String>();
         public List<String> spanish = new List<String>();
@@ -44,6 +44,8 @@ public with sharing class DocumentRewrites {
         /** Names of glossary terms: papers and conditions. */
         public List<String> terms = new List<String>();
         public List<String> programs = new List<String>();
+        /** For "one paper or another": the two papers, each with its own dates, year and conditions. Empty for everything else. */
+        public List<Fact> choices = new List<Fact>();
     }
 
     public class Content {
@@ -153,13 +155,41 @@ public with sharing class DocumentRewrites {
     }
 
     /**
-     * Reads the dates, numbers, papers and conditions from the checker's own
-     * sentence. If any word is left over, there is a fact here this class
-     * can't lock, so no rewrite is allowed.
+     * Reads one fact. "If someone has income: a stub ..., or a letter ..."
+     * holds two papers, so each is read into its own choice and a date can't
+     * later be checked against the wrong paper.
      */
     private static void readFacts(Fact fact) {
-        String rest = withFullDates(fact.wanted);
+        Integer introEnd = fact.wanted.lastIndexOf(': ') + 1;
+        List<String> papers = fact.wanted.substring(introEnd).split(', or ');
+        if (papers.size() == 1) {
+            readSentence(fact, fact.wanted);
+            return;
+        }
+        if (papers.size() > 2) {
+            throw new RewriteException(CANNOT_LOCK);
+        }
+        // The words before the colon cover both papers.
+        readSentence(fact, fact.wanted.substring(0, introEnd));
+        for (String paper : papers) {
+            Fact choice = new Fact();
+            choice.wanted = paper;
+            readSentence(choice, paper);
+            fact.choices.add(choice);
+        }
+    }
+
+    /**
+     * Reads the dates, numbers, papers and conditions from the checker's own
+     * words. If any word is left over, there is a fact here this class can't
+     * lock, so no rewrite is allowed.
+     */
+    private static void readSentence(Fact fact, String sentence) {
+        String rest = withFullDates(sentence);
         rest = readDates(fact, 'window', 'from (' + PRINTED_DATE + ') to (' + PRINTED_DATE + ')', rest);
+        // Puts "the newest" beside its date, so the two are read as one fact. "Paid" is read below.
+        rest = rest.replace('the newest paid on or after ', 'paid, the newest since ');
+        rest = readDates(fact, 'newest', 'the newest since (' + PRINTED_DATE + ')', rest);
         rest = readDates(fact, 'since', 'on or after (' + PRINTED_DATE + ')', rest);
         rest = readDates(fact, 'since', '(' + PRINTED_DATE + ') or later', rest);
         rest = readDates(fact, 'by', 'by (' + PRINTED_DATE + ')', rest);
@@ -196,18 +226,32 @@ public with sharing class DocumentRewrites {
         }
     }
 
-    /** "13 Nov and 27 Nov 2026" names a year once. Each date is given its own, so none is missed. */
+    /**
+     * "13 Nov and 27 Nov 2026" names a year once. Each date is given its own,
+     * so none is missed. Reads the words from last to first, keeps the last
+     * year seen, and adds it after a day and month that have none.
+     */
     private static String withFullDates(String sentence) {
-        String full = sentence;
-        Pattern shortDate = Pattern.compile('(\\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec))((?:,| and) [^;]*?)(\\d{4})');
-        Integer passes = 0;
-        Matcher m = shortDate.matcher(full);
-        while (m.find() && passes < 20) {
-            full = full.substring(0, m.start()) + m.group(1) + ' ' + m.group(3) + m.group(2) + m.group(3) + full.substring(m.end());
-            m = shortDate.matcher(full);
-            passes++;
+        List<String> words = sentence.split(' ');
+        String year = null;
+        for (Integer i = words.size() - 1; i > 0; i--) {
+            if (startsWithYear(words[i])) {
+                year = words[i].left(4);
+                continue;
+            }
+            String month = words[i].removeEnd(',');
+            Boolean isDayAndMonth = DocumentGlossary.MONTHS.contains(month) && words[i - 1].isNumeric();
+            Boolean hasItsYear = i + 1 < words.size() && startsWithYear(words[i + 1]);
+            if (isDayAndMonth && !hasItsYear && year != null) {
+                String comma = words[i].endsWith(',') ? ',' : '';
+                words[i] = month + ' ' + year + comma;
+            }
         }
-        return full;
+        return String.join(words, ' ');
+    }
+
+    private static Boolean startsWithYear(String word) {
+        return word.length() >= 4 && word.left(4).isNumeric();
     }
 
     private static String readDates(Fact fact, String relation, String expression, String sentence) {
@@ -274,14 +318,6 @@ public with sharing class DocumentRewrites {
         return (inSpanish ? 'Esto es para ' : 'This is for ') + all + '.';
     }
 
-    /** One pay stub or several, as the checker's sentence says it. */
-    private static List<String> payStubPhrases(Fact fact, Boolean inSpanish) {
-        if (fact.wanted.contains('pay stubs')) {
-            return new List<String>{ inSpanish ? 'recibos de sueldo' : 'pay stubs' };
-        }
-        return new List<String>{ inSpanish ? 'recibo de sueldo' : 'pay stub' };
-    }
-
     private static List<List<String>> phraseLists(Fact fact, Boolean inSpanish) {
         List<List<String>> phrases = new List<List<String>>();
         for (Integer n : fact.counts) {
@@ -291,16 +327,28 @@ public with sharing class DocumentRewrites {
             phrases.add(new List<String>{ String.valueOf(year) });
         }
         for (String name : fact.terms) {
-            phrases.add(name == 'pay stub' ? payStubPhrases(fact, inSpanish) : DocumentGlossary.byName(name).phrases(inSpanish));
+            List<String> all = DocumentGlossary.byName(name).phrases(inSpanish);
+            // Pay stubs have many names. The template is given one, so its wording stays steady.
+            phrases.add(name.startsWith('pay stub') ? new List<String>{ all[0] } : all);
         }
         for (LockedDate day : fact.dates) {
             phrases.add(datePhrases(day, inSpanish));
+        }
+        if (!fact.choices.isEmpty()) {
+            phrases.addAll(phraseLists(fact.choices[0], inSpanish));
+            phrases.add(new List<String>{ inSpanish ? 'o' : 'or' });
+            phrases.addAll(phraseLists(fact.choices[1], inSpanish));
         }
         return phrases;
     }
 
     private static List<String> datePhrases(LockedDate day, Boolean inSpanish) {
         String first = inSpanish ? day.spanish[0] : day.english[0];
+        if (day.relation == 'newest') {
+            return inSpanish
+                ? new List<String>{ 'el más reciente con fecha de pago el ' + first + ' o después', 'el último pagado el ' + first + ' o después' }
+                : new List<String>{ 'the newest paid on or after ' + first };
+        }
         if (day.relation == 'since') {
             return inSpanish
                 ? new List<String>{ 'el ' + first + ' o después', 'a partir del ' + first }
@@ -318,7 +366,7 @@ public with sharing class DocumentRewrites {
     // ------------------------------------------------------------------
     // 3. The check
 
-    /** Null when every fact is there and nothing recognised was added. Otherwise the first thing that is wrong. */
+    /** Null when every fact is there and nothing on the lists of words was added. Otherwise the first thing that is wrong. */
     public static String validate(Content content, String text) {
         if (content.items.isEmpty()) {
             return 'Nothing needs to be asked of the household. Lead is reference only. There is nothing to approve.';
@@ -333,7 +381,7 @@ public with sharing class DocumentRewrites {
         if (text.length() > MAX_TEXT) {
             return 'The rewrite is longer than ' + MAX_TEXT + ' characters.';
         }
-        if (Pattern.compile('[^A-Za-z0-9áéíóúüñÁÉÍÓÚÜÑ¿ .,;:()\'"\u2018\u2019\u201C\u201D&\\r\\n-]').matcher(cleaned).find()) {
+        if (Pattern.compile('[^A-Za-z0-9áéíóúüñÁÉÍÓÚÜÑ .,;:()\'"\u2018\u2019\u201C\u201D&\\r\\n-]').matcher(cleaned).find()) {
             return 'The rewrite uses a symbol that is not plain writing, such as a currency sign, a bracket or an exclamation mark.';
         }
         String send = content.version == 'spanish' ? SEND_ES : SEND;
@@ -353,7 +401,7 @@ public with sharing class DocumentRewrites {
         }
         // Words before the first marker belong to no item, so they may hold no facts at all.
         String opening = blocks.get('');
-        failure = opening == '' ? null : additionFailure(new Fact(), DocumentGlossary.fold(opening), opening);
+        failure = opening == '' ? null : additionFailure(new List<String>(), DocumentGlossary.fold(opening), opening, content.version == 'spanish');
         return failure == null ? null : 'Before the first item: ' + failure;
     }
 
@@ -410,6 +458,21 @@ public with sharing class DocumentRewrites {
         return blocks;
     }
 
+    /** One block while it is being checked. Each fact found is crossed off `left`. The first problem is kept in `failure`. */
+    private class Reading {
+        public String left;
+        public String failure;
+
+        public Reading(String text) {
+            this.left = text;
+        }
+
+        /** Crosses off one mention. */
+        public void crossOff(Integer start, Integer finish) {
+            left = left.substring(0, start) + DONE + left.substring(finish);
+        }
+    }
+
     /**
      * Looks for each locked fact in one block and crosses it off when found.
      * Whatever is left then goes to additionFailure. The employer goes first,
@@ -417,67 +480,163 @@ public with sharing class DocumentRewrites {
      */
     private static String blockFailure(Fact fact, String block, String version) {
         Boolean inSpanish = version == 'spanish';
-        String left = DocumentGlossary.fold(block);
+        Reading reading = new Reading(DocumentGlossary.fold(block));
         if (fact.employer != null) {
-            Matcher employer = Pattern.compile('(?<![A-Za-z0-9])' + Pattern.quote(fact.employer) + '(?![A-Za-z0-9])').matcher(left);
+            Matcher employer = Pattern.compile('(?<![A-Za-z0-9])' + Pattern.quote(fact.employer) + '(?![A-Za-z0-9])').matcher(reading.left);
             if (!employer.find()) {
                 return 'the exact employer name is missing or changed.';
             }
-            left = employer.replaceAll(DONE);
+            reading.left = employer.replaceAll(DONE);
         }
+        crossOffFacts(reading, fact, inSpanish);
+        crossOffPrograms(reading, fact, version);
+        if (reading.failure != null) {
+            return reading.failure;
+        }
+        return fact.choices.isEmpty()
+            ? additionFailure(fact.terms, reading.left, block, inSpanish)
+            : choiceFailure(fact, reading.left, block, inSpanish);
+    }
+
+    private static void crossOffFacts(Reading reading, Fact fact, Boolean inSpanish) {
         for (LockedDate day : fact.dates) {
-            Matcher found = DocumentGlossary.words(dateExpression(day, inSpanish), left);
-            if (!found.find()) {
-                return 'the locked date is missing or changed. Write it as "' + datePhrases(day, inSpanish)[0] + '".';
-            }
-            left = found.replaceAll(DONE);
+            crossOffDate(reading, day, inSpanish);
         }
         for (Integer year : fact.years) {
-            Matcher found = DocumentGlossary.words(String.valueOf(year), left);
-            if (!found.find()) {
-                return 'the locked year ' + year + ' is missing or changed.';
+            Matcher found = DocumentGlossary.words(String.valueOf(year), reading.left);
+            if (found.find()) {
+                reading.left = found.replaceAll(DONE);
+            } else if (reading.failure == null) {
+                reading.failure = 'the locked year ' + year + ' is missing or changed.';
             }
-            left = found.replaceAll(DONE);
         }
         for (Integer n : fact.counts) {
-            String numeral = (inSpanish ? DocumentGlossary.NUMBERS_ES[n] : DocumentGlossary.NUMBERS[n]) + '|' + n;
-            // The number has to count the paper: at most five words between them, and no punctuation.
-            Matcher counted = DocumentGlossary.words('(?:' + numeral + ')(?=(?: +[A-Za-z_-]+){0,5} +(?:' + paperExpression(fact, inSpanish) + '))', left);
-            if (!counted.find()) {
-                return 'the locked count ' + n + ' is missing or changed. Put it just before the paper it counts.';
-            }
-            left = DocumentGlossary.words(numeral, left).replaceAll(DONE);
+            crossOffCount(reading, n, fact, inSpanish);
         }
         for (String name : fact.terms) {
             DocumentGlossary.Term term = DocumentGlossary.byName(name);
-            // Each fact uses up one mention, so "most recent" can't stand for "the newest" as well.
-            Matcher found = DocumentGlossary.words(term.expression(inSpanish), left);
-            if (!found.find()) {
-                return 'the ' + term.kind + ' is missing: ' + name + '. Say it with words such as "' + term.phrases(inSpanish)[0] + '".';
+            Matcher found = DocumentGlossary.words(term.expression(inSpanish), reading.left);
+            if (found.find()) {
+                // Each fact uses up one mention, so one word can't stand for two facts.
+                reading.crossOff(found.start(), found.end());
+            } else if (reading.failure == null) {
+                reading.failure = 'the ' + term.kind + ' is missing: ' + name + '. Say it with words such as "' + term.phrases(inSpanish)[0] + '".';
             }
-            left = left.substring(0, found.start()) + DONE + left.substring(found.end());
         }
-        // Short may leave out which programs want the papers. The others may not.
-        for (String program : fact.programs) {
-            Matcher found = DocumentGlossary.words(DocumentGlossary.byName(program).expression(inSpanish), left);
-            if (!found.find() && version != 'short') {
-                return 'a program that wants this is missing: ' + DocumentGlossary.byName(program).phrases(inSpanish)[0] + '.';
-            }
-            left = found.replaceAll(DONE);
-        }
-        return additionFailure(fact, left, block);
     }
 
-    /** The paper names a count may stand in front of. */
-    private static String paperExpression(Fact fact, Boolean inSpanish) {
+    private static void crossOffDate(Reading reading, LockedDate day, Boolean inSpanish) {
+        String expression = dateExpression(day, inSpanish);
+        if (day.relation == 'newest') {
+            // "The newest" has to come just before its date. Only those two are crossed off, not the words between them.
+            Matcher newest = DocumentGlossary.words(DocumentGlossary.newestThen(expression, inSpanish), reading.left);
+            if (newest.find()) {
+                String wordsBetween = newest.group(2);
+                reading.left = reading.left.substring(0, newest.start()) + DONE + wordsBetween + DONE + reading.left.substring(newest.end());
+                return;
+            }
+        } else {
+            Matcher found = DocumentGlossary.words(expression, reading.left);
+            if (found.find()) {
+                reading.left = found.replaceAll(DONE);
+                return;
+            }
+        }
+        if (reading.failure == null) {
+            reading.failure = 'the locked date is missing or changed. Write it as "' + datePhrases(day, inSpanish)[0] + '".';
+        }
+    }
+
+    /**
+     * The number has to count the paper. Between the two there may be only this
+     * fact's own conditions, as in "three most recent pay stubs", or the
+     * employer. So "three copies of your pay stubs" is refused. The number is
+     * crossed off there and nowhere else.
+     */
+    private static void crossOffCount(Reading reading, Integer n, Fact fact, Boolean inSpanish) {
+        String count = (inSpanish ? DocumentGlossary.NUMBERS_ES[n] : DocumentGlossary.NUMBERS[n]) + '|' + n;
         List<String> papers = new List<String>();
+        List<String> mayComeBetween = new List<String>{ '_' };
         for (String name : fact.terms) {
             DocumentGlossary.Term term = DocumentGlossary.byName(name);
             if (term.kind == 'paper') {
                 papers.add(term.expression(inSpanish));
+            } else {
+                mayComeBetween.add(term.expression(inSpanish));
             }
         }
-        return String.join(papers, '|');
+        // Group 1 is the number.
+        String expression = '(' + count + ')(?:[ ,]+(?:' + String.join(mayComeBetween, '|') + '))*[ ,]+(?:' + String.join(papers, '|') + ')';
+        Matcher found = DocumentGlossary.words(expression, reading.left);
+        if (found.find()) {
+            reading.crossOff(found.start(1), found.end(1));
+        } else if (reading.failure == null) {
+            reading.failure = 'the locked count ' + n + ' is missing or changed. Put it just before the paper it counts.';
+        }
+    }
+
+    /** Short may leave out which programs want the papers. The others may not. */
+    private static void crossOffPrograms(Reading reading, Fact fact, String version) {
+        Boolean inSpanish = version == 'spanish';
+        for (String program : fact.programs) {
+            Matcher found = DocumentGlossary.words(DocumentGlossary.byName(program).expression(inSpanish), reading.left);
+            if (found.find()) {
+                reading.left = found.replaceAll(DONE);
+            } else if (version != 'short' && reading.failure == null) {
+                reading.failure = 'a program that wants this is missing: ' + DocumentGlossary.byName(program).phrases(inSpanish)[0] + '.';
+            }
+        }
+    }
+
+    /**
+     * For "one paper or another". The text has to hold an "or" with the whole
+     * of one paper on one side of it, and the whole of the other on the other
+     * side: its name, its dates, its year and its conditions. Either paper may
+     * come first.
+     */
+    private static String choiceFailure(Fact fact, String left, String block, Boolean inSpanish) {
+        Fact first = fact.choices[0];
+        Fact second = fact.choices[1];
+
+        // The whole block first, so a fact that is missing or added is named.
+        Reading whole = new Reading(left);
+        crossOffFacts(whole, first, inSpanish);
+        crossOffFacts(whole, second, inSpanish);
+        if (whole.failure != null) {
+            return whole.failure;
+        }
+        List<String> allTerms = new List<String>(fact.terms);
+        allTerms.addAll(first.terms);
+        allTerms.addAll(second.terms);
+        String added = additionFailure(allTerms, whole.left, block, inSpanish);
+        if (added != null) {
+            return added;
+        }
+
+        // The "and" in a list of programs joins no papers. The programs are crossed off, so it stands between two marks.
+        String papers = left.replaceAll('_[ ,]+(?:and|y)[ ]+_', '_');
+        Matcher orWord = DocumentGlossary.words(inSpanish ? 'o|u' : 'or', papers);
+        while (orWord.find()) {
+            String before = papers.substring(0, orWord.start());
+            String after = papers.substring(orWord.end());
+            if (holdsOnePaper(first, before, inSpanish) && holdsOnePaper(second, after, inSpanish)) {
+                return null;
+            }
+            if (holdsOnePaper(second, before, inSpanish) && holdsOnePaper(first, after, inSpanish)) {
+                return null;
+            }
+        }
+        return 'this is a choice of two papers. Write "' + (inSpanish ? 'o' : 'or') + '" between them, never "and", and keep each paper\'s dates, year and conditions beside that paper.';
+    }
+
+    /** True when these words hold everything about this paper, nothing about the other one, and no "and". */
+    private static Boolean holdsOnePaper(Fact paper, String words, Boolean inSpanish) {
+        Reading reading = new Reading(words);
+        crossOffFacts(reading, paper, inSpanish);
+        if (reading.failure != null || DocumentGlossary.wordsInside('and|plus|also|y|e|ademas|tambien', reading.left).find()) {
+            return false;
+        }
+        return additionFailure(paper.terms, reading.left, words, inSpanish) == null;
     }
 
     /** The date with the words that say how it applies, so "on or after" can't become "on" or "before". */
@@ -487,7 +646,7 @@ public with sharing class DocumentRewrites {
             dates.add(inSpanish ? '(?:' + day.spanish[i] + '|' + day.english[i] + ')' : day.english[i]);
         }
         String first = dates[0];
-        if (day.relation == 'since') {
+        if (day.relation == 'since' || day.relation == 'newest') {
             return inSpanish
                 ? '(?:a partir del?|desde el) (?:dia )?' + first + '|' + first + ',? o (?:despues|posterior|mas tarde|en una fecha posterior|una fecha posterior)'
                 : 'on or after ' + first + '|' + first + ',? or later';
@@ -506,40 +665,64 @@ public with sharing class DocumentRewrites {
     }
 
     /**
-     * What is left after the locked facts are crossed off may hold no other
-     * fact this class can recognise. `block` is the same words with their
-     * accents, which Spanish needs to tell "will" endings from other words.
+     * What is left after the locked facts are crossed off may hold no fact and
+     * no word from the glossary's lists. A word that is on no list gets
+     * through. `block` is the same words with their accents, which Spanish
+     * needs to tell "will" endings from other words.
      */
-    private static String additionFailure(Fact fact, String left, String block) {
-        for (String name : fact.terms) {
-            left = DocumentGlossary.words(DocumentGlossary.byName(name).expressionWithShorterWords(), left).replaceAll(DONE);
+    private static String additionFailure(List<String> lockedTerms, String left, String block, Boolean inSpanish) {
+        // A locked paper or condition may be mentioned again, and a few plain words change nothing.
+        for (DocumentGlossary.Term term : DocumentGlossary.TERMS) {
+            if (term.mayBeAdded || lockedTerms.contains(term.name)) {
+                left = DocumentGlossary.words(term.expressionWithShorterWords(), left).replaceAll(DONE);
+            }
         }
         for (DocumentGlossary.Term term : DocumentGlossary.TERMS) {
-            if (!term.mayBeAdded && DocumentGlossary.words(term.expressionInBoth(), left).find()) {
+            if (DocumentGlossary.wordsInside(term.expressionInBoth(), left).find()) {
                 return 'it adds a ' + term.kind + ' that is not locked here: ' + term.name + '.';
             }
         }
-        for (String reason : DocumentGlossary.NOT_ALLOWED.keySet()) {
-            Matcher found = DocumentGlossary.words(DocumentGlossary.NOT_ALLOWED.get(reason), left);
-            if (found.find()) {
-                return 'it adds ' + reason + ': "' + found.group() + '".';
-            }
+        String notAllowed = DocumentGlossary.wordNotAllowed(left);
+        if (notAllowed != null) {
+            return 'it adds ' + notAllowed + '.';
         }
-        // Spanish says "will" with an ending: recibirá, aprobarán, daremos.
-        if (Pattern.compile('\\p{L}(?:rá|rán|ré|[aei]remos)(?!\\p{L})').matcher(block.toLowerCase()).find()) {
+        // Spanish says "will" with an ending: recibirá, tendrás, aprobarán, daremos.
+        if (Pattern.compile('\\p{L}(?:rá|rás|rán|ré|réis|remos)(?!\\p{L})').matcher(block.toLowerCase()).find()) {
             return 'it adds a promise about the future.';
         }
         if (Pattern.compile('[A-Za-z0-9]\\.[A-Za-z0-9]').matcher(left).find()) {
             return 'it adds a web address, or has no space after a full stop.';
         }
-        if (Pattern.compile('\\d').matcher(left).find() || DocumentGlossary.words(NUMBER_WORDS, left).find()) {
+        if (Pattern.compile('\\d').matcher(left).find() || DocumentGlossary.wordsInside(NUMBER_WORDS, left).find()) {
             return 'it adds or changes a number, a date or a year.';
         }
-        // A capital letter is expected only where a sentence starts.
-        if (Pattern.compile('[^.:?\\s][ \\t]+[("\']*[A-Z][A-Za-z]+').matcher(left).find()) {
+        // The locked employer is crossed off, so "from" may lead only to that mark, "you" or "your".
+        if (DocumentGlossary.wordsInside('from +(?!your?(?![a-z]))[a-z]+', left).find()) {
+            return 'it says a paper comes from somewhere that is not locked here.';
+        }
+        if (hasCapitalInsideASentence(left)) {
             return 'it adds a name, or a capital letter in the middle of a sentence.';
         }
+        if (DocumentGlossary.isMostlyInTheOtherLanguage(left, inSpanish)) {
+            return 'it is mostly in the wrong language.';
+        }
         return null;
+    }
+
+    /** A capital letter is expected only where a sentence or a line starts. Anywhere else it may be a name. */
+    private static Boolean hasCapitalInsideASentence(String left) {
+        for (String line : left.split('\\r?\\n')) {
+            Boolean sentenceStarts = true;
+            for (String word : line.trim().split('\\s+')) {
+                String letters = word.replaceAll('[^A-Za-z]', '');
+                Boolean hasCapital = letters.length() > 1 && letters.left(1).isAllUpperCase();
+                if (hasCapital && !sentenceStarts) {
+                    return true;
+                }
+                sentenceStarts = word.endsWith('.') || word.endsWith(':');
+            }
+        }
+        return false;
     }
 
     /** The words the household would read. Markers are only for the check. */

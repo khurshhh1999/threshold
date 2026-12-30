@@ -789,6 +789,40 @@ private class DocumentActionsTest {
         Assert.isTrue(checkHeap < Limits.getLimitHeapSize() / 2, 'check used ' + checkHeap + ' bytes of heap');
     }
 
+    /** A caseworker's action or a removed paper changes what is asked for, on the same review date. */
+    @IsTest
+    static void changedAnswersOrPapersEndADraftAndAnApproval() {
+        Map<String, Id> ids = packetIds();
+        Id packetId = ids.get('0107');
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ packetId }, approver.Id, 'Edit');
+        List<String> raw = new List<String>{ packetId };
+        Id paperId = [SELECT Id FROM Household_Document__c WHERE Packet__c = :packetId AND Paper_Key__c = '0107-m1-b-stub-2026-12-11' WITH SYSTEM_MODE].Id;
+        List<ApproveDocumentRequest.Input> reviewed;
+        System.runAs(approver) {
+            reviewed = reviewedRequests(raw);
+        }
+
+        // An answer changes after the draft was read: a caseworker fills in the gross pay the reading missed.
+        Database.insert(new Document_Value__c(Document__c = paperId, Field__c = 'gross', Text_Value__c = '146500', Reason__c = 'Read from the paper', Action__c = 'correct_value', Confidence__c = 1, Set_By__c = 'Caseworker'), true, AccessLevel.SYSTEM_MODE);
+        System.runAs(approver) {
+            Assert.areEqual(ApproveDocumentRequest.CHANGED_SINCE, ApproveDocumentRequest.approve(reviewed)[0].errorMessage, 'The draft that was read asks for something else now.');
+            Assert.areEqual('Not approved', statusOf(packetId));
+            reviewed = reviewedRequests(raw);
+            Assert.isTrue(ApproveDocumentRequest.approve(reviewed)[0].changed, 'A new draft can be approved.');
+            Assert.isFalse(CheckHouseholdDocuments.check(checkRequests(raw))[0].summary.contains('that approval is out of date'), 'Nothing has changed since.');
+        }
+
+        // A paper changes after the approval.
+        Database.delete([SELECT Id FROM Household_Document__c WHERE Packet__c = :packetId AND Paper_Key__c = '0107-m1-a-stub-2026-12-11' WITH SYSTEM_MODE], true, AccessLevel.SYSTEM_MODE);
+        System.runAs(approver) {
+            String summary = CheckHouseholdDocuments.check(checkRequests(raw))[0].summary;
+            Assert.isTrue(summary.contains('that approval is out of date'), summary);
+            Assert.areEqual(ApproveDocumentRequest.CHANGED_SINCE, ApproveDocumentRequest.approve(reviewed)[0].errorMessage, 'The old line approves nothing now.');
+        }
+        Assert.areEqual(1, logCount(), 'Only the approval that was given is logged.');
+    }
+
     private static void setReviewDate(List<Id> packetIds, Date reviewDate) {
         List<Household_Packet__c> packets = new List<Household_Packet__c>();
         for (Id packetId : packetIds) {

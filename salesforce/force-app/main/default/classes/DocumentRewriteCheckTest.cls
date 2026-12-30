@@ -438,6 +438,176 @@ private class DocumentRewriteCheckTest {
     }
 
     // ------------------------------------------------------------------
+    // Holes an independent review found. Each text here is the reviewer's own.
+
+    /** The plain request with one more sentence in its item. */
+    private static String plainWith(String extra) {
+        return plain().replace('\n', ' ' + extra + '\n');
+    }
+
+    private static String spanishWith(String extra) {
+        return spanish().replace('\n', ' ' + extra + '\n');
+    }
+
+    @IsTest
+    static void aHyphenDoesNotHideAWord() {
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        for (String extra : new List<String>{
+            'You are pre-approved.', 'There is a twenty-five-dollar charge.', 'Bring them by mid-December.', 'You have a two-week limit.',
+            'It is non-refundable. Use the toll-free line.', 'Bring your tax-return too.', 'You have a week-long limit.',
+            'Sign up on our web-site.', 'This is a next-day deadline-bound request.'
+        }) {
+            refuses(content, plainWith(extra), 'a hyphen beside a word on the lists');
+        }
+        refuses(content, 'Good news. You are pre-approved.\n' + plain(), 'the same before the first item');
+        refuses(facts('0058', 'spanish'), spanishWith('Usted está pre-aprobado.'), 'the same in Spanish');
+        // A word that must be there still can't be found inside a longer one.
+        refusesChange(content, plain(), 'in a row', 'that are non-consecutive', '"non-consecutive" is not "consecutive"');
+    }
+
+    @IsTest
+    static void aHyphenAloneIsEnoughToRefuse() {
+        // Nothing else in these texts is on a list, so only the hyphen rule can refuse them.
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        for (String word : new List<String>{ 'pre-approved', 'mid-December', 'week-long', 'twenty-odd', 'tax-like', 'non-consecutive' }) {
+            refuses(content, plainWith('They look ' + word + '.'), 'only the word with a hyphen');
+        }
+    }
+
+    @IsTest
+    static void datesYearAndConditionsStayWithTheirPaper() {
+        DocumentRewrites.Content content = facts('0167', 'plain');
+        String noIncome = incomeOrNone().substring(incomeOrNone().indexOf('[income-or-zero#2]'));
+        refuses(content, '[income-or-zero] If someone has income, please send a 2026 pay stub dated 17 Sep 2026 or later, or a Social Security award letter for every payday from 16 Nov 2026 to 15 Dec 2026. This is for energy bill help.\n' + noIncome, 'every date and condition on the wrong paper');
+        refusesChange(content, incomeOrNone(), 'a pay stub for every payday from 16 Nov 2026 to 15 Dec 2026, or a 2026 Social Security award letter dated 17 Sep 2026 or later', 'a 2026 pay stub for every payday from 16 Nov 2026 to 15 Dec 2026, or a Social Security award letter dated 17 Sep 2026 or later', 'only the year moved');
+        refusesChange(content, incomeOrNone(), 'a pay stub for every payday from 16 Nov 2026 to 15 Dec 2026, or a 2026 Social Security award letter dated 17 Sep 2026 or later', 'a pay stub from 16 Nov 2026 to 15 Dec 2026, or a 2026 Social Security award letter for every payday dated 17 Sep 2026 or later', 'only "every payday" moved');
+
+        // Either paper may come first, as in a text the template wrote in a live run.
+        accepts(content, '[income-or-zero] If someone has income, please send a 2026 Social Security award letter dated 17 Sep 2026 or later, or a pay stub for every payday from 16 Nov 2026 to 15 Dec 2026. This is for energy bill help.\n' + noIncome);
+        DocumentRewrites.Content inSpanish = facts('0167', 'spanish');
+        refusesChange(inSpanish, incomeOrNoneSpanish(), 'por cada día de pago del 16 de noviembre de 2026 al 15 de diciembre de 2026, o una carta de concesión del Seguro Social de 2026 con fecha del 17 de septiembre de 2026 o después', 'de 2026 con fecha del 17 de septiembre de 2026 o después, o una carta de concesión del Seguro Social por cada día de pago del 16 de noviembre de 2026 al 15 de diciembre de 2026', 'the same swap in Spanish');
+    }
+
+    @IsTest
+    static void aChoiceOfPapersStaysAChoice() {
+        DocumentRewrites.Content content = facts('0167', 'plain');
+        refusesChange(content, incomeOrNone(), 'or a 2026 Social Security award letter dated 17 Sep 2026 or later.', 'and a 2026 Social Security award letter dated 17 Sep 2026 or later, whether or not you still work.', 'both papers, with an "or" somewhere else');
+        refusesChange(content, incomeOrNone(), ', or a 2026', ', or better, also a 2026', 'an "or" that still asks for both');
+        refusesChange(facts('0167', 'spanish'), incomeOrNoneSpanish(), ', o una carta', ' y una carta', 'both papers in Spanish');
+    }
+
+    @IsTest
+    static void theNewestStaysWithItsDate() {
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        refusesChange(content, plain(), 'the newest paid on or after 16 Nov 2026', 'all recent and paid on or after 16 Nov 2026', 'two words for recent, and no newest');
+        refuses(content, '[job-m1:a] Please bring three recent pay stubs in a row from Quillfeather Bakery. Each of the latest three is paid on or after 16 Nov 2026. This is for energy bill help, home energy upgrades and community solar.\n' + DocumentRewrites.SEND, 'the date on all three');
+        refusesChange(facts('0058', 'spanish'), spanish(), 'el último pagado', 'todos recientes y pagados', 'the date on all three in Spanish');
+        refuses(facts('0058', 'short'), '[job-m1:a] Quillfeather Bakery: 3 recent consecutive pay stubs, all recent, paid on or after 16 Nov 2026.\n' + DocumentRewrites.SEND, 'the same in the short version');
+    }
+
+    /** Texts the template wrote in live runs, which a person approved or could have. */
+    @IsTest
+    static void textsFromLiveRunsStillPass() {
+        DocumentRewrites.Content content = facts('0058', 'spanish');
+        accepts(content, '[job-m1:a] Por favor, entregue tres recibos de sueldo consecutivos más recientes de Quillfeather Bakery, el más reciente con fecha de pago el 16 de noviembre de 2026 o después. Esto es para ayuda con la factura de energía, mejoras de energía del hogar y energía solar comunitaria.\n' + DocumentRewrites.SEND_ES);
+        accepts(content, '[job-m1:a] Tres recibos de sueldo consecutivos más recientes de Quillfeather Bakery, con el más reciente con fecha de pago el 16 de noviembre de 2026 o después. Esto es para ayuda con la factura de energía, mejoras de energía del hogar y energía solar comunitaria.\n' + DocumentRewrites.SEND_ES);
+        accepts(facts('0058', 'short'), '[job-m1:a] Quillfeather Bakery. Three consecutive most recent pay stubs, with the newest paid on or after 16 Nov 2026. This is for energy bill help, home energy upgrades and community solar.\n' + DocumentRewrites.SEND);
+
+        String noIncome = incomeOrNoneSpanish().substring(incomeOrNoneSpanish().indexOf('[income-or-zero#2]'));
+        accepts(facts('0167', 'spanish'), '[income-or-zero] Por favor, entregue un recibo de sueldo por cada día de pago si alguien tiene ingresos, fechado del 16 de noviembre de 2026 al 15 de diciembre de 2026, o una carta de concesión del Seguro Social de 2026, fechada el 17 de septiembre de 2026 o después. Esto es para ayuda con la factura de energía.\n' + noIncome);
+        String otherForms = affidavitSpanish().substring(affidavitSpanish().indexOf('[income-or-zero#2]'));
+        accepts(facts('0081', 'spanish'), '[income-or-zero] Por favor, entregue una carta de adjudicación del Seguro Social de 2026, fechada el 17 de septiembre de 2026 o después, o un recibo de sueldo por cada día de pago del 16 de noviembre de 2026 al 15 de diciembre de 2026 si alguna persona en su hogar tiene ingresos. Esto es para ayuda con la factura de energía, mejoras de energía del hogar y energía solar comunitaria.\n' + otherForms);
+    }
+
+    @IsTest
+    static void moreAdditionsInEnglishAreRefused() {
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        for (String extra : new List<String>{
+            'Also bring your identification and immigration papers.', 'Bring your tax papers and your id too.',
+            'Please bring them this weekend.', 'Bring them by the end of the year.', 'If you miss this, your case stops.',
+            'A small payment is needed.', 'You have been selected for help.', 'You are now auto-enrolled.',
+            'Or take a photo and send it by text message.', 'Bring sixty copies.', 'Bring seventy copies.', 'Bring eighty copies.', 'Bring ninety copies.',
+            'Dr. Lopez can help.', 'Or from larkspur linen service.', 'Or from riverside foods.'
+        }) {
+            refuses(content, plainWith(extra), 'added to the item');
+        }
+        DocumentModel.HouseholdCheck c = sample('0058');
+        c.replyBy = Date.newInstance(2026, 12, 30);
+        DocumentRewrites.Content withReply = DocumentRewrites.locked(c, 'plain');
+        accepts(withReply, plain() + '\n[reply] Reply by 30 Dec 2026.');
+        refuses(withReply, plain() + '\n[reply] Reply by 30 Dec 2026 or your case stops.', 'a warning beside the reply date');
+    }
+
+    @IsTest
+    static void moreAdditionsInSpanishAreRefused() {
+        DocumentRewrites.Content content = facts('0058', 'spanish');
+        for (String extra : new List<String>{
+            'Traiga también su identificación y sus papeles de inmigración.', 'Tráigalos esta noche.', 'Hay un cargo pequeño.',
+            'Usted ya fue seleccionado.', 'Vamos a darle la ayuda.', 'Tendrás la ayuda.', 'También puede mandar una foto por mensaje de texto.',
+            'Traiga sesenta copias.', 'Tráigalos antes de fin de año.', 'La Dra. Lopez puede ayudar.', 'Si no, su caso termina.'
+        }) {
+            refuses(content, spanishWith(extra), 'added to the item');
+        }
+    }
+
+    @IsTest
+    static void theCountIsUsedUpWhereItCountsThePaper() {
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        refuses(content, plainWith('Please bring them by 3.'), 'the digit of a locked count, used as a time');
+        refusesChange(content, plain(), 'your three most recent', 'three copies of your most recent', 'the number moved to the copies');
+        accepts(content, plain().replace('three most recent pay stubs in a row', '3 consecutive, most recent pay stubs'));
+        accepts(content, plain().replace('pay stubs in a row from Quillfeather Bakery', 'Quillfeather Bakery pay stubs in a row'));
+    }
+
+    @IsTest
+    static void onePayStubCannotBecomeSeveral() {
+        DocumentRewrites.Content one = factsFor('the most recent pay stub, paid on or after 17 May 2027', 'Copperleaf Logistics', 'm1', 'a');
+        String text = '[job-made-up] Please send your most recent pay stub from Copperleaf Logistics, paid on or after 17 May 2027, for energy bill help.\n' + DocumentRewrites.SEND;
+        accepts(one, text);
+        refuses(one, '[job-made-up] Please send all your most recent pay stubs from Copperleaf Logistics, paid on or after 17 May 2027, for energy bill help.\n' + DocumentRewrites.SEND, 'one stub turned into all of them');
+        refusesChange(facts('0058', 'plain'), plain(), 'pay stubs', 'pay stub', 'several stubs turned into one');
+    }
+
+    @IsTest
+    static void questionMarksAreRefusedInBothForms() {
+        refuses(facts('0058', 'spanish'), spanishWith('¿Tiene preguntas?'), 'a question');
+        refuses(facts('0058', 'spanish'), spanishWith('¿Tiene preguntas.'), 'the opening mark alone');
+        refuses(facts('0058', 'plain'), plainWith('Any questions?'), 'a question in English');
+    }
+
+    @IsTest
+    static void aTextMostlyInTheOtherLanguageIsRefused() {
+        DocumentRewrites.Content content = facts('0058', 'spanish');
+        refuses(content, '[job-m1:a] Please bring tres recibos de sueldo, recientes, consecutivos, from Quillfeather Bakery, el último pagado a partir del 16 de noviembre de 2026, for ayuda con la factura de energía, mejoras de energía del hogar and energía solar comunitaria.\n' + DocumentRewrites.SEND_ES, 'English around the Spanish facts');
+        refuses(content, '[job-m1:a] Please bring tres recibos de sueldo, recientes, consecutivos, from Quillfeather Bakery, el último paid a partir del 16 de noviembre de 2026, for ayuda con la factura de energía, mejoras de energía del hogar and energía solar comunitaria.\n' + DocumentRewrites.SEND_ES, 'the same with one more English word');
+    }
+
+    @IsTest
+    static void otherSpanishNamesForPayStubsPass() {
+        DocumentRewrites.Content content = facts('0058', 'spanish');
+        for (String name : new List<String>{ 'recibos de pago', 'talones de cheque', 'talones de pago' }) {
+            String text = spanish().replace('recibos de sueldo', name);
+            accepts(content, text);
+            refusesChange(content, text, 'tres ', 'dos ', 'the count is still locked with this name');
+            refusesChange(content, text, 'el último pagado', 'todos pagados', 'the newest one is still locked with this name');
+        }
+        refusesChange(facts('0167', 'spanish'), incomeOrNoneSpanish(), 'un recibo de sueldo', 'los recibos de pago', 'one stub turned into several');
+        refuses(content, spanishWith('Hay un pago.'), '"pago" on its own is about money');
+    }
+
+    @IsTest
+    static void aDroppedDateInAListIsRefused() {
+        DocumentRewrites.Content content = factsFor('the pay stubs paid 30 Oct and 13 Nov 2026', 'Marrowbone Print Shop', 'm1', 'a');
+        Assert.isTrue(DocumentRewrites.promptFacts(content, null).contains('paid 30 Oct 2026 and 13 Nov 2026'), 'Each date should be sent with its own year.');
+        String text = '[job-made-up] Please send the pay stubs paid 30 Oct 2026 and 13 Nov 2026 from Marrowbone Print Shop, for energy bill help.\n' + DocumentRewrites.SEND;
+        accepts(content, text);
+        refusesChange(content, text, '30 Oct 2026 and ', '', 'the first of two dates');
+        // Across a new year each date keeps the year printed after it.
+        DocumentRewrites.Content twoYears = factsFor('the pay stubs paid 18 Dec, 25 Dec 2026 and 8 Jan 2027', 'Marrowbone Print Shop', 'm1', 'a');
+        Assert.isTrue(DocumentRewrites.promptFacts(twoYears, null).contains('paid 18 Dec 2026, 25 Dec 2026 and 8 Jan 2027'), 'A date should take the next year printed, not the last one.');
+    }
+
+    // ------------------------------------------------------------------
     // Not caught. These pass, so the limits are on record.
 
     @IsTest
@@ -455,5 +625,21 @@ private class DocumentRewriteCheckTest {
         accepts(content, plain() + ' Jordan can explain.');
         // Every Spanish fact, in an order no one would write.
         accepts(facts('0058', 'spanish'), '[job-m1:a] Quillfeather Bakery consecutivos, tres recibos de sueldo, energía solar comunitaria, reciente, mejoras de energía del hogar, último, a partir del 16 de noviembre de 2026, pagado, ayuda con la factura de energía.\n' + DocumentRewrites.SEND_ES);
+    }
+
+    @IsTest
+    static void aWordOnNoListGetsThrough() {
+        // The check looks for listed words. These say something new without using one.
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        accepts(content, plainWith('Bring your vaccination history.'));
+        accepts(content, plainWith('You must hand them over in a sealed envelope.'));
+        accepts(facts('0058', 'spanish'), spanishWith('O de larkspur linen.'));
+        // "Not" beside a locked word, and a request turned into an offer.
+        accepts(facts('0167', 'plain'), incomeOrNone().replace('please send DOEE\'s signed, notarized Income Statement form for energy bill help.', 'please send the Income Statement form from DOEE for energy bill help. It does not need to be signed or notarized.'));
+        DocumentModel.HouseholdCheck c = sample('0058');
+        c.replyBy = Date.newInstance(2026, 12, 30);
+        accepts(DocumentRewrites.locked(c, 'plain'), plain() + '\n[reply] You can reply by 30 Dec 2026 if you like.');
+        // A few English words in a Spanish text, when the Spanish ones are more.
+        accepts(facts('0058', 'spanish'), spanish().replace('entregue', 'please entregue'));
     }
 }
