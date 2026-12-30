@@ -813,6 +813,85 @@ private class ApplicationPacketTest {
         assertSourcedOrForAPerson(lines, 'after a second prepare');
     }
 
+    @IsTest
+    static void aChangedRulesVersionEndsAReview() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        User reviewer = reviewerWith(new List<Id>{ household });
+        System.runAs(reviewer) {
+            PrepareApplicationPacket.Output first = prepare(household, 'LIHEAP');
+            Assert.isTrue(review(household, 'LIHEAP', first.reviewKey, first.reviewLine).ok);
+        }
+        // The rules version is fixed in the code. So the saved packet is rewritten here
+        // to be what an earlier version would have saved: its version and its two keys.
+        String olderVersion = 'documents-2026-01-01.1';
+        Assert.areNotEqual(olderVersion, DocumentPolicy.RULES_VERSION);
+        DocumentService.Row row = DocumentService.checkRows(new List<String>{ household }, new SampleDocumentReader())[0];
+        row.result.rulesVersion = olderVersion;
+        List<Application_Packet_Line__c> olderLines = ApplicationPackets.buildLines(row.packet, row.result, 'dc-liheap');
+        String olderKey = ApplicationPackets.contentKey(household, 'dc-liheap', row.result, olderLines);
+        String olderReviewKey = ApplicationPackets.reviewKey(olderKey, savedLines(household, 'dc-liheap'));
+        String olderLine = ApplicationPackets.reviewLine('HH-0027', 'dc-liheap', olderReviewKey);
+        Application_Packet__c record = saved(household, 'dc-liheap');
+        Database.update(new Application_Packet__c(Id = record.Id, Rules_Version__c = olderVersion, Content_Key__c = olderKey, Reviewed_Key__c = olderReviewKey), true, AccessLevel.SYSTEM_MODE);
+
+        ReviewApplicationPacket.Output stale;
+        ShowApplicationPacket.Output shown;
+        PrepareApplicationPacket.Output again;
+        System.runAs(reviewer) {
+            stale = review(household, 'LIHEAP', olderReviewKey, olderLine);
+            shown = show(household, 'LIHEAP');
+            again = prepare(household, 'LIHEAP');
+        }
+        Assert.areEqual(ReviewApplicationPacket.CHANGED_SINCE, stale.errorMessage, 'a line from an earlier rules version');
+        Assert.areEqual('Out of date', shown.status);
+        Assert.areEqual('', shown.reviewLine);
+        Assert.isTrue(shown.packetText.startsWith('Something has changed since this packet was prepared'), shown.packetText);
+        Assert.isTrue(shown.packetText.contains('Rules version ' + olderVersion + '.'), 'shown as it was saved: ' + shown.packetText);
+        Assert.isTrue(again.ok && again.changed, 'error: ' + again.errorMessage);
+        Assert.areEqual('Prepared', again.status);
+        Assert.isTrue(again.packetText.contains('Rules version ' + DocumentPolicy.RULES_VERSION + '.'), again.packetText);
+        record = saved(household, 'dc-liheap');
+        Assert.areEqual('Prepared', record.Status__c);
+        Assert.areEqual(DocumentPolicy.RULES_VERSION, record.Rules_Version__c);
+        Assert.isNull(record.Reviewed_Key__c);
+        Assert.areEqual(1, logCount(ReviewApplicationPacket.LOG_ACTION), 'the earlier entry is kept');
+    }
+
+    @IsTest
+    static void aValueACaseworkerChangesOnAPaperEndsAReview() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        User reviewer = reviewerWith(new List<Id>{ household });
+        PrepareApplicationPacket.Output first;
+        System.runAs(reviewer) {
+            first = prepare(household, 'Efficiency');
+            Assert.isTrue(review(household, 'Efficiency', first.reviewKey, first.reviewLine).ok);
+        }
+        Assert.isTrue(first.packetText.contains('Gross pay: $1,840.00 (from Larkspur Linen Service pay stub paid 11 Dec 2026, gross pay)'), first.packetText);
+        // A caseworker sets the gross pay and the net pay on the newest stub, ten dollars higher each.
+        Household_Document__c stub = [SELECT Id FROM Household_Document__c WHERE Packet__c = :household AND Kind__c = 'pay_stub' WITH SYSTEM_MODE ORDER BY Paper_Key__c DESC LIMIT 1];
+        List<Document_Value__c> byCaseworker = new List<Document_Value__c>{
+            new Document_Value__c(Document__c = stub.Id, Field__c = 'gross', Text_Value__c = '185000', Action__c = 'correct_value', Confidence__c = 1, Set_By__c = 'Caseworker'),
+            new Document_Value__c(Document__c = stub.Id, Field__c = 'net', Text_Value__c = '142260', Action__c = 'correct_value', Confidence__c = 1, Set_By__c = 'Caseworker')
+        };
+        Database.insert(byCaseworker, true, AccessLevel.SYSTEM_MODE);
+
+        ReviewApplicationPacket.Output stale;
+        PrepareApplicationPacket.Output again;
+        System.runAs(reviewer) {
+            stale = review(household, 'Efficiency', first.reviewKey, first.reviewLine);
+            again = prepare(household, 'Efficiency');
+        }
+        Assert.areEqual(ReviewApplicationPacket.CHANGED_SINCE, stale.errorMessage);
+        Assert.areEqual('Prepared', again.status, 'error: ' + again.errorMessage);
+        Assert.isTrue(again.changed);
+        Assert.areNotEqual(first.reviewLine, again.reviewLine);
+        // The new value is shown with who set it, and nothing is added up from it.
+        Assert.isTrue(again.packetText.contains('Gross pay: $1,850.00 (from Larkspur Linen Service pay stub paid 11 Dec 2026, gross pay, as a caseworker set it on the record)'), again.packetText);
+        Assert.areEqual(1, logCount(ReviewApplicationPacket.LOG_ACTION));
+    }
+
     // ------------------------------------------------------------------
     // Many at once
 
