@@ -145,6 +145,16 @@ describe("Salesforce project text", () => {
     expect(approve).toContain("with personWords = @system_variables.user_input");
   });
 
+  it("tells the agent that an earlier version never answers a new request for one", () => {
+    // A live run showed the plain text again when asked for Spanish, and shortened it itself when asked for short.
+    const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    const binding = (name: string) => agent.slice(agent.indexOf(`\n         ${name}: @actions.`)).split("\n\n")[0];
+    expect(binding("generate_request_rewrite")).toContain("set @variables.rewrite_message = @system_variables.user_input");
+    expect(binding("find_household_packet")).toContain('set @variables.rewrite_message = ""');
+    expect(agent).toContain('if @variables.rewrite_message != "" and @system_variables.user_input != @variables.rewrite_message:');
+    expect(agent).toContain("Do not translate, shorten or show again the text from before.");
+  });
+
   it("asks the platform to confirm before a date or an approval is saved", () => {
     const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
     for (const label of ["Set Reply By", "Approve Document Request"])
