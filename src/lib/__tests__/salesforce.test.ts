@@ -407,6 +407,28 @@ describe("Salesforce project text", () => {
     expect(packets).not.toMatch(/Who lives in the home|Benefit letters'|yearlyDollars\(|periodsPerYear/);
   });
 
+  it("keeps the saved agent tests in step with the agent script", () => {
+    const spec = readFileSync(join(root, "specs/Threshold_Document_Review-testSpec.yaml"), "utf8");
+    const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    expect(spec).toContain("subjectType: AGENT\nsubjectName: Threshold_Document_Review\n");
+    const cases = spec.split("\n  - utterance: ").slice(1);
+    expect(cases).toHaveLength(10);
+    for (const one of cases) {
+      const utterance = one.split("\n")[0];
+      // Every case names a sample household, a subagent that exists and only actions the script has.
+      expect(utterance).toMatch(/HH-0027|HH-0058/);
+      expect(one, utterance).toContain("    expectedTopic: document_review\n");
+      expect(one, utterance).toMatch(/\n {4}expectedOutcome: \S/);
+      const actions = [...one.matchAll(/\n {6}- ([a-z_]+)/g)].map((m) => m[1]);
+      expect(actions.length, utterance).toBeGreaterThan(0);
+      expect(actions[0], utterance).toBe("find_household_packet");
+      for (const action of actions) expect(agent, action).toContain(`\n      ${action}:\n`);
+    }
+    expect(agent).toContain("\nsubagent document_review:\n");
+    // No case expects an action that approves, reviews or sets a date.
+    expect(spec).not.toMatch(/- (approve_document_request|approve_checked_version|review_application_packet|set_reply_by)\n/);
+  });
+
   it("says plainly where it has and has not been run", () => {
     for (const doc of ["README.md", "DEPLOY.md", "SPEC.md"])
       expect(readFileSync(join(root, doc), "utf8").replace(/\s+/g, " ")).toMatch(/Developer Edition org[^.]*30 Dec 2026/);
