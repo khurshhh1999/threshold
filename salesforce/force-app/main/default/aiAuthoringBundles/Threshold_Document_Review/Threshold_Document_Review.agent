@@ -24,6 +24,10 @@ variables:
       description: "The line printed under that checked version."
    rewrite_message: mutable string = ""
       description: "The caseworker's message that the last version was written for. A new message that asks for a version needs a new run."
+   version_asked: mutable string = "none"
+      description: "The version the caseworker's last message names: plain, spanish, short or none. Read from their words by Apex, not by the model."
+   message_read: mutable string = ""
+      description: "The message that version_asked was read from."
    approval_result: mutable string = ""
       description: "What the approve action said when it last ran for this household. Cleared by a new lookup, draft, version or date."
 
@@ -59,6 +63,20 @@ subagent document_review:
 
    reasoning:
       instructions: ->
+         # These steps are run by the script, so they do not depend on the model.
+         if @variables.packet_id != "" and @system_variables.user_input != @variables.message_read:
+            run @actions.read_version_asked
+               with personWords = @system_variables.user_input
+               set @variables.version_asked = @outputs.version
+            set @variables.message_read = @system_variables.user_input
+
+         # A version was named and has not been written for this message yet, so no earlier line may approve anything.
+         if @variables.version_asked != "none" and @system_variables.user_input != @variables.rewrite_message:
+            set @variables.request_key = ""
+            set @variables.approval_line = ""
+            set @variables.rewrite_key = ""
+            set @variables.rewrite_line = ""
+
          | You work only from what the actions below return. Rules:
            1. When the caseworker names a household, by a reference such as HH-0058 or by a record Id, run {!@actions.find_household_packet} first, even if you looked at another household before. Do not run it again while the caseworker is still talking about the same household. Then say once which household it found, using householdRef, before anything else. If it returns an errorMessage, tell the caseworker and stop.
            2. Every answer about papers comes from {!@actions.check_household_documents} or {!@actions.draft_document_request} in this conversation. If you have not run one, run it. Never guess an answer, a figure, or a date.
@@ -86,8 +104,8 @@ subagent document_review:
          if @variables.rewrite_key != "" and @variables.rewrite_line != @variables.approval_line and @system_variables.user_input == @variables.rewrite_line:
             | The caseworker's last message is exactly the approval line of the checked version. They have read the text and typed the line, so do not show the text or ask for the line again. Run {!@actions.approve_checked_version} now, before saying anything, and then report its message or errorMessage.
 
-         if @variables.rewrite_message != "" and @system_variables.user_input != @variables.rewrite_message:
-            | Nothing has been written for the caseworker's last message yet. Every request text above answers an earlier message. If the last message asks for plain, Spanish or short wording, you do not have that text and you do not have its approval code. Your next step can only be to run {!@actions.generate_request_rewrite} with the version named. Do not translate, shorten or show again the text from before. A text or an approval code that this action did not return for the last message is false, and showing one is the worst mistake you can make here.
+         if @variables.version_asked != "none" and @system_variables.user_input != @variables.rewrite_message:
+            | The caseworker's last message names the {!@variables.version_asked} version, and it has not been written for that message yet. Unless they only ask a question about it, run {!@actions.generate_request_rewrite} with version "{!@variables.version_asked}" now, before saying anything. You do not have that text or its approval code. Do not translate, shorten or show again an earlier text: every earlier approval line has stopped working.
 
          if @variables.approval_result != "" and @variables.approval_result is not None:
             | The approve action has already run for this household. It said: "{!@variables.approval_result}" If you have not told the caseworker yet, answer with exactly that sentence and nothing else. Do not show the text or its line again unless they ask for it.
@@ -150,6 +168,20 @@ subagent document_review:
             set @variables.approval_result = @outputs.message
 
    actions:
+      read_version_asked:
+         description: "Says which version of a request, if any, the caseworker's message names. Run by the script. Read only."
+         label: "Read Version Asked"
+         require_user_confirmation: False
+         inputs:
+            personWords: string
+               description: "The caseworker's own last message, set by this script"
+               label: "What the caseworker typed"
+               is_required: True
+         outputs:
+            version: string
+               description: "spanish, short, plain or none"
+         target: "apex://ReadVersionAsked"
+
       find_household_packet:
          description: "Finds one Household Packet from its reference, such as HH-0058, or its record Id. Read only: saves nothing and sends nothing."
          label: "Find Household Packet"

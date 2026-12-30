@@ -151,8 +151,12 @@ describe("Salesforce project text", () => {
     const binding = (name: string) => agent.slice(agent.indexOf(`\n         ${name}: @actions.`)).split("\n\n")[0];
     expect(binding("generate_request_rewrite")).toContain("set @variables.rewrite_message = @system_variables.user_input");
     expect(binding("find_household_packet")).toContain('set @variables.rewrite_message = ""');
-    expect(agent).toContain('if @variables.rewrite_message != "" and @system_variables.user_input != @variables.rewrite_message:');
-    expect(agent).toContain("Do not translate, shorten or show again the text from before.");
+    // The script reads the message and drops every earlier line itself, so a made-up text can't carry a working one.
+    const instructions = agent.slice(agent.indexOf("      instructions: ->\n         # These steps"));
+    expect(instructions.indexOf("run @actions.read_version_asked")).toBeLessThan(instructions.indexOf("| You work only"));
+    const cleared = instructions.split('if @variables.version_asked != "none" and @system_variables.user_input != @variables.rewrite_message:')[1].split("\n\n")[0];
+    for (const variable of ["request_key", "approval_line", "rewrite_key", "rewrite_line"])
+      expect(cleared, variable).toContain(`set @variables.${variable} = ""`);
   });
 
   it("asks the platform to confirm before a date or an approval is saved", () => {

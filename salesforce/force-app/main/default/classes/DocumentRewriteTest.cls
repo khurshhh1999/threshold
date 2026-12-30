@@ -706,4 +706,30 @@ private class DocumentRewriteTest {
         Assert.areEqual(0, writer.calls, 'A user without the permission should never reach the writer.');
         Assert.isNull(saved(id).Checked_Key__c, 'Nothing should be saved.');
     }
+
+    @IsTest
+    static void readsWhichVersionTheCaseworkerNames() {
+        Map<String, String> expected = new Map<String, String>{
+            'Now write HH-0058 in Spanish' => 'spanish', 'en español por favor' => 'spanish', 'Can you translate it?' => 'spanish',
+            'Now write HH-0058 as a short version' => 'short', 'make it shorter' => 'short', 'under 320 characters' => 'short',
+            'Write the HH-0058 request in plain English' => 'plain', 'Use simpler words' => 'plain',
+            'approve HH-0058 8003C0' => 'none', 'I approve it' => 'none', 'What is still needed for HH-0058?' => 'none', 'Please explain that' => 'none', '' => 'none'
+        };
+        List<ReadVersionAsked.Input> messages = new List<ReadVersionAsked.Input>();
+        for (String words : expected.keySet()) {
+            ReadVersionAsked.Input message = new ReadVersionAsked.Input();
+            message.personWords = words;
+            messages.add(message);
+        }
+        messages.add(new ReadVersionAsked.Input());
+        messages.add(null);
+        List<ReadVersionAsked.Output> answers = ReadVersionAsked.read(messages);
+        Assert.areEqual(messages.size(), answers.size(), 'One answer for each message.');
+        List<String> words = new List<String>(expected.keySet());
+        for (Integer i = 0; i < words.size(); i++) {
+            Assert.areEqual(expected.get(words[i]), answers[i].version, words[i]);
+        }
+        Assert.areEqual('none', answers[words.size()].version, 'No words, no version.');
+        Assert.areEqual('none', answers[words.size() + 1].version, 'No message, no version.');
+    }
 }
