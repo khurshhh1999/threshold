@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>One line of an application packet: a value and the record or paper it came from, or a blank for a person to fill.</description>
+    <label>Application Packet Line</label>
+    <nameField>
+        <displayFormat>LINE-{0000000}</displayFormat>
+        <label>Line Number</label>
+        <type>AutoNumber</type>
+    </nameField>
+    <pluralLabel>Application Packet Lines</pluralLabel>
+    <sharingModel>ControlledByParent</sharingModel>
+</CustomObject>

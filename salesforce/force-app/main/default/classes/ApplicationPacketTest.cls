@@ -1,0 +1,962 @@
+/**
+ * The application packet: that it is prepared only when the checker's own
+ * answer is Usable, that every line names its source or is left for a
+ * person, that only a reviewer who types the printed line can mark it
+ * reviewed, and that any later change ends that review. The actions run as
+ * made-up users who hold only the two permission sets.
+ */
+@IsTest
+private class ApplicationPacketTest {
+    private static final List<String> PROGRAMS = new List<String>{ 'dc-liheap', 'dcseu-iq', 'dc-solar-for-all' };
+
+    @TestSetup
+    static void setup() {
+        DocumentSampleLoader.loadMainHouseholds();
+    }
+
+    private static Map<String, Id> packetIds() {
+        Map<String, Id> out = new Map<String, Id>();
+        for (Household_Packet__c p : [SELECT Id, Household_Ref__c FROM Household_Packet__c WITH SYSTEM_MODE]) {
+            out.put(p.Household_Ref__c.removeStart('HH-'), p.Id);
+        }
+        return out;
+    }
+
+    private static User staffWith(List<Id> packetIds, String level) {
+        User staff = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF });
+        DocumentTestUsers.share(packetIds, staff.Id, level);
+        return staff;
+    }
+
+    private static User reviewerWith(List<Id> packetIds) {
+        User reviewer = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(packetIds, reviewer.Id, 'Edit');
+        return reviewer;
+    }
+
+    private static PrepareApplicationPacket.Output prepare(Id packetId, String program) {
+        PrepareApplicationPacket.Input r = new PrepareApplicationPacket.Input();
+        r.packetId = packetId;
+        r.program = program;
+        return PrepareApplicationPacket.prepare(new List<PrepareApplicationPacket.Input>{ r })[0];
+    }
+
+    private static ShowApplicationPacket.Output show(Id packetId, String program) {
+        ShowApplicationPacket.Input r = new ShowApplicationPacket.Input();
+        r.packetId = packetId;
+        r.program = program;
+        return ShowApplicationPacket.show(new List<ShowApplicationPacket.Input>{ r })[0];
+    }
+
+    private static ReviewApplicationPacket.Input reviewRequest(Id packetId, String program, String key, String words) {
+        ReviewApplicationPacket.Input r = new ReviewApplicationPacket.Input();
+        r.packetId = packetId;
+        r.program = program;
+        r.reviewKey = key;
+        r.personWords = words;
+        return r;
+    }
+
+    private static ReviewApplicationPacket.Output review(Id packetId, String program, String key, String words) {
+        return ReviewApplicationPacket.review(new List<ReviewApplicationPacket.Input>{ reviewRequest(packetId, program, key, words) })[0];
+    }
+
+    /** What a person reads at the end of the packet. */
+    private static String lastLine(String packetText) {
+        return String.isBlank(packetText) ? null : packetText.substringAfterLast('\n');
+    }
+
+    private static Application_Packet__c saved(Id packetId, String program) {
+        List<Application_Packet__c> found = [
+            SELECT Id, Status__c, Program__c, Review_Date__c, Rules_Version__c, Content_Key__c, Reviewed_Key__c, Prepared_By__c, Prepared_At__c, Reviewed_By__c, Reviewed_At__c
+            FROM Application_Packet__c
+            WHERE Household_Packet__c = :packetId AND Program__c = :program
+            WITH SYSTEM_MODE
+        ];
+        Assert.isTrue(found.size() <= 1, 'one packet for each household and program');
+        return found.isEmpty() ? null : found[0];
+    }
+
+    private static List<Application_Packet_Line__c> savedLines(Id packetId, String program) {
+        return [
+            SELECT Id, Order__c, Section__c, Label__c, Value__c, Source_Type__c, Source_Document__c, Source_Field__c, Source__c, Needs_A_Person__c, Needs_A_Person_Reason__c, Corrected_Value__c, Correction_Note__c
+            FROM Application_Packet_Line__c
+            WHERE Application_Packet__r.Household_Packet__c = :packetId AND Application_Packet__r.Program__c = :program
+            WITH SYSTEM_MODE
+            ORDER BY Order__c
+        ];
+    }
+
+    private static Integer logCount(String action) {
+        return [SELECT COUNT() FROM Document_Check__c WHERE Action__c = :action WITH SYSTEM_MODE];
+    }
+
+    private static Integer packetCount() {
+        return [SELECT COUNT() FROM Application_Packet__c WITH SYSTEM_MODE];
+    }
+
+    private static void setReviewDate(Id packetId, Date day) {
+        Database.update(new Household_Packet__c(Id = packetId, Review_Date__c = day), true, AccessLevel.SYSTEM_MODE);
+    }
+
+    /** One more pay stub on file, two weeks before the others. */
+    private static void addAPaper(Id packetId) {
+        Household_Document__c paper = new Household_Document__c(Packet__c = packetId, Paper_Key__c = 'extra-stub-2026-11-13', Kind__c = 'pay_stub', Member_Key__c = 'm1', Job_Key__c = 'a', Reading_Source__c = 'stored');
+        Database.insert(paper, true, AccessLevel.SYSTEM_MODE);
+        Map<String, String> values = new Map<String, String>{
+            'employer' => 'Larkspur Linen Service',
+            'name' => 'Alex Parker',
+            'address' => '1418 Alabama Avenue SE, Washington, DC 20020',
+            'payDate' => '2026-11-13',
+            'period' => '2026-10-25/2026-11-07',
+            'gross' => '184000',
+            'deductions' => '42740',
+            'net' => '141260',
+            'frequency' => 'biweekly',
+            'page' => '1/1'
+        };
+        List<Document_Value__c> rows = new List<Document_Value__c>();
+        for (String field : values.keySet()) {
+            rows.add(new Document_Value__c(Document__c = paper.Id, Field__c = field, Text_Value__c = values.get(field), Evidence__c = values.get(field), Confidence__c = 0.97, Set_By__c = 'Reader'));
+        }
+        Database.insert(rows, true, AccessLevel.SYSTEM_MODE);
+    }
+
+    /** Every line has a value with a source, or is blank and left for a person with a reason. Never both, never neither. */
+    private static void assertSourcedOrForAPerson(List<Application_Packet_Line__c> lines, String label) {
+        Assert.isFalse(lines.isEmpty(), label + ': a packet has lines');
+        for (Integer i = 0; i < lines.size(); i++) {
+            Application_Packet_Line__c line = lines[i];
+            String spot = label + ', line ' + (i + 1) + ' ' + line.Label__c;
+            Assert.areEqual(i + 1, line.Order__c.intValue(), spot + ': numbered in order');
+            Assert.isTrue(String.isNotBlank(line.Section__c) && String.isNotBlank(line.Label__c), spot);
+            if (String.isBlank(line.Value__c)) {
+                Assert.isTrue(line.Needs_A_Person__c, spot + ': a blank is left for a person');
+                Assert.isTrue(String.isNotBlank(line.Needs_A_Person_Reason__c), spot + ': with a reason');
+                Assert.areEqual('None', line.Source_Type__c, spot);
+            } else {
+                Assert.isFalse(line.Needs_A_Person__c, spot);
+                Assert.isTrue(new Set<String>{ 'Household record', 'Paper', 'Checker' }.contains(line.Source_Type__c), spot + ': ' + line.Source_Type__c);
+                Assert.isTrue(String.isNotBlank(line.Source__c) && String.isNotBlank(line.Source_Field__c), spot + ': the source is named');
+            }
+            if (line.Source_Type__c == 'Paper') {
+                Assert.isNotNull(line.Source_Document__c, spot + ': a paper value points to its paper');
+            }
+            for (String shown : new List<String>{ line.Label__c, line.Value__c, line.Source__c, line.Needs_A_Person_Reason__c }) {
+                Assert.isFalse(shown != null && Pattern.compile('\\d{3}-\\d{2}-\\d{4}').matcher(shown).find(), spot + ': no full Social Security number');
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Ready means the checker's answer is Usable, and nothing else
+
+    @IsTest
+    static void onlyTheCheckersUsableAnswerAllowsAPacket() {
+        Map<String, Id> ids = packetIds();
+        User staff = staffWith(ids.values(), 'Edit');
+        // Every sample household with every program, in one call.
+        List<PrepareApplicationPacket.Input> requests = new List<PrepareApplicationPacket.Input>();
+        List<String> refs = new List<String>();
+        for (String ref : DocumentSampleLoader.refs()) {
+            for (String program : PROGRAMS) {
+                PrepareApplicationPacket.Input r = new PrepareApplicationPacket.Input();
+                r.packetId = ids.get(ref);
+                r.program = program;
+                requests.add(r);
+                refs.add(ref);
+            }
+        }
+        List<PrepareApplicationPacket.Output> results;
+        System.runAs(staff) {
+            results = PrepareApplicationPacket.prepare(requests);
+        }
+        Set<String> refusedAnswers = new Set<String>();
+        Integer prepared = 0;
+        for (Integer i = 0; i < requests.size(); i++) {
+            String ref = refs[i];
+            String program = requests[i].program;
+            PrepareApplicationPacket.Output out = results[i];
+            DocumentModel.HouseholdCheck check = DocumentChecker.check(DocumentSampleLoader.packetFromSample(ref, false));
+            DocumentModel.ProgramAnswer answer = check.program(program);
+            String label = ref + ' ' + program + ' ' + answer.answer;
+            Assert.areEqual(answer.answer == 'usable', out.ok, label + ': ' + out.errorMessage);
+            if (out.ok) {
+                prepared++;
+                Assert.areEqual('Prepared', out.status, label);
+                Assert.isTrue(out.packetText.startsWith('Application packet for HH-' + ref + ', ' + DocumentPolicy.PROGRAM_SHORT.get(program) + '.'), label);
+                continue;
+            }
+            refusedAnswers.add(answer.answer);
+            Assert.isTrue(out.errorMessage.startsWith('No application packet was prepared for HH-' + ref), label + ': ' + out.errorMessage);
+            // The checker's own answer and reason, word for word.
+            Assert.isTrue(out.errorMessage.contains('The answer is ' + DocumentService.answerWord(answer.answer) + ': ' + answer.reason), label + ': ' + out.errorMessage);
+            // What is missing is listed as the draft action lists it.
+            Integer n = 1;
+            for (DocumentModel.NeedItem item : check.stillNeeded) {
+                if (item.programs.contains(program)) {
+                    Assert.isTrue(out.errorMessage.contains(String.join(DocumentDrafts.itemLines(item, n), '\n')), label + ': item ' + item.id);
+                    n++;
+                }
+            }
+            Assert.isNull(out.packetText, label);
+            Assert.areEqual('', out.reviewLine, label);
+            Assert.areEqual('', out.reviewKey, label);
+        }
+        Assert.areEqual(new Set<String>{ 'ask', 'more_needed', 'missing' }, refusedAnswers, 'the samples cover these three answers');
+        // 0027 for all three programs, 0073 for Efficiency, 0167 for Efficiency and Solar.
+        Assert.areEqual(6, prepared);
+        Assert.areEqual(6, packetCount());
+        Assert.areEqual(6, logCount(PrepareApplicationPacket.LOG_ACTION));
+    }
+
+    @IsTest
+    static void aNotUsableAnswerRefusesToo() {
+        Map<String, Id> ids = packetIds();
+        // By mid-June the December stubs are too old for LIHEAP.
+        setReviewDate(ids.get('0027'), Date.newInstance(2027, 6, 15));
+        User staff = staffWith(new List<Id>{ ids.get('0027') }, 'Edit');
+        PrepareApplicationPacket.Output out;
+        System.runAs(staff) {
+            out = prepare(ids.get('0027'), 'LIHEAP');
+        }
+        Assert.isFalse(out.ok);
+        Assert.isTrue(out.errorMessage.contains('The answer is Not usable: '), 'error: ' + out.errorMessage);
+        Assert.areEqual(0, packetCount());
+    }
+
+    @IsTest
+    static void leadAndUnknownProgramsAreRefused() {
+        Map<String, Id> ids = packetIds();
+        User staff = staffWith(new List<Id>{ ids.get('0027') }, 'Edit');
+        List<String> asked = new List<String>{ 'Lead', 'dc-lead-reduction', ' lead ', null, '', 'everything', 'weatherization', 'liheap', 'dc-solar-for-all' };
+        List<PrepareApplicationPacket.Input> requests = new List<PrepareApplicationPacket.Input>();
+        for (String program : asked) {
+            PrepareApplicationPacket.Input r = new PrepareApplicationPacket.Input();
+            r.packetId = ids.get('0027');
+            r.program = program;
+            requests.add(r);
+        }
+        List<PrepareApplicationPacket.Output> out;
+        ShowApplicationPacket.Output shown;
+        System.runAs(staff) {
+            out = PrepareApplicationPacket.prepare(requests);
+            shown = show(ids.get('0027'), 'Lead');
+        }
+        for (Integer i = 0; i < 3; i++) {
+            Assert.areEqual(ApplicationPackets.LEAD_REFUSED, out[i].errorMessage, 'program: ' + asked[i]);
+        }
+        Assert.areEqual(ApplicationPackets.LEAD_REFUSED, shown.errorMessage);
+        for (Integer i = 3; i < 7; i++) {
+            Assert.areEqual(ApplicationPackets.NO_PROGRAM, out[i].errorMessage, 'program: ' + asked[i]);
+        }
+        Assert.isTrue(out[7].ok, 'a program is named by its short name in any capitals');
+        Assert.isTrue(out[8].ok, 'or by its key');
+        Assert.areEqual(2, packetCount());
+        Assert.isFalse(DocumentPolicy.PACKET_LINES.containsKey('dc-lead-reduction'), 'no stored lines for Lead');
+    }
+
+    // ------------------------------------------------------------------
+    // Every line has a source or is left for a person
+
+    @IsTest
+    static void everyLineOfEveryReadySampleHasASourceOrIsLeftForAPerson() {
+        List<Date> days = new List<Date>{ Date.newInstance(2026, 12, 15), Date.newInstance(2026, 12, 28), Date.newInstance(2027, 1, 5), Date.newInstance(2027, 6, 15) };
+        Integer ready = 0;
+        for (String ref : DocumentSampleLoader.refs()) {
+            for (Boolean after : new List<Boolean>{ false, true }) {
+                DocumentModel.Packet packet = DocumentSampleLoader.packetFromSample(ref, after);
+                for (Date day : days) {
+                    packet.reviewDate = day;
+                    DocumentModel.HouseholdCheck check = DocumentChecker.check(packet);
+                    for (String program : PROGRAMS) {
+                        if (!ApplicationPackets.isReady(check, program)) {
+                            continue;
+                        }
+                        ready++;
+                        String label = ref + (after ? ' after' : '') + ' ' + program + ' ' + DocumentDates.iso(day);
+                        List<Application_Packet_Line__c> lines = ApplicationPackets.buildLines(packet, check, program);
+                        // The same input always gives the same lines and the same key.
+                        Assert.areEqual(ApplicationPackets.linesKey(lines), ApplicationPackets.linesKey(ApplicationPackets.buildLines(packet, check, program)), label);
+                        // In memory a sample's papers have no record, so the paper check is made on saved packets below.
+                        for (Application_Packet_Line__c line : lines) {
+                            if (line.Source_Type__c == 'Paper') {
+                                line.Source_Document__c = UserInfo.getUserId();
+                            }
+                        }
+                        assertSourcedOrForAPerson(lines, label);
+                        // The sections come in the stored order, and the first line is the checker's answer, word for word.
+                        List<String> sections = new List<String>();
+                        for (Application_Packet_Line__c line : lines) {
+                            if (!sections.contains(line.Section__c)) {
+                                sections.add(line.Section__c);
+                            }
+                        }
+                        List<String> stored = new List<String>();
+                        for (List<String> entry : DocumentPolicy.PACKET_LINES.get(program)) {
+                            if (!stored.contains(entry[0])) {
+                                stored.add(entry[0]);
+                            }
+                        }
+                        Assert.areEqual(stored, sections, label);
+                        Assert.areEqual('Usable. ' + check.program(program).reason, lines[0].Value__c, label);
+                    }
+                }
+            }
+        }
+        Assert.isTrue(ready >= 15, 'ready sample, program and date combinations checked: ' + ready);
+    }
+
+    @IsTest
+    static void aSavedPacketNamesTheRecordThePaperAndTheChecker() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        User staff = staffWith(new List<Id>{ household }, 'Edit');
+        PrepareApplicationPacket.Output out;
+        System.runAs(staff) {
+            out = prepare(household, 'LIHEAP');
+        }
+        Assert.isTrue(out.ok, 'error: ' + out.errorMessage);
+        List<Application_Packet_Line__c> lines = savedLines(household, 'dc-liheap');
+        assertSourcedOrForAPerson(lines, '0027 LIHEAP');
+        Map<String, Application_Packet_Line__c> byLabel = new Map<String, Application_Packet_Line__c>();
+        for (Application_Packet_Line__c line : lines) {
+            byLabel.put(line.Label__c, line);
+        }
+        Assert.areEqual('HH-0027', byLabel.get('Household reference').Value__c);
+        Assert.areEqual('Household record', byLabel.get('Household reference').Source_Type__c);
+        Assert.areEqual('Alex Parker', byLabel.get('Name of a person listed with the papers (1 of 1)').Value__c);
+        Assert.areEqual('Member_1_Name__c', byLabel.get('Name of a person listed with the papers (1 of 1)').Source_Field__c);
+        Assert.areEqual((String) DocumentSampleLoader.sample('0027').get('recordAddress'), byLabel.get('Home address').Value__c);
+        // Lines with no stored source are blank, not guessed.
+        for (String blank : new List<String>{ 'Number of people in the home', 'Other income in the home, or a statement that there is none' }) {
+            Assert.isNull(byLabel.get(blank).Value__c, blank);
+            Assert.isTrue(byLabel.get(blank).Needs_A_Person__c, blank);
+        }
+        // A value read from a paper points to that paper and names the value.
+        Map<Id, Household_Document__c> papers = new Map<Id, Household_Document__c>([SELECT Id, Paper_Key__c FROM Household_Document__c WHERE Packet__c = :household WITH SYSTEM_MODE]);
+        Integer grossLines = 0;
+        for (Application_Packet_Line__c line : lines) {
+            if (line.Source_Type__c == 'Paper') {
+                Assert.isTrue(papers.containsKey(line.Source_Document__c), line.Label__c);
+            }
+            if (line.Label__c == 'Gross pay') {
+                grossLines++;
+                Assert.areEqual('$1,840.00', line.Value__c);
+                Assert.areEqual('gross', line.Source_Field__c);
+                Assert.isTrue(line.Source__c.startsWith('Larkspur Linen Service pay stub paid ') && line.Source__c.endsWith(', gross pay'), line.Source__c);
+            }
+        }
+        Assert.areEqual(2, grossLines, 'one for each of the two stubs');
+        // The one figure shown is the checker's own, and is called the checker's.
+        Application_Packet_Line__c figure = byLabel.get('Gross pay in LIHEAP\'s 30-day window, the checker\'s figure');
+        Assert.areEqual('$3,680.00', figure.Value__c);
+        Assert.areEqual('Checker', figure.Source_Type__c);
+        // The text is the lines, the blanks and the review line, and says nothing was submitted.
+        Assert.isTrue(out.packetText.contains('Status: Prepared, not reviewed. Nothing was submitted. A person reviews this packet, corrects it and submits it themselves.'), out.packetText);
+        Assert.isTrue(out.packetText.contains('Order of the lines: Threshold\'s own order, not the program\'s form.'), out.packetText);
+        Assert.isTrue(out.packetText.contains('\nNeeds a person\n' + out.needsAPerson + '\n'), out.packetText);
+        Assert.areEqual(out.reviewLine, lastLine(out.packetText));
+        Assert.isTrue(Pattern.matches('reviewed HH-0027 LIHEAP [0-9A-F]{6}', out.reviewLine), out.reviewLine);
+        Assert.isFalse(Pattern.compile('[a-zA-Z0-9]{18}').matcher(out.packetText).find(), 'no record Id in the text');
+        Assert.isFalse(out.packetText.contains('\u2014') || out.packetText.contains('\u2013'), 'no dashes');
+        Assert.isFalse(out.packetText.toLowerCase().contains('eligible'), 'no eligibility statement');
+        // Efficiency has no figure from the checker, so that line is blank.
+        System.runAs(staff) {
+            out = prepare(household, 'Efficiency');
+        }
+        Assert.isTrue(out.needsAPerson.contains('Income figure for the form: The checker produces no income figure for this program'), out.needsAPerson);
+    }
+
+    @IsTest
+    static void whenAPaperAndTheRecordDisagreeBothAreShownAndNeitherIsChosen() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0219');
+        // A caseworker accepts the other name on the stubs, which makes the papers usable. The record still says something else.
+        DocumentSampleLoader.applyAfterActions('0219', household);
+        User staff = staffWith(new List<Id>{ household }, 'Edit');
+        PrepareApplicationPacket.Output out;
+        System.runAs(staff) {
+            out = prepare(household, 'LIHEAP');
+        }
+        Assert.isTrue(out.ok, 'error: ' + out.errorMessage);
+        Integer disagreements = 0;
+        for (Application_Packet_Line__c line : savedLines(household, 'dc-liheap')) {
+            if (line.Label__c.startsWith('Name of a person') || line.Label__c == 'Home address') {
+                disagreements++;
+                Assert.isNull(line.Value__c, line.Label__c + ': no value is chosen');
+                Assert.isTrue(line.Needs_A_Person__c, line.Label__c);
+                Assert.isTrue(line.Needs_A_Person_Reason__c.contains('On the household record: '), line.Needs_A_Person_Reason__c);
+                Assert.isTrue(line.Needs_A_Person_Reason__c.contains('On Fennimore Dental Group pay stub paid '), line.Needs_A_Person_Reason__c);
+            }
+        }
+        Assert.areEqual(2, disagreements);
+        Assert.isTrue(out.needsAPerson.contains('On the household record: Morgan Kim. On Fennimore Dental Group pay stub paid 27 Nov 2026: Morgan Kim-Holt.'), out.needsAPerson);
+        Assert.isTrue(out.needsAPerson.contains('so no address was chosen'), out.needsAPerson);
+    }
+
+    @IsTest
+    static void noFullSocialSecurityNumberReachesALine() {
+        // Built in two pieces so no full number is written in this file.
+        String number9 = '123-45-' + '6789';
+        Assert.areEqual('SSN XXX-XX-6789 on file', ApplicationPackets.masked('SSN ' + number9 + ' on file'));
+        Assert.areEqual('XXX-XX-6789', ApplicationPackets.masked('123 45 6789'));
+        Assert.areEqual('20020-1234', ApplicationPackets.masked('20020-1234'), 'a ZIP code is left alone');
+        DocumentModel.Packet packet = DocumentSampleLoader.packetFromSample('0027', false);
+        packet.recordAddress = packet.recordAddress + ' ' + number9;
+        packet.members[0].name = 'Alex Parker';
+        DocumentModel.HouseholdCheck check = DocumentChecker.check(packet);
+        List<Application_Packet_Line__c> lines = ApplicationPackets.buildLines(packet, check, 'dc-liheap');
+        String everything = JSON.serialize(lines) + ApplicationPackets.packetText('HH-0027', 'dc-liheap', packet.reviewDate, check.rulesVersion, 'Prepared', null, null, lines, 'x');
+        Assert.isFalse(everything.contains(number9), 'the full number is nowhere');
+        Assert.isTrue(everything.contains('XXX-XX-6789'), 'only its last four digits');
+        // A reviewer's correction is masked when it is shown, too.
+        lines[1].Corrected_Value__c = number9;
+        String shown = ApplicationPackets.packetText('HH-0027', 'dc-liheap', packet.reviewDate, check.rulesVersion, 'Prepared', null, null, lines, 'x');
+        Assert.isFalse(shown.contains(number9));
+    }
+
+    // ------------------------------------------------------------------
+    // Who may prepare, and who may review
+
+    @IsTest
+    static void preparingNeedsThePermissionAndEditAccessToTheHousehold() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        // The approvers set alone has no prepare permission.
+        User approverOnly = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ household }, approverOnly.Id, 'Edit');
+        User nobody = DocumentTestUsers.create(new List<String>());
+        DocumentTestUsers.share(new List<Id>{ household }, nobody.Id, 'Edit');
+        User reader = staffWith(new List<Id>{ household }, 'Read');
+        User stranger = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF });
+        System.runAs(approverOnly) {
+            Assert.areEqual(PrepareApplicationPacket.NO_PERMISSION, prepare(household, 'LIHEAP').errorMessage);
+        }
+        System.runAs(nobody) {
+            Assert.areEqual(PrepareApplicationPacket.NO_PERMISSION, prepare(household, 'LIHEAP').errorMessage);
+        }
+        // Read-only sharing is refused before any line is built or saved.
+        System.runAs(reader) {
+            Assert.areEqual(ApplicationPackets.NO_EDIT, prepare(household, 'LIHEAP').errorMessage);
+        }
+        System.runAs(stranger) {
+            Assert.areEqual(DocumentService.NOT_FOUND, prepare(household, 'LIHEAP').errorMessage);
+            Assert.areEqual(DocumentService.NOT_FOUND, show(household, 'LIHEAP').errorMessage);
+        }
+        Assert.areEqual(0, packetCount());
+        Assert.areEqual(0, [SELECT COUNT() FROM Application_Packet_Line__c WITH SYSTEM_MODE]);
+        Assert.areEqual(0, [SELECT COUNT() FROM Document_Check__c WITH SYSTEM_MODE]);
+    }
+
+    @IsTest
+    static void staffCannotReviewAndAReviewerWithTheTypedLineCan() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        User staff = staffWith(new List<Id>{ household }, 'Edit');
+        User reviewer = reviewerWith(new List<Id>{ household });
+        PrepareApplicationPacket.Output prepared;
+        ReviewApplicationPacket.Output byStaff;
+        System.runAs(staff) {
+            prepared = prepare(household, 'LIHEAP');
+            byStaff = review(household, 'LIHEAP', prepared.reviewKey, prepared.reviewLine);
+        }
+        Assert.areEqual(ReviewApplicationPacket.NO_PERMISSION, byStaff.errorMessage);
+        Assert.areEqual('Prepared', saved(household, 'dc-liheap').Status__c);
+
+        ReviewApplicationPacket.Output noKey;
+        ReviewApplicationPacket.Output otherWords;
+        ReviewApplicationPacket.Output lowerCase;
+        ReviewApplicationPacket.Output done;
+        ReviewApplicationPacket.Output again;
+        System.runAs(reviewer) {
+            noKey = review(household, 'LIHEAP', null, prepared.reviewLine);
+            otherWords = review(household, 'LIHEAP', prepared.reviewKey, 'I have reviewed it');
+            lowerCase = review(household, 'LIHEAP', prepared.reviewKey, prepared.reviewLine.toLowerCase());
+            Assert.areEqual('Prepared', saved(household, 'dc-liheap').Status__c);
+            done = review(household, 'LIHEAP', prepared.reviewKey, lastLine(prepared.packetText));
+            // The same call again, and "yes" after it, change nothing.
+            again = review(household, 'LIHEAP', prepared.reviewKey, 'yes');
+        }
+        Assert.areEqual(ReviewApplicationPacket.NOT_SHOWN, noKey.errorMessage);
+        Assert.areEqual(ReviewApplicationPacket.NOT_THE_LINE, otherWords.errorMessage);
+        Assert.areEqual(ReviewApplicationPacket.NOT_THE_LINE, lowerCase.errorMessage, 'capitals count');
+        Assert.isTrue(done.ok && done.changed, 'error: ' + done.errorMessage);
+        Assert.areEqual(ReviewApplicationPacket.DONE, done.message);
+        Assert.isTrue(again.ok && !again.changed, 'error: ' + again.errorMessage);
+        Assert.isTrue(again.message.startsWith('This packet was already marked reviewed. Nothing changed.'), again.message);
+
+        Application_Packet__c record = saved(household, 'dc-liheap');
+        Assert.areEqual('Reviewed', record.Status__c);
+        Assert.areEqual(reviewer.Id, record.Reviewed_By__c);
+        Assert.isNotNull(record.Reviewed_At__c);
+        Assert.areEqual(staff.Id, record.Prepared_By__c);
+        Assert.areEqual(prepared.reviewKey, record.Reviewed_Key__c);
+        Assert.areEqual(1, logCount(ReviewApplicationPacket.LOG_ACTION), 'one log entry for the review');
+        Document_Check__c log = [SELECT Note__c, Request_Key__c, Request_Text__c, Review_Date__c, Answers__c FROM Document_Check__c WHERE Action__c = :ReviewApplicationPacket.LOG_ACTION WITH SYSTEM_MODE];
+        Assert.areEqual('LIHEAP: Packet marked reviewed by a person. Nothing was submitted.', log.Note__c);
+        Assert.areEqual(prepared.reviewKey, log.Request_Key__c);
+        Assert.isTrue(log.Request_Text__c.contains('Household reference: HH-0027'), 'the log keeps the lines that were reviewed');
+        Assert.areEqual(Date.newInstance(2026, 12, 15), log.Review_Date__c);
+
+        // Shown again, it says who reviewed it and offers no line.
+        ShowApplicationPacket.Output shown;
+        PrepareApplicationPacket.Output preparedAgain;
+        System.runAs(staff) {
+            shown = show(household, 'LIHEAP');
+            preparedAgain = prepare(household, 'LIHEAP');
+        }
+        Assert.areEqual('Reviewed', shown.status);
+        Assert.isTrue(shown.packetText.contains('Status: Reviewed by Sample Tester on '), shown.packetText);
+        Assert.areEqual('', shown.reviewLine);
+        Assert.isTrue(preparedAgain.ok && !preparedAgain.changed, 'preparing an unchanged reviewed packet saves nothing');
+        Assert.areEqual('Reviewed', preparedAgain.status);
+        Assert.areEqual('', preparedAgain.reviewLine);
+        Assert.areEqual('Reviewed', saved(household, 'dc-liheap').Status__c);
+        Assert.areEqual(1, logCount(PrepareApplicationPacket.LOG_ACTION), 'and adds no log entry');
+    }
+
+    @IsTest
+    static void aLineForAnotherHouseholdOrProgramIsRefused() {
+        Map<String, Id> ids = packetIds();
+        Id first = ids.get('0027');
+        Id second = ids.get('0167');
+        User reviewer = reviewerWith(new List<Id>{ first, second });
+        System.runAs(reviewer) {
+            PrepareApplicationPacket.Output liheap = prepare(first, 'LIHEAP');
+            PrepareApplicationPacket.Output solar = prepare(first, 'Solar');
+            PrepareApplicationPacket.Output other = prepare(second, 'Solar');
+            Assert.isTrue(liheap.ok && solar.ok && other.ok);
+            Assert.areNotEqual(liheap.reviewKey, solar.reviewKey);
+            Assert.areNotEqual(solar.reviewKey, other.reviewKey);
+            // Another program's key and line for the same household.
+            Assert.areEqual(ReviewApplicationPacket.CHANGED_SINCE, review(first, 'LIHEAP', solar.reviewKey, solar.reviewLine).errorMessage);
+            // Another household's key and line for the same program.
+            Assert.areEqual(ReviewApplicationPacket.CHANGED_SINCE, review(first, 'Solar', other.reviewKey, other.reviewLine).errorMessage);
+            // The right key with another packet's line.
+            Assert.areEqual(ReviewApplicationPacket.NOT_THE_LINE, review(first, 'Solar', solar.reviewKey, other.reviewLine).errorMessage);
+            Assert.areEqual(ReviewApplicationPacket.NOT_THE_LINE, review(first, 'Solar', solar.reviewKey, liheap.reviewLine).errorMessage);
+            // No packet was prepared for Efficiency.
+            Assert.areEqual(ReviewApplicationPacket.NO_PACKET, review(first, 'Efficiency', solar.reviewKey, solar.reviewLine).errorMessage);
+            Assert.areEqual(ApplicationPackets.LEAD_REFUSED, review(first, 'Lead', solar.reviewKey, solar.reviewLine).errorMessage);
+        }
+        Assert.areEqual(0, logCount(ReviewApplicationPacket.LOG_ACTION));
+        Assert.areEqual(0, [SELECT COUNT() FROM Application_Packet__c WHERE Status__c != 'Prepared' WITH SYSTEM_MODE]);
+    }
+
+    @IsTest
+    static void aReviewerWhoCanOnlyReadTheHouseholdCannotReview() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        User staff = staffWith(new List<Id>{ household }, 'Edit');
+        User reviewer = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ household }, reviewer.Id, 'Read');
+        PrepareApplicationPacket.Output prepared;
+        ReviewApplicationPacket.Output out;
+        System.runAs(staff) {
+            prepared = prepare(household, 'LIHEAP');
+        }
+        System.runAs(reviewer) {
+            out = review(household, 'LIHEAP', prepared.reviewKey, prepared.reviewLine);
+        }
+        Assert.isFalse(out.ok, 'sharing still decides which packets can be reviewed');
+        Assert.areEqual(ReviewApplicationPacket.NO_EDIT, out.errorMessage);
+        Assert.areEqual('Prepared', saved(household, 'dc-liheap').Status__c);
+        Assert.areEqual(0, logCount(ReviewApplicationPacket.LOG_ACTION));
+    }
+
+    @IsTest
+    static void nobodyEditsAPacketByHandExceptAReviewersTwoCorrectionFields() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        User staff = staffWith(new List<Id>{ household }, 'Edit');
+        User reviewer = reviewerWith(new List<Id>{ household });
+        System.runAs(staff) {
+            Assert.isTrue(prepare(household, 'LIHEAP').ok);
+        }
+        Application_Packet__c record = saved(household, 'dc-liheap');
+        Application_Packet_Line__c line = savedLines(household, 'dc-liheap')[1];
+        List<SObject> forbidden = new List<SObject>{
+            new Application_Packet__c(Id = record.Id, Status__c = 'Reviewed'),
+            new Application_Packet__c(Id = record.Id, Reviewed_Key__c = 'x'),
+            new Application_Packet__c(Id = record.Id, Content_Key__c = 'x'),
+            new Application_Packet_Line__c(Id = line.Id, Value__c = 'HH-9999'),
+            new Application_Packet_Line__c(Id = line.Id, Needs_A_Person__c = true),
+            new Application_Packet_Line__c(Id = line.Id, Source__c = 'somewhere else')
+        };
+        for (User person : new List<User>{ staff, reviewer }) {
+            Integer refused = 0;
+            System.runAs(person) {
+                for (SObject byHand : forbidden) {
+                    try {
+                        Database.update(byHand, true, AccessLevel.USER_MODE);
+                    } catch (Exception e) {
+                        refused++;
+                    }
+                }
+                for (SObject made : new List<SObject>{
+                    new Application_Packet__c(Household_Packet__c = household, Program__c = 'dc-solar-for-all', Status__c = 'Reviewed'),
+                    new Application_Packet_Line__c(Application_Packet__c = record.Id, Order__c = 99, Label__c = 'x', Value__c = 'y')
+                }) {
+                    try {
+                        Database.insert(made, true, AccessLevel.USER_MODE);
+                    } catch (Exception e) {
+                        refused++;
+                    }
+                }
+                try {
+                    Database.delete(new Application_Packet_Line__c(Id = line.Id), true, AccessLevel.USER_MODE);
+                } catch (Exception e) {
+                    refused++;
+                }
+            }
+            Assert.areEqual(forbidden.size() + 3, refused, person.Id == staff.Id ? 'staff' : 'reviewer');
+        }
+        // Staff can't type a correction. A reviewer can, and only that.
+        Boolean staffRefused = false;
+        System.runAs(staff) {
+            try {
+                Database.update(new Application_Packet_Line__c(Id = line.Id, Corrected_Value__c = 'HH-0028'), true, AccessLevel.USER_MODE);
+            } catch (Exception e) {
+                staffRefused = true;
+            }
+        }
+        Assert.isTrue(staffRefused);
+        System.runAs(reviewer) {
+            Database.update(new Application_Packet_Line__c(Id = line.Id, Corrected_Value__c = 'HH-0028', Correction_Note__c = 'Typed wrongly on the record'), true, AccessLevel.USER_MODE);
+        }
+        line = savedLines(household, 'dc-liheap')[1];
+        Assert.areEqual('HH-0027', line.Value__c, 'the prepared value is kept');
+        Assert.areEqual('HH-0028', line.Corrected_Value__c);
+        Assert.areEqual('Prepared', saved(household, 'dc-liheap').Status__c);
+    }
+
+    // ------------------------------------------------------------------
+    // Anything that changes ends an old line and an old review
+
+    @IsTest
+    static void aCorrectionTypedAfterTheLineWasShownMakesItUseless() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        User reviewer = reviewerWith(new List<Id>{ household });
+        PrepareApplicationPacket.Output prepared;
+        ReviewApplicationPacket.Output stale;
+        ShowApplicationPacket.Output shown;
+        ReviewApplicationPacket.Output fresh;
+        System.runAs(reviewer) {
+            prepared = prepare(household, 'LIHEAP');
+            Application_Packet_Line__c line = savedLines(household, 'dc-liheap')[4];
+            Database.update(new Application_Packet_Line__c(Id = line.Id, Corrected_Value__c = '12 Made Up Lane', Correction_Note__c = 'Moved in November'), true, AccessLevel.USER_MODE);
+            stale = review(household, 'LIHEAP', prepared.reviewKey, prepared.reviewLine);
+            shown = show(household, 'LIHEAP');
+            fresh = review(household, 'LIHEAP', shown.reviewKey, lastLine(shown.packetText));
+        }
+        Assert.areEqual(ReviewApplicationPacket.CHANGED_SINCE, stale.errorMessage);
+        Assert.areNotEqual(prepared.reviewLine, shown.reviewLine, 'a correction gives a new line');
+        // Both values are shown: the prepared one and the correction.
+        Assert.isTrue(shown.packetText.contains((String) DocumentSampleLoader.sample('0027').get('recordAddress') + ' (from the household record, Record Address)\n   Corrected by a reviewer to: 12 Made Up Lane. Note: Moved in November. The prepared value above is kept as it was.'), shown.packetText);
+        Assert.isTrue(fresh.ok && fresh.changed, 'error: ' + fresh.errorMessage);
+        Assert.areEqual(1, logCount(ReviewApplicationPacket.LOG_ACTION));
+
+        // A correction typed after the review ends the review the next time the packet is read.
+        System.runAs(reviewer) {
+            Application_Packet_Line__c line = savedLines(household, 'dc-liheap')[4];
+            Database.update(new Application_Packet_Line__c(Id = line.Id, Corrected_Value__c = '14 Made Up Lane'), true, AccessLevel.USER_MODE);
+            shown = show(household, 'LIHEAP');
+        }
+        Assert.areEqual('Out of date', shown.status);
+        Assert.isTrue(shown.packetText.contains('Status: Out of date.'), shown.packetText);
+        Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c, 'and the record says so');
+        Assert.isTrue(String.isNotBlank(shown.reviewLine), 'the corrected packet can be reviewed again');
+        System.runAs(reviewer) {
+            fresh = review(household, 'LIHEAP', shown.reviewKey, shown.reviewLine);
+        }
+        Assert.isTrue(fresh.ok && fresh.changed, 'error: ' + fresh.errorMessage);
+        Assert.areEqual('Reviewed', saved(household, 'dc-liheap').Status__c);
+        Assert.areEqual(2, logCount(ReviewApplicationPacket.LOG_ACTION), 'the earlier entry is kept');
+    }
+
+    @IsTest
+    static void aNewPaperMakesAnOldLineUselessAndEndsAReview() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        User reviewer = reviewerWith(new List<Id>{ household });
+        PrepareApplicationPacket.Output solar;
+        PrepareApplicationPacket.Output liheap;
+        System.runAs(reviewer) {
+            solar = prepare(household, 'Solar');
+            liheap = prepare(household, 'LIHEAP');
+            Assert.isTrue(review(household, 'LIHEAP', liheap.reviewKey, liheap.reviewLine).ok);
+        }
+        addAPaper(household);
+        ReviewApplicationPacket.Output stale;
+        ShowApplicationPacket.Output shownSolar;
+        ShowApplicationPacket.Output shownLiheap;
+        PrepareApplicationPacket.Output again;
+        System.runAs(reviewer) {
+            stale = review(household, 'Solar', solar.reviewKey, solar.reviewLine);
+            shownSolar = show(household, 'Solar');
+            shownLiheap = show(household, 'LIHEAP');
+            again = prepare(household, 'LIHEAP');
+        }
+        Assert.areEqual(ReviewApplicationPacket.CHANGED_SINCE, stale.errorMessage);
+        Assert.areEqual('Prepared', saved(household, 'dc-solar-for-all').Status__c);
+        // A packet that no longer matches offers no line at all.
+        Assert.areEqual('', shownSolar.reviewLine);
+        Assert.isTrue(shownSolar.packetText.startsWith('Something has changed since this packet was prepared'), shownSolar.packetText);
+        Assert.isTrue(shownSolar.packetText.contains('This packet can\'t be marked reviewed as it is.'), shownSolar.packetText);
+        Assert.areEqual('Out of date', shownLiheap.status, 'the review ended when the packet was read');
+        // Prepared again, it is no longer reviewed. The new stub is too old for LIHEAP's window, so the lines are the same,
+        // but the papers on file are part of the key. The log keeps the review.
+        Assert.isTrue(again.ok && again.changed, 'error: ' + again.errorMessage);
+        Assert.areEqual('Prepared', again.status);
+        Assert.isTrue(again.packetText.startsWith('Something has changed since this packet was last prepared, so it was prepared again.'), again.packetText);
+        Application_Packet__c record = saved(household, 'dc-liheap');
+        Assert.areEqual('Prepared', record.Status__c);
+        Assert.isNull(record.Reviewed_By__c);
+        Assert.isNull(record.Reviewed_Key__c);
+        Assert.areEqual(1, logCount(ReviewApplicationPacket.LOG_ACTION));
+        assertSourcedOrForAPerson(savedLines(household, 'dc-liheap'), 'prepared again');
+        // The old line for the reviewed packet is useless too.
+        System.runAs(reviewer) {
+            Assert.areEqual(ReviewApplicationPacket.CHANGED_SINCE, review(household, 'LIHEAP', liheap.reviewKey, liheap.reviewLine).errorMessage);
+            Assert.isTrue(review(household, 'LIHEAP', again.reviewKey, again.reviewLine).ok);
+        }
+    }
+
+    @IsTest
+    static void aChangedReviewDateOrAnswerEndsAReview() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        User reviewer = reviewerWith(new List<Id>{ household });
+        PrepareApplicationPacket.Output solar;
+        PrepareApplicationPacket.Output liheap;
+        System.runAs(reviewer) {
+            solar = prepare(household, 'Solar');
+            liheap = prepare(household, 'LIHEAP');
+            Assert.isTrue(review(household, 'Solar', solar.reviewKey, solar.reviewLine).ok);
+            Assert.isTrue(review(household, 'LIHEAP', liheap.reviewKey, liheap.reviewLine).ok);
+        }
+        // On 28 December Solar is still Usable and LIHEAP is not.
+        setReviewDate(household, Date.newInstance(2026, 12, 28));
+        PrepareApplicationPacket.Output solarAgain;
+        PrepareApplicationPacket.Output liheapAgain;
+        ReviewApplicationPacket.Output oldLine;
+        System.runAs(reviewer) {
+            oldLine = review(household, 'Solar', solar.reviewKey, solar.reviewLine);
+            Assert.areEqual('Out of date', saved(household, 'dc-solar-for-all').Status__c, 'the attempt found the review out of date');
+            solarAgain = prepare(household, 'Solar');
+            liheapAgain = prepare(household, 'LIHEAP');
+        }
+        Assert.areEqual(ReviewApplicationPacket.CHANGED_SINCE, oldLine.errorMessage, 'a line for another review date');
+        Assert.isTrue(solarAgain.ok && solarAgain.changed, 'error: ' + solarAgain.errorMessage);
+        Assert.areEqual('Prepared', solarAgain.status);
+        Assert.areNotEqual(solar.reviewKey, solarAgain.reviewKey);
+        Assert.isTrue(solarAgain.packetText.contains('Review date: 28 Dec 2026.'), solarAgain.packetText);
+        Assert.areEqual(Date.newInstance(2026, 12, 28), saved(household, 'dc-solar-for-all').Review_Date__c);
+        // LIHEAP is no longer ready: nothing new is prepared, it says what is missing, and the old review is ended.
+        Assert.isFalse(liheapAgain.ok);
+        Assert.isTrue(liheapAgain.errorMessage.contains('The answer is More needed: '), 'error: ' + liheapAgain.errorMessage);
+        Assert.isTrue(liheapAgain.errorMessage.contains('What is missing:'), 'error: ' + liheapAgain.errorMessage);
+        Assert.areEqual('Out of date', liheapAgain.status);
+        Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c);
+        Assert.areEqual(2, logCount(ReviewApplicationPacket.LOG_ACTION), 'both earlier entries are kept');
+        // Back on the first date the saved LIHEAP lines match again, but the ended review does not come back.
+        setReviewDate(household, Date.newInstance(2026, 12, 15));
+        ShowApplicationPacket.Output shown;
+        System.runAs(reviewer) {
+            shown = show(household, 'LIHEAP');
+        }
+        Assert.areEqual('Out of date', shown.status);
+    }
+
+    @IsTest
+    static void preparingAgainKeepsACorrectionOnlyWhileItsLineIsUnchanged() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        User reviewer = reviewerWith(new List<Id>{ household });
+        String figureLabel = 'Gross pay in LIHEAP\'s 30-day window, the checker\'s figure';
+        System.runAs(reviewer) {
+            Assert.isTrue(prepare(household, 'LIHEAP').ok);
+            // One correction on the household reference, which will not change, and one on the window figure, which will.
+            for (Application_Packet_Line__c line : savedLines(household, 'dc-liheap')) {
+                if (line.Label__c == 'Household reference') {
+                    Database.update(new Application_Packet_Line__c(Id = line.Id, Corrected_Value__c = 'HH-0028'), true, AccessLevel.USER_MODE);
+                }
+                if (line.Label__c == figureLabel) {
+                    Database.update(new Application_Packet_Line__c(Id = line.Id, Corrected_Value__c = '$3,700.00', Correction_Note__c = 'A bonus was left out'), true, AccessLevel.USER_MODE);
+                }
+            }
+        }
+        // One day later the 30-day window has moved, so the figure's line names other dates.
+        setReviewDate(household, Date.newInstance(2026, 12, 16));
+        PrepareApplicationPacket.Output again;
+        System.runAs(reviewer) {
+            again = prepare(household, 'LIHEAP');
+        }
+        Assert.isTrue(again.ok && again.changed, 'error: ' + again.errorMessage);
+        List<Application_Packet_Line__c> lines = savedLines(household, 'dc-liheap');
+        for (Application_Packet_Line__c line : lines) {
+            if (line.Label__c == 'Household reference') {
+                Assert.areEqual('HH-0028', line.Corrected_Value__c, 'kept: the line did not change');
+            } else {
+                Assert.isNull(line.Corrected_Value__c, line.Label__c + ': not kept, because the line changed');
+                Assert.isNull(line.Correction_Note__c, line.Label__c);
+            }
+        }
+        Assert.isTrue(again.packetText.contains('1 correction typed on a line that changed could not be kept. The log has them.'), again.packetText);
+        String kept = '';
+        for (Document_Check__c log : [SELECT Locked_Content__c FROM Document_Check__c WHERE Action__c = :PrepareApplicationPacket.LOG_ACTION WITH SYSTEM_MODE]) {
+            kept += log.Locked_Content__c == null ? '' : log.Locked_Content__c;
+        }
+        Assert.isTrue(kept.contains('Corrected value: $3,700.00. Note: A bonus was left out'), 'the log keeps the dropped correction: ' + kept);
+        assertSourcedOrForAPerson(lines, 'after a second prepare');
+    }
+
+    // ------------------------------------------------------------------
+    // Many at once
+
+    private static List<Id> copiesSharedWith(List<User> people) {
+        List<Id> copies = DocumentSampleLoader.loadCopies('0027', 200);
+        for (User person : people) {
+            DocumentTestUsers.share(copies, person.Id, 'Edit');
+        }
+        return copies;
+    }
+
+    @IsTest
+    static void prepareTwoHundredPacketsAtOnce() {
+        User staff = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF });
+        List<Id> copies = copiesSharedWith(new List<User>{ staff });
+        List<PrepareApplicationPacket.Input> requests = new List<PrepareApplicationPacket.Input>();
+        for (Id packetId : copies) {
+            PrepareApplicationPacket.Input r = new PrepareApplicationPacket.Input();
+            r.packetId = packetId;
+            r.program = 'LIHEAP';
+            requests.add(r);
+        }
+        List<PrepareApplicationPacket.Output> prepared;
+        Integer queries;
+        Integer saves;
+        Integer cpu;
+        Test.startTest();
+        System.runAs(staff) {
+            Integer before = Limits.getQueries();
+            Integer savesBefore = Limits.getDmlStatements();
+            Integer cpuBefore = Limits.getCpuTime();
+            prepared = PrepareApplicationPacket.prepare(requests);
+            queries = Limits.getQueries() - before;
+            saves = Limits.getDmlStatements() - savesBefore;
+            cpu = Limits.getCpuTime() - cpuBefore;
+        }
+        Test.stopTest();
+        Assert.areEqual(200, prepared.size());
+        Set<String> keys = new Set<String>();
+        for (Integer i = 0; i < 200; i++) {
+            Assert.isTrue(prepared[i].ok && prepared[i].changed, 'error: ' + prepared[i].errorMessage);
+            Assert.areEqual('HH-0027-' + DocumentSampleLoader.copyTag(i), prepared[i].householdRef, 'results stay in order');
+            keys.add(prepared[i].reviewKey);
+        }
+        Assert.areEqual(200, keys.size(), 'each household has its own key');
+        Assert.isTrue(queries <= 12, 'prepare used ' + queries + ' queries for 200 packets');
+        // A savepoint, then the packets, their lines and the log.
+        Assert.isTrue(saves <= 4, 'prepare used ' + saves + ' saves for 200 packets');
+        Assert.isTrue(cpu < Limits.getLimitCpuTime() * 3 / 4, 'prepare used ' + cpu + ' ms of CPU for 200 packets');
+        Assert.areEqual(200, packetCount());
+        Assert.areEqual(200, logCount(PrepareApplicationPacket.LOG_ACTION));
+        Integer lines = [SELECT COUNT() FROM Application_Packet_Line__c WITH SYSTEM_MODE];
+        Assert.areEqual(0, Math.mod(lines, 200), 'every copy has the same number of lines');
+        Assert.isTrue(lines >= 200 * 10, 'lines saved: ' + lines);
+    }
+
+    @IsTest
+    static void reviewTwoHundredPacketsAtOnce() {
+        User reviewer = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        List<Id> copies = copiesSharedWith(new List<User>{ reviewer });
+        List<PrepareApplicationPacket.Input> requests = new List<PrepareApplicationPacket.Input>();
+        for (Id packetId : copies) {
+            PrepareApplicationPacket.Input r = new PrepareApplicationPacket.Input();
+            r.packetId = packetId;
+            r.program = 'Solar';
+            requests.add(r);
+        }
+        List<PrepareApplicationPacket.Output> prepared;
+        System.runAs(reviewer) {
+            prepared = PrepareApplicationPacket.prepare(requests);
+        }
+        List<ReviewApplicationPacket.Input> reviews = new List<ReviewApplicationPacket.Input>();
+        for (Integer i = 0; i < 200; i++) {
+            Assert.isTrue(prepared[i].ok, 'error: ' + prepared[i].errorMessage);
+            reviews.add(reviewRequest(copies[i], 'Solar', prepared[i].reviewKey, prepared[i].reviewLine));
+        }
+        // One line is wrong, and one packet is named twice.
+        reviews[7].personWords = prepared[8].reviewLine;
+        reviews.add(reviewRequest(copies[3], 'Solar', prepared[3].reviewKey, prepared[3].reviewLine));
+        List<ReviewApplicationPacket.Output> reviewed;
+        Integer queries;
+        Integer saves;
+        Integer cpu;
+        Test.startTest();
+        System.runAs(reviewer) {
+            Integer before = Limits.getQueries();
+            Integer savesBefore = Limits.getDmlStatements();
+            Integer cpuBefore = Limits.getCpuTime();
+            reviewed = ReviewApplicationPacket.review(reviews);
+            queries = Limits.getQueries() - before;
+            saves = Limits.getDmlStatements() - savesBefore;
+            cpu = Limits.getCpuTime() - cpuBefore;
+        }
+        Test.stopTest();
+        Assert.areEqual(201, reviewed.size());
+        for (Integer i = 0; i < 200; i++) {
+            if (i == 7) {
+                Assert.areEqual(ReviewApplicationPacket.NOT_THE_LINE, reviewed[i].errorMessage);
+            } else {
+                Assert.isTrue(reviewed[i].ok && reviewed[i].changed, 'error: ' + reviewed[i].errorMessage);
+            }
+        }
+        Assert.isTrue(reviewed[200].ok && !reviewed[200].changed, 'the second mention changes nothing');
+        Assert.isTrue(queries <= 10, 'review used ' + queries + ' queries for 200 packets');
+        // A savepoint, then one update and one insert.
+        Assert.isTrue(saves <= 3, 'review used ' + saves + ' saves for 200 packets');
+        Assert.isTrue(cpu < Limits.getLimitCpuTime() * 3 / 4, 'review used ' + cpu + ' ms of CPU for 200 packets');
+        Assert.areEqual(199, [SELECT COUNT() FROM Application_Packet__c WHERE Status__c = 'Reviewed' WITH SYSTEM_MODE]);
+        Assert.areEqual(199, logCount(ReviewApplicationPacket.LOG_ACTION));
+    }
+
+    @IsTest
+    static void mixedInputKeepsItsOrderWithEachErrorInPlace() {
+        Map<String, Id> ids = packetIds();
+        User staff = staffWith(new List<Id>{ ids.get('0027'), ids.get('0058') }, 'Edit');
+        List<PrepareApplicationPacket.Input> requests = new List<PrepareApplicationPacket.Input>();
+        for (List<String> pair : new List<List<String>>{
+            new List<String>{ ids.get('0027'), 'LIHEAP' },
+            new List<String>{ 'not an id', 'LIHEAP' },
+            new List<String>{ ids.get('0058'), 'LIHEAP' },
+            new List<String>{ ids.get('0027'), 'LIHEAP' },
+            new List<String>{ ids.get('0027'), 'Lead' },
+            new List<String>{ ids.get('0081'), 'Solar' },
+            new List<String>{ ids.get('0027'), 'Solar' }
+        }) {
+            PrepareApplicationPacket.Input r = new PrepareApplicationPacket.Input();
+            r.packetId = pair[0];
+            r.program = pair[1];
+            requests.add(r);
+        }
+        requests.add(null);
+        List<PrepareApplicationPacket.Output> out;
+        System.runAs(staff) {
+            out = PrepareApplicationPacket.prepare(requests);
+        }
+        Assert.areEqual(8, out.size());
+        Assert.isTrue(out[0].ok, 'error: ' + out[0].errorMessage);
+        Assert.areEqual(DocumentService.BAD_ID, out[1].errorMessage);
+        Assert.isTrue(out[2].errorMessage.startsWith('No application packet was prepared for HH-0058'), 'error: ' + out[2].errorMessage);
+        Assert.areEqual(ApplicationPackets.ONE_PER_CALL, out[3].errorMessage);
+        Assert.areEqual(ApplicationPackets.LEAD_REFUSED, out[4].errorMessage);
+        Assert.areEqual(DocumentService.NOT_FOUND, out[5].errorMessage, 'a household this person can\'t see');
+        Assert.isTrue(out[6].ok, 'error: ' + out[6].errorMessage);
+        Assert.areEqual(DocumentService.NO_ID, out[7].errorMessage);
+        Assert.areEqual(2, packetCount());
+    }
+}

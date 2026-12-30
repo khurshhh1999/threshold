@@ -630,6 +630,79 @@ export const zeroIncome: Record<DocProgramId, { ruleId: string } | { ruleId: nul
   "dc-lead-reduction": { ruleId: "lead-zero-income" },
 };
 
+/**
+ * What an application packet holds, and in what order. A packet is a prepared
+ * draft for a person to review, correct and submit themselves. Each line names
+ * a kind the Salesforce code knows how to fill from stored data. A kind with
+ * no stored source is left blank and listed for a person.
+ *
+ * household_ref, member_names, record_address: the household record.
+ * income_papers, benefit_letters: one group of lines per paper the checker
+ *   calls usable or supporting for the program, with the values that
+ *   program's rule reads from it.
+ * checker_answer, liheap_window_gross, solar_yearly: the checker's own answer
+ *   and figures, shown as the checker's.
+ * household_size, income_figure, other_income: nothing stored, always blank.
+ */
+export type PacketLineKind =
+  | "checker_answer"
+  | "household_ref"
+  | "member_names"
+  | "household_size"
+  | "record_address"
+  | "income_papers"
+  | "liheap_window_gross"
+  | "solar_yearly"
+  | "income_figure"
+  | "other_income"
+  | "benefit_letters";
+
+export type PacketSection = { title: string; lines: { kind: PacketLineKind; label: string }[] };
+export type PacketOrder = { orderNote: string; sections: PacketSection[] };
+
+/**
+ * No source read for this repo (docs/DATA_SOURCES.md) gives the order of any
+ * program's application form. So every program uses one plain order, and the
+ * note says so. Do not replace it with a form's order without citing the form.
+ */
+const ownOrderNote =
+  "Threshold's own order, not the program's form. No application form was read for this, so the lines will not match the form's order or numbering.";
+
+function ownOrder(figure: { kind: PacketLineKind; label: string }): PacketOrder {
+  return {
+    orderNote: ownOrderNote,
+    sections: [
+      { title: "The checker's answer", lines: [{ kind: "checker_answer", label: "Answer on the papers" }] },
+      {
+        title: "Who lives in the home",
+        lines: [
+          { kind: "household_ref", label: "Household reference" },
+          { kind: "member_names", label: "Name of a person listed with the papers" },
+          { kind: "household_size", label: "Number of people in the home" },
+        ],
+      },
+      { title: "Address", lines: [{ kind: "record_address", label: "Home address" }] },
+      {
+        title: "Each earner's income papers",
+        lines: [{ kind: "income_papers", label: "Income paper" }, figure],
+      },
+      {
+        title: "Other income or a no-income statement",
+        lines: [{ kind: "other_income", label: "Other income in the home, or a statement that there is none" }],
+      },
+      { title: "Benefit letters", lines: [{ kind: "benefit_letters", label: "Benefit letter" }] },
+    ],
+  };
+}
+
+/** Lead is reference only, so it has no packet. */
+export const packetOrders: Record<DocProgramId, PacketOrder | null> = {
+  "dc-liheap": ownOrder({ kind: "liheap_window_gross", label: "Gross pay in LIHEAP's 30-day window, the checker's figure" }),
+  "dcseu-iq": ownOrder({ kind: "income_figure", label: "Income figure for the form" }),
+  "dc-solar-for-all": ownOrder({ kind: "solar_yearly", label: "Yearly figure by Solar's own method, the checker's figure" }),
+  "dc-lead-reduction": null,
+};
+
 export const openQuestions = [
   "Do LIHEAP's 30-day and 90-day rules still apply for FY27?",
   "Is the July 2022 Solar guidance still in force?",

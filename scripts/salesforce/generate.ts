@@ -3,8 +3,9 @@
  * and sample households, so the two can't drift apart:
  *
  *   - one Document_Rule__mdt record per rule in src/lib/documents/rules.ts
- *   - DocumentPolicy.cls: the limits, program list, rules version and the
- *     words for who a paper comes from
+ *   - DocumentPolicy.cls: the limits, program list, rules version, the
+ *     words for who a paper comes from, and the sections and lines of an
+ *     application packet for each program
  *   - DocumentSamples.json: the samples' review date and the eight main
  *     households from cases.ts, with their stored readings, the caseworker's
  *     actions, the hand-written expected answers, and what the website's own
@@ -24,6 +25,7 @@ import {
   docPrograms,
   documentRules,
   frequencyLetter,
+  packetOrders,
   paperSources,
   policy,
   rulesVersion,
@@ -170,6 +172,19 @@ function policyClass() {
     const z = zeroIncome[p.id];
     return z.ruleId === null ? [[p.id, z.note] as [string, string]] : [];
   });
+  const packetNotes = docPrograms.flatMap((p) => {
+    const order = packetOrders[p.id];
+    return order ? [[p.id, order.orderNote] as [string, string]] : [];
+  });
+  // One entry per line, in order: the section's title, the kind of line and its label.
+  const packetLines = docPrograms.flatMap((p) => {
+    const order = packetOrders[p.id];
+    if (!order) return [];
+    const rows = order.sections.flatMap((s) =>
+      s.lines.map((l) => `            new List<String>{ ${apex(s.title)}, ${apex(l.kind)}, ${apex(l.label)} }`),
+    );
+    return [`        ${apex(p.id)} => new List<List<String>>{\n${rows.join(",\n")}\n        }`];
+  });
   return `// ${header}
 // Source: src/lib/documents/rules.ts (rules version ${rulesVersion}).
 public with sharing class DocumentPolicy {
@@ -193,6 +208,12 @@ public with sharing class DocumentPolicy {
     /** The letter asked for when pay dates fit no pay frequency is the checker's own step, so its source is kept here. */
     public static final String FREQUENCY_LETTER_FROM = ${apex(frequencyLetter.comesFrom)};
     public static final String FREQUENCY_LETTER_FROM_NOTE = ${apex(frequencyLetter.comesFromNote)};
+    /** Where the order of an application packet's lines came from, for each program that has a packet. Lead has none. */
+    public static final Map<String, String> PACKET_ORDER_NOTE = ${map(packetNotes)};
+    /** The lines of an application packet, in order. Each entry is the section's title, the kind of line and its label. */
+    public static final Map<String, List<List<String>>> PACKET_LINES = new Map<String, List<List<String>>>{
+${packetLines.join(",\n")}
+    };
 }
 `;
 }

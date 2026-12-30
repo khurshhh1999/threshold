@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { documentCases } from "../documents/cases";
-import { documentRules, frequencyLetter, paperSources, rulesVersion } from "../documents/rules";
+import { docPrograms, documentRules, frequencyLetter, packetOrders, paperSources, rulesVersion } from "../documents/rules";
 import { generateFiles, repoRoot, ruleDir, rulePrefix, samples } from "../../../scripts/salesforce/generate";
 
 const files = generateFiles();
@@ -77,6 +77,70 @@ describe("Who each paper comes from", () => {
       byPaper.set(key, (byPaper.get(key) ?? new Set()).add(rule.comesFrom));
     }
     for (const [paper, from] of byPaper) expect([...from], paper).toHaveLength(1);
+  });
+});
+
+describe("What an application packet holds, for each program", () => {
+  const kinds = [
+    "checker_answer",
+    "household_ref",
+    "member_names",
+    "household_size",
+    "record_address",
+    "income_papers",
+    "liheap_window_gross",
+    "solar_yearly",
+    "income_figure",
+    "other_income",
+    "benefit_letters",
+  ];
+
+  it("is stored with the rules, with a note of where the order came from, and never for Lead", () => {
+    for (const program of docPrograms) {
+      const order = packetOrders[program.id];
+      if (program.referenceOnly) {
+        expect(order, program.id).toBeNull();
+        continue;
+      }
+      expect(order, program.id).not.toBeNull();
+      expect(order!.orderNote.length, program.id).toBeGreaterThan(20);
+      expect(order!.sections.length, program.id).toBeGreaterThan(0);
+      for (const section of order!.sections) {
+        expect(section.title, program.id).not.toBe("");
+        expect(section.lines.length, section.title).toBeGreaterThan(0);
+        for (const line of section.lines) {
+          expect(kinds, `${program.id} ${line.label}`).toContain(line.kind);
+          expect(line.label, program.id).not.toBe("");
+        }
+      }
+    }
+  });
+
+  it("says the order is Threshold's own wherever no form was read", () => {
+    // No source in docs/DATA_SOURCES.md gives a form's order. Change this test only together with a cited source.
+    for (const order of Object.values(packetOrders))
+      if (order) expect(order.orderNote).toMatch(/^Threshold's own order, not the program's form\./);
+  });
+
+  it("shows a figure only where the checker produces one for that program", () => {
+    const figures = (id: keyof typeof packetOrders) =>
+      packetOrders[id]!.sections.flatMap((s) => s.lines.map((l) => l.kind)).filter((k) => /gross|yearly|figure/.test(k));
+    expect(figures("dc-liheap")).toEqual(["liheap_window_gross"]);
+    expect(figures("dc-solar-for-all")).toEqual(["solar_yearly"]);
+    expect(figures("dcseu-iq")).toEqual(["income_figure"]);
+  });
+
+  it("reaches Apex through the generated policy class, line for line", () => {
+    const policy = files.get("salesforce/force-app/main/default/classes/DocumentPolicy.cls")!;
+    expect(policy).toContain("PACKET_ORDER_NOTE");
+    expect(policy).not.toContain("'dc-lead-reduction' => new List<List<String>>");
+    for (const program of docPrograms) {
+      const order = packetOrders[program.id];
+      if (!order) continue;
+      const block = policy.slice(policy.indexOf(`'${program.id}' => new List<List<String>>{`)).split("\n        }")[0];
+      const rows = [...block.matchAll(/new List<String>\{ '((?:[^'\\]|\\.)*)', '([a-z_]+)', /g)].map((m) => m[2]);
+      expect(rows, program.id).toEqual(order.sections.flatMap((s) => s.lines.map((l) => l.kind)));
+    }
   });
 });
 
@@ -225,7 +289,7 @@ describe("Salesforce project text", () => {
 
   it("asks the platform to confirm before a date or an approval is saved", () => {
     const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
-    for (const label of ["Set Reply By", "Approve Document Request"])
+    for (const label of ["Set Reply By", "Approve Document Request", "Review Application Packet"])
       expect(agent, label).toContain(`label: "${label}"\n         require_user_confirmation: True`);
   });
 
@@ -245,9 +309,97 @@ describe("Salesforce project text", () => {
     expect(ignored).toEqual(["**/aiAgents/**", "**/aiAgentDefinitionVersions/**"]);
   });
 
-  it("gives nobody direct edit, create or delete through a permission set", () => {
-    for (const { path, text } of all.filter((f) => f.path.endsWith(".permissionset-meta.xml")))
-      expect(/<(editable|allowCreate|allowEdit|allowDelete|modifyAllRecords)>true</.test(text), path).toBe(false);
+  it("gives nobody direct edit, create or delete through a permission set, except a reviewer's two correction fields", () => {
+    const allowed = [
+      "<editable>true</editable>\n        <field>Application_Packet_Line__c.Corrected_Value__c</field>",
+      "<editable>true</editable>\n        <field>Application_Packet_Line__c.Correction_Note__c</field>",
+      // Typing in those two fields needs edit on the line's object. No other field of it is editable.
+      "<allowEdit>true</allowEdit>\n        <allowRead>true</allowRead>\n        <modifyAllRecords>false</modifyAllRecords>\n        <object>Application_Packet_Line__c</object>",
+    ];
+    for (const { path, text } of all.filter((f) => f.path.endsWith(".permissionset-meta.xml"))) {
+      let rest = text;
+      if (path.endsWith("Document_Review_Approvers.permissionset-meta.xml"))
+        for (const one of allowed) {
+          expect(rest, one).toContain(one);
+          rest = rest.replace(one, "");
+        }
+      expect(/<(editable|allowCreate|allowEdit|allowDelete|modifyAllRecords)>true</.test(rest), path).toBe(false);
+    }
+  });
+
+  it("lets staff prepare a packet and only approvers mark one reviewed", () => {
+    const sets = join(root, "force-app/main/default/permissionsets");
+    const staff = readFileSync(join(sets, "Document_Review_Staff.permissionset-meta.xml"), "utf8");
+    const approvers = readFileSync(join(sets, "Document_Review_Approvers.permissionset-meta.xml"), "utf8");
+    const grants = (text: string, permission: string) => text.includes(`<enabled>true</enabled>\n        <name>${permission}</name>`);
+    expect(grants(staff, "Prepare_Application_Packets")).toBe(true);
+    expect(grants(staff, "Review_Application_Packets")).toBe(false);
+    expect(grants(approvers, "Review_Application_Packets")).toBe(true);
+    expect(grants(approvers, "Prepare_Application_Packets")).toBe(false);
+    for (const name of ["Prepare_Application_Packets", "Review_Application_Packets"])
+      expect(existsSync(join(root, `force-app/main/default/customPermissions/${name}.customPermission-meta.xml`)), name).toBe(true);
+    // Both objects follow the household's sharing, and no field is required, so none escapes field-level security.
+    for (const object of ["Application_Packet__c", "Application_Packet_Line__c"]) {
+      const dir = join(root, "force-app/main/default/objects", object);
+      expect(readFileSync(join(dir, `${object}.object-meta.xml`), "utf8")).toContain("<sharingModel>ControlledByParent</sharingModel>");
+      for (const field of readdirSync(join(dir, "fields"))) {
+        const meta = readFileSync(join(dir, "fields", field), "utf8");
+        expect(meta, field).not.toContain("<required>true</required>");
+        if (meta.includes("<type>MasterDetail</type>")) continue;
+        const name = `${object}.${field.replace(".field-meta.xml", "")}`;
+        expect(staff, name).toContain(`<editable>false</editable>\n        <field>${name}</field>\n        <readable>true</readable>`);
+      }
+    }
+  });
+
+  it("marks a packet reviewed only for the line the person typed, after the permission check, and keeps the key from the model", () => {
+    const base = join(root, "force-app/main/default");
+    const agent = readFileSync(join(base, "aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    const binding = (name: string) => agent.slice(agent.indexOf(`\n         ${name}: @actions.`)).split("\n\n")[0];
+    const review = binding("review_application_packet");
+    expect(review).toContain('available when @variables.packet_review_key != "" and @system_variables.user_input == @variables.packet_review_line');
+    expect(review).toContain("with personWords = @system_variables.user_input");
+    expect(review).toContain("with reviewKey = @variables.packet_review_key");
+    // The model names the program when a packet is prepared or shown. It never names the household or the program reviewed.
+    expect(review).toContain("with packetId = @variables.packet_id");
+    expect(review).toContain("with program = @variables.packet_program");
+    expect(review).not.toContain("...");
+    for (const name of ["prepare_application_packet", "show_application_packet"]) {
+      expect(binding(name), name).toContain("with packetId = @variables.packet_id");
+      expect(binding(name), name).toContain("set @variables.packet_review_key = @outputs.reviewKey");
+      expect(binding(name), name).toContain("set @variables.packet_review_line = @outputs.reviewLine");
+      const outputs = agent.slice(agent.indexOf(`\n      ${name}:\n`)).split("\n         target:")[0];
+      for (const output of ["reviewLine", "reviewKey"])
+        expect(outputs, `${name} ${output}`).toMatch(new RegExp(`${output}: string\\n {15}description: "[^"]*"\\n {15}filter_from_agent: True`));
+    }
+    for (const variable of ["packet_text", "packet_program", "packet_review_key", "packet_review_line", "packet_result"])
+      expect(binding("find_household_packet"), variable).toContain(`set @variables.${variable} = ""`);
+    expect(agent).toContain('label: "Review Application Packet"\n         require_user_confirmation: True');
+    // In Apex the permission is checked before anything is read, and the records are held before the key is worked out.
+    const reviewClass = readFileSync(join(base, "classes/ReviewApplicationPacket.cls"), "utf8");
+    expect(reviewClass.indexOf("FeatureManagement.checkPermission(PERMISSION)")).toBeLessThan(reviewClass.indexOf("DocumentService.checkRows(rawIds, new SampleDocumentReader(), true)"));
+    expect(reviewClass.indexOf("ApplicationPackets.load(found, true)")).toBeLessThan(reviewClass.indexOf("ApplicationPackets.standing("));
+    expect(reviewClass).toContain("ApplicationPackets.isReviewLine(requests[i].personWords");
+    const prepareClass = readFileSync(join(base, "classes/PrepareApplicationPacket.cls"), "utf8");
+    expect(prepareClass.indexOf("FeatureManagement.checkPermission(PERMISSION)")).toBeLessThan(prepareClass.indexOf("DocumentService.checkRows("));
+    expect(prepareClass.indexOf("PacketAccess.canEdit(found)")).toBeLessThan(prepareClass.indexOf("ApplicationPackets.standing("));
+    // Only the review action writes Reviewed. Showing a packet can only end a review.
+    expect(prepareClass).not.toContain("Status__c = ApplicationPackets.REVIEWED");
+    const showClass = readFileSync(join(base, "classes/ShowApplicationPacket.cls"), "utf8");
+    expect(showClass).not.toMatch(/Database\.(insert|delete|upsert)/);
+    expect(showClass.match(/Database\.update/g)).toHaveLength(1);
+    expect(showClass).toContain("Status__c = ApplicationPackets.OUT_OF_DATE");
+    expect(showClass).not.toContain("Status__c = ApplicationPackets.REVIEWED");
+  });
+
+  it("gets a packet's sections from the stored rules and its readiness from the checker's answer alone", () => {
+    const packets = readFileSync(join(root, "force-app/main/default/classes/ApplicationPackets.cls"), "utf8");
+    expect(packets).toContain("DocumentPolicy.PACKET_LINES.get(program)");
+    expect(packets).toContain("DocumentPolicy.PACKET_ORDER_NOTE.get(program)");
+    expect(packets).toContain("return check.program(program).answer == READY_ANSWER;");
+    expect(packets).toContain("READY_ANSWER = 'usable'");
+    // No section title is written in Apex, and no income is added up there.
+    expect(packets).not.toMatch(/Who lives in the home|Benefit letters'|yearlyDollars\(|periodsPerYear/);
   });
 
   it("says plainly where it has and has not been run", () => {

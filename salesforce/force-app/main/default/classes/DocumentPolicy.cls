@@ -33,4 +33,46 @@ public with sharing class DocumentPolicy {
     /** The letter asked for when pay dates fit no pay frequency is the checker's own step, so its source is kept here. */
     public static final String FREQUENCY_LETTER_FROM = 'employer';
     public static final String FREQUENCY_LETTER_FROM_NOTE = 'Threshold\'s own reading: the checker asks for a letter from the employer stating how often they pay.';
+    /** Where the order of an application packet's lines came from, for each program that has a packet. Lead has none. */
+    public static final Map<String, String> PACKET_ORDER_NOTE = new Map<String, String>{
+        'dc-liheap' => 'Threshold\'s own order, not the program\'s form. No application form was read for this, so the lines will not match the form\'s order or numbering.',
+        'dcseu-iq' => 'Threshold\'s own order, not the program\'s form. No application form was read for this, so the lines will not match the form\'s order or numbering.',
+        'dc-solar-for-all' => 'Threshold\'s own order, not the program\'s form. No application form was read for this, so the lines will not match the form\'s order or numbering.'
+    };
+    /** The lines of an application packet, in order. Each entry is the section's title, the kind of line and its label. */
+    public static final Map<String, List<List<String>>> PACKET_LINES = new Map<String, List<List<String>>>{
+        'dc-liheap' => new List<List<String>>{
+            new List<String>{ 'The checker\'s answer', 'checker_answer', 'Answer on the papers' },
+            new List<String>{ 'Who lives in the home', 'household_ref', 'Household reference' },
+            new List<String>{ 'Who lives in the home', 'member_names', 'Name of a person listed with the papers' },
+            new List<String>{ 'Who lives in the home', 'household_size', 'Number of people in the home' },
+            new List<String>{ 'Address', 'record_address', 'Home address' },
+            new List<String>{ 'Each earner\'s income papers', 'income_papers', 'Income paper' },
+            new List<String>{ 'Each earner\'s income papers', 'liheap_window_gross', 'Gross pay in LIHEAP\'s 30-day window, the checker\'s figure' },
+            new List<String>{ 'Other income or a no-income statement', 'other_income', 'Other income in the home, or a statement that there is none' },
+            new List<String>{ 'Benefit letters', 'benefit_letters', 'Benefit letter' }
+        },
+        'dcseu-iq' => new List<List<String>>{
+            new List<String>{ 'The checker\'s answer', 'checker_answer', 'Answer on the papers' },
+            new List<String>{ 'Who lives in the home', 'household_ref', 'Household reference' },
+            new List<String>{ 'Who lives in the home', 'member_names', 'Name of a person listed with the papers' },
+            new List<String>{ 'Who lives in the home', 'household_size', 'Number of people in the home' },
+            new List<String>{ 'Address', 'record_address', 'Home address' },
+            new List<String>{ 'Each earner\'s income papers', 'income_papers', 'Income paper' },
+            new List<String>{ 'Each earner\'s income papers', 'income_figure', 'Income figure for the form' },
+            new List<String>{ 'Other income or a no-income statement', 'other_income', 'Other income in the home, or a statement that there is none' },
+            new List<String>{ 'Benefit letters', 'benefit_letters', 'Benefit letter' }
+        },
+        'dc-solar-for-all' => new List<List<String>>{
+            new List<String>{ 'The checker\'s answer', 'checker_answer', 'Answer on the papers' },
+            new List<String>{ 'Who lives in the home', 'household_ref', 'Household reference' },
+            new List<String>{ 'Who lives in the home', 'member_names', 'Name of a person listed with the papers' },
+            new List<String>{ 'Who lives in the home', 'household_size', 'Number of people in the home' },
+            new List<String>{ 'Address', 'record_address', 'Home address' },
+            new List<String>{ 'Each earner\'s income papers', 'income_papers', 'Income paper' },
+            new List<String>{ 'Each earner\'s income papers', 'solar_yearly', 'Yearly figure by Solar\'s own method, the checker\'s figure' },
+            new List<String>{ 'Other income or a no-income statement', 'other_income', 'Other income in the home, or a statement that there is none' },
+            new List<String>{ 'Benefit letters', 'benefit_letters', 'Benefit letter' }
+        }
+    };
 }
