@@ -372,7 +372,12 @@ describe("Salesforce project text", () => {
       for (const output of ["reviewLine", "reviewKey"])
         expect(outputs, `${name} ${output}`).toMatch(new RegExp(`${output}: string\\n {15}description: "[^"]*"\\n {15}filter_from_agent: True`));
     }
-    for (const variable of ["packet_text", "packet_program", "packet_review_key", "packet_review_line", "packet_result"])
+    // The script reads the saved packet again for each new message, so a kept copy is never shown stale.
+    const reread = agent.slice(agent.indexOf("            run @actions.show_application_packet\n")).split("\n\n")[0];
+    expect(agent).toContain('@variables.packet_program != "" and @variables.packet_program is not None and @system_variables.user_input is not None and @system_variables.user_input != "" and @system_variables.user_input != @variables.packet_message:\n            run @actions.show_application_packet');
+    for (const line of ["with packetId = @variables.packet_id", "with program = @variables.packet_program", "set @variables.packet_review_key = @outputs.reviewKey", "set @variables.packet_review_line = @outputs.reviewLine", "set @variables.packet_text = @outputs.packetText", "set @variables.packet_message = @system_variables.user_input"])
+      expect(reread, line).toContain(line);
+    for (const variable of ["packet_text", "packet_program", "packet_review_key", "packet_review_line", "packet_result", "packet_message"])
       expect(binding("find_household_packet"), variable).toContain(`set @variables.${variable} = ""`);
     expect(agent).toContain('label: "Review Application Packet"\n         require_user_confirmation: True');
     // In Apex the permission is checked before anything is read, and the records are held before the key is worked out.

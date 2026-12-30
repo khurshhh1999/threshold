@@ -50,6 +50,8 @@ variables:
       description: "The line printed under that packet. Marking it reviewed is offered only when the caseworker's own message is this line."
    packet_result: mutable string = ""
       description: "What the review action said when it last ran for this household. Cleared by a new lookup or a new packet."
+   packet_message: mutable string = ""
+      description: "The caseworker's message that the saved packet was last read again for."
 
 system:
    messages:
@@ -114,6 +116,19 @@ subagent document_review:
             set @variables.approval_result = ""
             set @variables.rewrite_message = @variables.message_read
 
+         # A packet was prepared or shown for this household. It is read again from the records once for each new
+         # message, so the copy below, its status and its review line are never older than the message being answered.
+         # Left to the model, a reviewed packet was shown as Prepared from the copy it already had.
+         if @variables.packet_id != "" and @variables.packet_program != "" and @variables.packet_program is not None and @system_variables.user_input is not None and @system_variables.user_input != "" and @system_variables.user_input != @variables.packet_message:
+            run @actions.show_application_packet
+               with packetId = @variables.packet_id
+               with program = @variables.packet_program
+               set @variables.packet_review_key = @outputs.reviewKey
+               set @variables.packet_review_line = @outputs.reviewLine
+               set @variables.packet_text = @outputs.packetText
+            set @variables.packet_result = ""
+            set @variables.packet_message = @system_variables.user_input
+
          | You work only from what the actions below return. Rules:
            1. When the caseworker names a household, by a reference such as HH-0058 or by a record Id, run {!@actions.find_household_packet} first, even if you looked at another household before. Do not run it again while the caseworker is still talking about the same household. Then say once which household it found, using householdRef, before anything else. If it returns an errorMessage, tell the caseworker and stop.
            2. Every answer about papers comes from {!@actions.check_household_documents}, {!@actions.draft_document_request}, {!@actions.prepare_visit_brief}, {!@actions.prepare_application_packet} or {!@actions.show_application_packet} in this conversation. If you have not run one, run it. Never guess an answer, a figure, or a date.
@@ -164,7 +179,7 @@ subagent document_review:
             | The caseworker's last message is exactly the review line of the application packet. They have read the packet and typed the line, so do not show the packet or ask for the line again. Run {!@actions.review_application_packet} now, before saying anything, and then report its message or errorMessage exactly.
 
          if @variables.packet_text != "" and @variables.packet_text is not None:
-            | An application packet has been prepared or shown for this household in this conversation. It is below, whole, as Apex wrote it. Rules 16 to 18 apply to it. Answer questions about the packet from these lines and nothing else. A correction typed on a record since then is not in it: run {!@actions.show_application_packet} to see the packet as it is now.
+            | An application packet has been prepared or shown for this household in this conversation. It is below, whole, as Apex wrote it, and it was read again from the records when the caseworker's last message arrived. Rules 16 to 18 apply to it. Answer questions about the packet from these lines and nothing else. When asked to show this packet, show these lines, whole. If the caseworker typed a review line that is not the last line below, the packet has changed since that line was printed: say so, show these lines and ask them to type the last line. For a packet of another program, run {!@actions.show_application_packet}.
               {!@variables.packet_text}
 
          if @variables.packet_result != "" and @variables.packet_result is not None:
@@ -193,6 +208,7 @@ subagent document_review:
             set @variables.packet_review_key = ""
             set @variables.packet_review_line = ""
             set @variables.packet_result = ""
+            set @variables.packet_message = ""
 
          check_household_documents: @actions.check_household_documents
             available when @variables.packet_id != ""
