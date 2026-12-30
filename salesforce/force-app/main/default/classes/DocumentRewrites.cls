@@ -297,7 +297,8 @@ public with sharing class DocumentRewrites {
             if (fact.marker == REPLY_MARKER) {
                 item.put('writeExactlyThisSentence', replySentences(fact, inSpanish)[0]);
             }
-            if (!fact.programs.isEmpty()) {
+            // Short leaves the programs out when every item is for the same ones, so nobody is left guessing which paper is for what.
+            if (!fact.programs.isEmpty() && !(content.version == 'short' && everyItemIsForTheSamePrograms(content))) {
                 item.put('lastSentenceOfThisItem', programSentence(fact, inSpanish));
             }
             items.add(item);
@@ -305,7 +306,7 @@ public with sharing class DocumentRewrites {
         Map<String, Object> data = new Map<String, Object>{
             'askForPapersWith' => inSpanish ? 'Por favor, entregue' : 'Please send',
             'items' => items,
-            'howToLayItOut' => 'Each item is one paragraph on one line, starting with its marker. Everything about an item stays on that line.',
+            'howToLayItOut' => 'Each item is one paragraph on one line. It starts with its marker, copied letter for letter in lower case. Everything about an item stays on that line.',
             'sendingSentenceWrittenOnceAfterTheLastItem' => inSpanish ? SEND_ES : SEND
         };
         // Short needs its characters for the items, so it is offered none of these.
@@ -318,6 +319,19 @@ public with sharing class DocumentRewrites {
             data.put('failedCheckToCorrect', failure);
         }
         return JSON.serialize(data);
+    }
+
+    /** False for a single item, which has room to say what it is for. */
+    private static Boolean everyItemIsForTheSamePrograms(Content content) {
+        Set<String> differentLists = new Set<String>();
+        Integer itemsWithPrograms = 0;
+        for (Fact fact : content.items) {
+            if (!fact.programs.isEmpty()) {
+                differentLists.add(String.join(fact.programs, ','));
+                itemsWithPrograms++;
+            }
+        }
+        return itemsWithPrograms > 1 && differentLists.size() == 1;
     }
 
     /** For example "This is for energy bill help, home energy upgrades and community solar." */
@@ -339,7 +353,15 @@ public with sharing class DocumentRewrites {
         for (Integer year : fact.years) {
             phrases.add(new List<String>{ String.valueOf(year) });
         }
+        Boolean hasNewest = false;
+        for (LockedDate day : fact.dates) {
+            hasNewest = hasNewest || day.relation == 'newest';
+        }
         for (String name : fact.terms) {
+            if (name == 'paid' && hasNewest) {
+                // "The newest paid on or after" already says it. Asked for twice, the template wrote it twice.
+                continue;
+            }
             List<String> all = DocumentGlossary.byName(name).phrases(inSpanish);
             // Pay stubs have many names. The template is given one, so its wording stays steady.
             phrases.add(name.startsWith('pay stub') ? new List<String>{ all[0] } : all);

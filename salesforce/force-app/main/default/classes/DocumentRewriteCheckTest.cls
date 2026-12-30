@@ -689,6 +689,23 @@ private class DocumentRewriteCheckTest {
         Assert.isTrue(sent.contains('Please reply by 30 Dec 2026.') && sent.contains('We still need a few papers from you.'), 'The template should be told exactly which sentences it may use.');
     }
 
+    @IsTest
+    static void whatTheTemplateIsAskedForFitsAndIsAskedOnce() {
+        String newest = DocumentRewrites.promptFacts(facts('0058', 'plain'), null);
+        Assert.isTrue(newest.contains('["the newest paid on or after 16 Nov 2026"]'), 'The newest stub and its date are one phrase: ' + newest);
+        Assert.isFalse(newest.contains('["paid"]'), 'Paid is in that phrase already: ' + newest);
+        Assert.isTrue(DocumentRewrites.promptFacts(facts('0058', 'short'), null).contains('lastSentenceOfThisItem'), 'One item has room for its programs.');
+
+        // Two items for the same program: short leaves it out, and then fits.
+        Assert.isFalse(DocumentRewrites.promptFacts(facts('0167', 'short'), null).contains('lastSentenceOfThisItem'), 'Both items are for the same program.');
+        String text = '[income-or-zero] If someone has income, please send a pay stub for every payday from 16 Nov 2026 to 15 Dec 2026, or a 2026 Social Security award letter dated 17 Sep 2026 or later.\n'
+            + '[income-or-zero#2] If no one has income, please send DOEE\'s signed, notarized Income Statement form.\n' + DocumentRewrites.SEND;
+        Assert.isTrue(DocumentRewrites.clean(text).length() <= DocumentRewrites.MAX_SHORT, 'Length: ' + DocumentRewrites.clean(text).length());
+        accepts(facts('0167', 'short'), text);
+        // Different forms for different programs: leaving the programs out would hide which form is for what.
+        Assert.isTrue(DocumentRewrites.promptFacts(facts('0081', 'short'), null).contains('lastSentenceOfThisItem'), 'These items are for different programs.');
+    }
+
     // ------------------------------------------------------------------
     // Not caught. These pass, so the limits are on record.
 
