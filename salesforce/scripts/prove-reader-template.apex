@@ -25,6 +25,7 @@ request.inputParams = new Map<String, ConnectApi.WrappedValue>{
     'Input:Version' => versionValue
 };
 request.isPreview = false;
+request.outputLanguage = version == 'spanish' ? 'es_MX' : 'en_US';
 request.additionalConfig = new ConnectApi.EinsteinLlmAdditionalConfigInput();
 request.additionalConfig.applicationName = 'PromptBuilderPreview';
 

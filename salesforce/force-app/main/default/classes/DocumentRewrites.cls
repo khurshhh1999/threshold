@@ -285,6 +285,7 @@ public with sharing class DocumentRewrites {
     public static String promptFacts(Content content, String failure) {
         Boolean inSpanish = content.version == 'spanish';
         List<Map<String, Object>> items = new List<Map<String, Object>>();
+        List<String> lineStarts = new List<String>();
         for (Fact fact : content.items) {
             Map<String, Object> item = new Map<String, Object>{
                 'marker' => fact.marker,
@@ -302,11 +303,13 @@ public with sharing class DocumentRewrites {
                 item.put('lastSentenceOfThisItem', programSentence(fact, inSpanish));
             }
             items.add(item);
+            lineStarts.add(fact.marker);
         }
         Map<String, Object> data = new Map<String, Object>{
             'askForPapersWith' => inSpanish ? 'Por favor, entregue' : 'Please send',
             'items' => items,
             'howToLayItOut' => 'Each item is one paragraph on one line. It starts with its marker, copied letter for letter in lower case. Everything about an item stays on that line.',
+            'itemLinesStartWith' => lineStarts,
             'sendingSentenceWrittenOnceAfterTheLastItem' => inSpanish ? SEND_ES : SEND
         };
         // Short needs its characters for the items, so it is offered none of these.
@@ -501,7 +504,7 @@ public with sharing class DocumentRewrites {
         while (markers.find()) {
             String marker = markers.group();
             if (!expected.contains(marker)) {
-                return 'The text has a marker that was not supplied. Copy each marker exactly, with no space inside its brackets.';
+                return 'The text has a marker that was not supplied. Copy each marker exactly, in lower case, with nothing added inside its brackets.';
             }
             if (!missing.remove(marker)) {
                 return 'Repeated item marker: ' + marker + '.';

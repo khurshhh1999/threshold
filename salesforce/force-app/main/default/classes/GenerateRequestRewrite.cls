@@ -179,6 +179,8 @@ public with sharing class GenerateRequestRewrite {
             'Input:Version' => versionValue
         };
         prompt.isPreview = false;
+        // Left out, the platform asks for the language of the person signed in, which can contradict a Spanish request.
+        prompt.outputLanguage = version == 'spanish' ? 'es_MX' : 'en_US';
         // Without this application name the service returned an internal error. See the README.
         prompt.additionalConfig = new ConnectApi.EinsteinLlmAdditionalConfigInput();
         prompt.additionalConfig.applicationName = 'PromptBuilderPreview';

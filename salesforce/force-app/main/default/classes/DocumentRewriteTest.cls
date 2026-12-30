@@ -123,6 +123,7 @@ private class DocumentRewriteTest {
             Assert.areEqual(2, request.inputParams.size(), 'Only locked facts and the requested version should be sent.');
             Assert.areEqual('PromptBuilderPreview', request.additionalConfig.applicationName, 'The request should use the verified application name.');
             Assert.isFalse(request.isPreview, 'The request should ask for generated text.');
+            Assert.areEqual(version == 'spanish' ? 'es_MX' : 'en_US', request.outputLanguage, 'The request should name the language of the version.');
             Assert.isFalse(facts.contains('Quinn'), 'Facts sent to the template should exclude member names.');
             if (!failures.isEmpty()) {
                 return response(failures.remove(0));
