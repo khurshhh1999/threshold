@@ -1,8 +1,8 @@
 # Spec: parts not built, and how the review date works
 
-**Status: sections 1 to 3 are described only and not built. Sections 4 to 6
-are built, deployed to a Developer Edition org and tried on 30 Dec 2026. The
-README has the results.**
+Sections 1 to 3 are described only and not built. Sections 4 to 6 are built
+and were tried in a Developer Edition org on 30 Dec 2026. They give the reasons
+behind what was built.
 
 ## 1. A production DocumentReader
 
@@ -190,7 +190,7 @@ is built this way.
 | The checker tags each needed part with the paper it asks for | The brief then looks the rule up. It never works out from the wording which paper a sentence means |
 | "What counts" is the rule's stored reason, and the dates are the checker's lines | Neither is model text |
 | Confirm in person reads the checker's own held checks | The same test, `DocumentChecker.blocking`, that sends a paper to a person. Nothing is worked out a second time |
-| Apex returns the brief as one text, and the script keeps it | In Part 2 the model skipped actions and made text up. A whole text shown word for word leaves it the least room, and follow-up questions are answered from the kept copy |
+| Apex returns the brief as one text, and the script keeps it | With reader versions the model skipped actions and made text up. A whole text shown word for word leaves it the least room, and follow-up questions are answered from the kept copy |
 | The model chooses to run the action, and passes the date | Measured first, as the README records. The script does not read dates out of a person's words |
 | Addresses are left out | The worker can see the record. The chat model does not need both addresses |
 
