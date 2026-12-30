@@ -100,6 +100,88 @@ describe("Salesforce project text", () => {
       expect(agent, output).toMatch(new RegExp(`^ {12}${output}: string\\n {15}description: "[^"]*"\\n {15}filter_from_agent: True$`, "m"));
   });
 
+  it("takes rewrite keys only from the checker and clears them when the reply date changes", () => {
+    const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    const binding = agent.slice(agent.indexOf("         generate_request_rewrite:"), agent.indexOf("         approve_document_request:"));
+    expect(binding).not.toContain("rewrittenText");
+    expect(binding).toContain("with version = ...");
+    expect(binding).toContain("set @variables.request_key = @outputs.requestKey");
+    expect(binding).toContain("set @variables.approval_line = @outputs.approvalLine");
+    expect(binding).toContain('set @variables.request_key = ""');
+    expect(binding).toContain('set @variables.approval_line = ""');
+    const outputs = agent.slice(agent.indexOf("      generate_request_rewrite:\n"), agent.indexOf("      set_reply_by:\n"));
+    for (const output of ["requestKey", "approvalLine"])
+      expect(outputs).toMatch(new RegExp(`${output}: string\\n {15}description: "[^"]*"\\n {15}filter_from_agent: True`));
+  });
+
+  it("gives the agent no way to hand in its own wording, and never shows it the locked facts or the check's notes", () => {
+    const base = join(root, "force-app/main/default");
+    const agent = readFileSync(join(base, "aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    expect(agent).not.toContain("CheckRequestRewrite");
+    expect(agent).not.toContain("lockedContent");
+    expect(agent).toMatch(/checkFailures: string\n {15}description: "[^"]*"\n {15}filter_from_agent: True/);
+    // Checking is a step inside the writing action, not an action anyone can call with other text.
+    expect(readFileSync(join(base, "classes/CheckRequestRewrite.cls"), "utf8")).not.toContain("@InvocableMethod");
+    for (const name of ["ApproveDocumentRequest", "GenerateRequestRewrite", "SetReplyBy"])
+      expect(readFileSync(join(base, `classes/${name}.cls`), "utf8"), name).toContain("@InvocableMethod");
+  });
+
+  it("keeps a checked version's line when a template draft is made after it, and clears both together", () => {
+    const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    const binding = (name: string) => agent.slice(agent.indexOf(`\n         ${name}: @actions.`)).split("\n\n")[0];
+    expect(binding("generate_request_rewrite")).toContain("set @variables.rewrite_line = @outputs.approvalLine");
+    expect(binding("draft_document_request")).not.toContain("rewrite_");
+    for (const name of ["find_household_packet", "set_reply_by"])
+      for (const variable of ["request_key", "approval_line", "rewrite_key", "rewrite_line"])
+        expect(binding(name), `${name} ${variable}`).toContain(`set @variables.${variable} = ""`);
+    // The second way in has the same gate: the person's own message must be the line.
+    const approve = binding("approve_checked_version");
+    expect(approve).toContain("@actions.approve_document_request");
+    expect(approve).toContain('available when @variables.rewrite_key != "" and @system_variables.user_input == @variables.rewrite_line');
+    expect(approve).toContain("with requestKey = @variables.rewrite_key");
+    // What the approve action said is kept, so the agent can report it instead of showing the draft again.
+    for (const name of ["approve_document_request", "approve_checked_version"])
+      expect(binding(name), name).toContain("set @variables.approval_result = @outputs.message");
+    expect(approve).toContain("with personWords = @system_variables.user_input");
+  });
+
+  it("tells the agent that an earlier version never answers a new request for one", () => {
+    // A live run showed the plain text again when asked for Spanish, and shortened it itself when asked for short.
+    const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    const binding = (name: string) => agent.slice(agent.indexOf(`\n         ${name}: @actions.`)).split("\n\n")[0];
+    expect(binding("generate_request_rewrite")).toContain("set @variables.rewrite_message = @variables.message_read");
+    expect(binding("find_household_packet")).toContain('set @variables.rewrite_message = ""');
+    // The script reads the message and drops every earlier line itself, so a made-up text can't carry a working one.
+    const instructions = agent.slice(agent.indexOf("      instructions: ->\n         # These steps"));
+    expect(instructions.indexOf("run @actions.read_version_asked")).toBeLessThan(instructions.indexOf("| You work only"));
+    const cleared = instructions.split('if @variables.version_asked != "none" and @variables.message_read != @variables.rewrite_message:')[1].split("\n\n")[0];
+    for (const variable of ["request_key", "approval_line", "rewrite_key", "rewrite_line"])
+      expect(cleared, variable).toContain(`set @variables.${variable} = ""`);
+    // After a confirmation the platform has no last message. Reading it then failed the turn, though the approval was saved.
+    expect(instructions).toContain('@system_variables.user_input is not None and @system_variables.user_input != "" and');
+    // A clear request is written by the script, and never twice for one message.
+    expect(instructions.indexOf("run @actions.generate_request_rewrite")).toBeLessThan(instructions.indexOf("| You work only"));
+    expect(binding("generate_request_rewrite")).toContain('available when @variables.packet_id != "" and @variables.message_read != @variables.rewrite_message');
+    expect(binding("find_household_packet")).toContain('set @variables.message_read = ""');
+  });
+
+  it("asks the platform to confirm before a date or an approval is saved", () => {
+    const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    for (const label of ["Set Reply By", "Approve Document Request"])
+      expect(agent, label).toContain(`label: "${label}"\n         require_user_confirmation: True`);
+  });
+
+  it("finishes generation before locking, checking and saving", () => {
+    const classes = join(root, "force-app/main/default/classes");
+    const generator = readFileSync(join(classes, "GenerateRequestRewrite.cls"), "utf8");
+    expect(generator.indexOf("writer.generate(")).toBeLessThan(generator.indexOf("CheckRequestRewrite.check("));
+    expect(generator).not.toContain("FOR UPDATE");
+    expect(generator).not.toContain("Database.update");
+    const checker = readFileSync(join(classes, "CheckRequestRewrite.cls"), "utf8");
+    expect(checker.indexOf("DocumentService.checkRows(ids, new SampleDocumentReader(), true)")).toBeLessThan(checker.indexOf("DocumentRewrites.validate("));
+    expect(checker.indexOf("DocumentRewrites.validate(")).toBeLessThan(checker.indexOf("Database.update("));
+  });
+
   it("keeps what publishing writes out of deploys, but not the agent's own source", () => {
     const ignored = readFileSync(join(root, ".forceignore"), "utf8").split("\n").filter((l) => l && !l.startsWith("#"));
     expect(ignored).toEqual(["**/aiAgents/**", "**/aiAgentDefinitionVersions/**"]);
@@ -112,6 +194,6 @@ describe("Salesforce project text", () => {
 
   it("says plainly where it has and has not been run", () => {
     for (const doc of ["README.md", "DEPLOY.md", "SPEC.md"])
-      expect(readFileSync(join(root, doc), "utf8").replace(/\s+/g, " ")).toMatch(/Developer Edition org[^.]*27 Dec 2026/);
+      expect(readFileSync(join(root, doc), "utf8").replace(/\s+/g, " ")).toMatch(/Developer Edition org[^.]*30 Dec 2026/);
   });
 });

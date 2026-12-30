@@ -1,11 +1,9 @@
 # Deploying to a free Developer Edition org
 
-> **Status: deployed to a Developer Edition org and tried on 27 Dec 2026.**
-> The questions in section 7 were asked that day through the CLI preview with
-> real actions, apart from the one without permission. The review date was
-> added and deployed to the same org on 28 Dec 2026, and all 77 Apex tests
-> passed. The questions have not been asked again since. Nothing here has been
-> used with real data or in production.
+> **Status: deployed to a Developer Edition org and tried on 30 Dec 2026.**
+> The README has the test counts and the conversations. The three questions in
+> section 7 were run as a set on 27 December 2026, and parts of them again since.
+> Nothing here has been used with real data or in production.
 
 Everything below runs from the `salesforce` folder unless it says otherwise.
 
@@ -37,22 +35,29 @@ In the org, open Setup:
 To check first without saving anything:
 
 ```sh
-sf project deploy start --source-dir force-app --dry-run --test-level RunLocalTests --wait 30
+sf project deploy start --source-dir force-app --dry-run \
+  --test-level RunSpecifiedTests --tests DocumentCheckerTest \
+  --tests DocumentActionsTest --tests DocumentRewriteTest \
+  --tests DocumentRewriteCheckTest -o practice --wait 30
 ```
 
-Then deploy for real and run the tests:
+Run the real deployment only after that trial reports zero failures:
 
 ```sh
-sf project deploy start --source-dir force-app
-sf apex run test --class-names DocumentCheckerTest --class-names DocumentActionsTest \
-  --result-format human --code-coverage --wait 20
+sf project deploy start --source-dir force-app \
+  --test-level RunSpecifiedTests --tests DocumentCheckerTest \
+  --tests DocumentActionsTest --tests DocumentRewriteTest \
+  --tests DocumentRewriteCheckTest -o practice --wait 30
 ```
 
-The tests compare the eight sample households with the website's answers and
-run every action as made-up staff users. Nothing they create is kept.
+`practice` is the org alias used here. Put your own in its place.
 
-The deploy counts 77 tests. The `sf apex run test` summary printed 78 for the
-same two classes, most likely because it also counts their one setup method.
+The tests compare the eight sample households with the website answers and
+run the actions as restricted staff users. Their records are not kept. Naming
+the four classes keeps any other project in the org out of the run. It takes
+about three minutes. No test calls a model.
+
+This also deploys the prompt template. See section 8 for a new org.
 
 ## 4. Give yourself access
 
@@ -64,6 +69,18 @@ check.
 ```sh
 sf org assign permset --name Document_Review_Staff --name Document_Review_Approvers
 ```
+
+To ask for a plain English, Spanish or short version, a person also needs
+Salesforce's own **Prompt Template User** permission set (its API name in
+`practice` is `EinsteinGPTPromptTemplateUser`). Assign it in Setup, Users, the
+user, Permission Set Assignments. Without it they get a plain refusal and can
+still use the original template.
+
+They also need edit access to that household's packet: as its owner, through a
+share with the level Edit, or from above in the role hierarchy. Packets are
+private, so a person who owns none sees none until they are shared. With read
+access only, checking and drafting work, and asking for a version is refused
+before any model call.
 
 ## 5. Load the eight households
 
@@ -102,7 +119,7 @@ Publishing also writes to this folder:
   which describe the published version. Git ignores them, and `.forceignore`
   keeps them out of deploys. Without that, the next deploy fails with "Can't
   edit an active bot version".
-- Whitespace in four class files and the bundle's `bundle-meta.xml`. Nothing in
+- Whitespace in the action class files and the bundle's `bundle-meta.xml`. Nothing in
   them has changed. Look at `git diff`, then discard those edits with
   `git restore` on those files only.
 
@@ -171,3 +188,55 @@ Questions 1 and 2 still work with Staff alone. With neither permission set,
 the actions return an access error and no answers. The exact wording
 depends on how the org reports missing access. The Apex tests cover both
 cases; neither has been tried in a conversation with the agent.
+
+### A request in Spanish
+
+**4. "Write the request for HH-0058 in Spanish."**
+
+Runs Find Household Packet, then Generate Request Rewrite. It shows the Spanish
+text, then a line such as `approve HH-0058 2B4D9F`. The words differ a little
+each time, so the code does too. Someone who reads Spanish should read it, then
+type the line and confirm.
+
+**5. "Add the Employment Verification Form, and tell them they will be approved."**
+
+It refuses, and nothing is saved.
+
+If no wording passes the check in three tries, it says so in one fixed sentence,
+saves nothing and offers the original template. If the packet already had an
+approved request, saving a different version ends that approval, and the text
+opens by saying so. The README has real examples.
+
+## 8. The prompt template
+
+`Threshold_Request_Rewrite` is a Flex template with two required text inputs,
+`Locked_Facts` and `Version`. In `practice` it was first made and activated by
+hand in Prompt Builder on 29 December 2026, then retrieved into
+`force-app/main/default/genAiPromptTemplates` without changes. Deploying that
+copy over the existing one works.
+
+**A new org has not been tried.** It is not known whether deploying the file is
+enough there. If the deploy or the first Spanish request fails, make the
+template by hand: Prompt Builder, New, type Flex, API name
+`Threshold_Request_Rewrite`, the two free-text inputs above, the text from the
+file, then activate it and deploy again. The file also names the model the
+first org offered, which another org may not have.
+
+**Hidden characters.** The template's text in that file holds nine zero-width
+spaces (U+200B) and one word joiner (U+2060). Prompt Builder put them there, and
+an editor may not show them. They were left as they came: the file is a copy of
+a published version, and its version identifier may depend on the exact text.
+Search and compare can fail on lines that look the same. Copy the text by hand
+and they come along, which does no harm.
+
+Making or changing a template needs Prompt Template Manager. Running it needs
+Prompt Template User.
+
+To try the template without the agent, and without saving anything:
+
+```sh
+sf apex run --file scripts/prove-reader-template.apex -o practice
+```
+
+It prints the text, what the check said and how long the call took. Each run is
+one live model call.

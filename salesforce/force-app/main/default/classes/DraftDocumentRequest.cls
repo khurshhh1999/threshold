@@ -28,6 +28,8 @@ public with sharing class DraftDocumentRequest {
         public String approvalLine;
         @InvocableVariable(label='Request key' description='Identifies this exact draft for this packet. Approving takes it back, so only the draft that was reviewed can be approved. Blank when there is nothing to ask for.')
         public String requestKey;
+        @InvocableVariable(label='Reply by status' description='The saved reply-by date, or that none is set.')
+        public String replyByStatus;
         @InvocableVariable(label='Already approved' description='True when this exact request was approved before.')
         public Boolean alreadyApproved;
     }
@@ -46,28 +48,51 @@ public with sharing class DraftDocumentRequest {
         for (DocumentService.Row row : DocumentService.checkRows(rawIds, new SampleDocumentReader())) {
             Output out = new Output();
             if (row.error != null) {
-                out.ok = false;
-                out.errorMessage = row.error;
-                out.requestKey = '';
-                out.approvalLine = '';
-                results.add(out);
-                continue;
+                refuse(out, row.error);
+            } else {
+                fill(out, row);
             }
-            DocumentModel.HouseholdCheck c = row.result;
-            out.ok = true;
-            out.householdRef = c.householdRef;
-            out.itemCount = c.stillNeeded.size();
-            out.whatIsNeeded = c.stillNeeded.isEmpty()
-                ? 'Nothing to ask the household for. ' + (c.queue == 'Needs a person' ? 'A person needs to settle a question on the papers first.' : 'The papers may be ready for a caseworker to confirm income.')
-                : DocumentDrafts.itemsText(c);
-            out.draftText = DocumentDrafts.draftText(c);
-            out.requestKey = DocumentDrafts.draftKey(row.packetId, c);
-            out.reviewText = DocumentDrafts.reviewText(c, out.requestKey);
-            out.approvalLine = DocumentDrafts.approvalLine(c.householdRef, out.requestKey);
-            // The checker's own rule: the status is Approved and the request is the one approved.
-            out.alreadyApproved = !c.stillNeeded.isEmpty() && c.approval == 'current';
             results.add(out);
         }
         return results;
+    }
+
+    private static void fill(Output out, DocumentService.Row row) {
+        DocumentModel.HouseholdCheck c = row.result;
+        try {
+            DocumentRewrites.requireUsableReplyBy(c);
+        } catch (DocumentRewrites.RewriteException e) {
+            refuse(out, e.getMessage());
+            return;
+        }
+        out.ok = true;
+        out.householdRef = c.householdRef;
+        out.itemCount = DocumentWording.householdItems(c.stillNeeded).size();
+        out.whatIsNeeded = whatIsNeeded(c, out.itemCount);
+        out.replyByStatus = c.replyBy == null ? 'no reply-by date set' : 'Reply by ' + DocumentDates.formatDate(c.replyBy);
+        out.draftText = DocumentDrafts.draftText(c);
+        out.requestKey = DocumentDrafts.draftKey(row.packetId, c);
+        out.approvalLine = DocumentDrafts.approvalLine(c.householdRef, out.requestKey);
+        // Approved only when what is needed is unchanged and these exact words, not another version's, were approved.
+        out.alreadyApproved = out.itemCount > 0 && c.approval == 'current' && out.requestKey.equals(row.packet.approvedTextKey);
+        out.reviewText = DocumentDrafts.reviewText(c, out.requestKey, out.alreadyApproved);
+    }
+
+    /** The staff list. It keeps Lead's papers, marked reference only, even when the household is asked for nothing. */
+    private static String whatIsNeeded(DocumentModel.HouseholdCheck c, Integer householdItems) {
+        if (c.stillNeeded.isEmpty()) {
+            return 'Nothing to ask the household for. ' + (c.queue == 'Needs a person' ? 'A person needs to settle a question on the papers first.' : 'The papers may be ready for a caseworker to confirm income.');
+        }
+        if (householdItems == 0) {
+            return 'Nothing needs to be asked of the household. Lead is reference only and still wants the papers listed below.\n' + DocumentDrafts.itemsText(c);
+        }
+        return DocumentDrafts.itemsText(c);
+    }
+
+    private static void refuse(Output out, String message) {
+        out.ok = false;
+        out.errorMessage = message;
+        out.requestKey = '';
+        out.approvalLine = '';
     }
 }

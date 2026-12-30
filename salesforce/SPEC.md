@@ -1,10 +1,8 @@
 # Spec: parts not built, and how the review date works
 
-**Status: the deployable files were deployed to a Developer Edition org and
-tried on 27 Dec 2026. Sections 1 to 3 are described only. They have not been
-built or tried. Section 4 is built: it was deployed to the same org on
-28 Dec 2026 and its Apex tests passed, but it has not been tried in a
-conversation with the agent.**
+**Status: sections 1 to 3 are described only and not built. Sections 4 and 5
+are built, deployed to a Developer Edition org and tried on 30 Dec 2026. The
+README has the results.**
 
 ## 1. A production DocumentReader
 
@@ -107,7 +105,8 @@ reason, and nothing else. With the 2024 and 2025 W-2s and the form on
 
 - The household's queue is Request needed, not Needs a person. The
   question shows only in Lead's answer.
-- The request already asks for four pay stubs in a row for Lead. It never asks
+- The staff list asks for four pay stubs in a row for Lead. Household text
+  excludes Lead-only parts. It never asks
   for a W-2, in January or later, even when Lead's reason says a 2026 W-2 is
   also needed. Four stubs in a row with the form are the other way to meet the
   rule.
@@ -143,3 +142,35 @@ not say which it means, and no program staff have confirmed it. Under it:
   or still allow income to be confirmed, instead of being refused on the first
   day of the year?
 - Who sets the review date, and should approving save it when it is blank?
+
+## 5. Reader versions
+
+What a version may say, how strict the check is and what it can't prove are in
+the README. This is why it is built this way.
+
+| Choice | Reason |
+|---|---|
+| A prompt template writes, not the chat agent | There is no action that takes wording, so the agent can't save its own |
+| The script starts the writing, not the chat model | Left to choose, the model often skipped it and made up a text |
+| Naming another version ends the old approval line | The model sometimes put the old line under words of its own. The line has to stop working even when the model is wrong |
+| The check locks the checker's own sentences | A fact the code doesn't know stops the rewrite, so nothing is left out in silence |
+| Each item is checked on its own line, and a choice of two papers in two halves | Otherwise two dates could swap papers and still both be present. A review found that they could inside "a pay stub ..., or a letter ...", so each half now has to hold its own dates, year and conditions |
+| A date is locked with the words around it, and "the newest" with its date | A trial request lost "on or after" and was approved. A review then dropped "the newest" and still passed |
+| Outside the items, only fixed sentences | A list of forbidden words can't hold every way to add a paper or a promise. There, nothing outside a short list is accepted |
+| Inside an item, lists of forbidden words | The model has to be free to write there. **A word that is on no list gets through, and the check does not see "not" or what a sentence means** |
+| A refusal is one fixed sentence | The reason can quote unchecked words, and what the agent is given it may repeat |
+| All model calls finish before a record is held | A slow call must not keep others out of the record |
+| One household per call | Each call takes seconds, and an action has 60 |
+| A checked version has its own approval line in the script | Showing the template afterwards used to replace the line on screen |
+| The script says when the typed line matches | Left to the model, it showed the text again and did not approve |
+| No second model checks the first | It would be another opinion, not a proof. A person who reads the language approves |
+| Edit access is read from the packet's shares before writing | Salesforce's own answer, `UserRecordAccess`, also needs the edit permission on packets, which nobody is given. In a test it said no for someone who could save |
+
+Limits: 320 characters for short, 4,000 for the others and for what the
+template returns, 16,000 for the saved facts and marked text.
+
+### Open choices for the organisation
+
+- Should the log record that the approver reads the language? Today it only
+  keeps who approved, the version and the words.
+- Is the model the template uses acceptable? It is set in Prompt Builder.

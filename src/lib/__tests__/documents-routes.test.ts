@@ -338,7 +338,7 @@ describe("POST /api/documents/request", () => {
     const body = await (await ask({ householdId: "HH-0107" })).json();
     expect(body.source).toBe("claude");
     expect(body.text.startsWith("Hi there, thank you for your help with this.")).toBe(true);
-    expect(body.itemIds).toEqual(["job-m1:a", "job-m1:b"]);
+    expect(body.itemIds).toEqual(["job-m1:b"]);
     expect(body.signature).toBe(template0107().signature);
     const call = mocks.create.mock.calls[0][0];
     expect(call.tool_choice).toEqual({ type: "tool", name: "record_request_wording" });

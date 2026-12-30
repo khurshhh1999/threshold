@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   const check = checkHousehold(household, packet, sampleReviewDate);
   const template = buildRequestTemplate(check);
   const { itemIds, signature } = template;
-  if (!check.stillNeeded.length) return json({ source: "template", text: template.text, itemIds, signature });
+  if (!template.itemIds.length) return json({ source: "template", text: template.text, itemIds, signature });
 
   const worded = await wordRequestWithClaude({
     ip: clientIp(request),

@@ -413,7 +413,7 @@ private class DocumentCheckerTest {
         }
         Assert.areEqual((String) website.get('requestText'), DocumentWording.requestText(c), label + ': request');
         Assert.areEqual(
-            needed.isEmpty() ? '' : website.get('requestText') + '\n\nDraft for a caseworker to review. It has not been sent.',
+            needed.isEmpty() || String.isBlank((String) website.get('requestText')) ? '' : website.get('requestText') + '\n\nDraft for a caseworker to review. It has not been sent.',
             DocumentDrafts.draftText(c),
             label + ': draft'
         );
@@ -564,8 +564,18 @@ private class DocumentCheckerTest {
             paper.fields.get('employer').value = paper.jobKey == 'b' ? 'Approved Payroll' : 'Eligible Foods';
         }
         String draft = DocumentDrafts.draftText(DocumentChecker.check(p));
-        Assert.isTrue(draft.contains('From your job, please send:') && draft.contains('From your other job, please send:'), draft);
+        Assert.isFalse(draft.contains('From your job, please send:'), 'The first job is Lead only');
+        Assert.isTrue(draft.contains('From your other job, please send:'), draft);
         Assert.isFalse(draft.contains('Approved') || draft.contains('Eligible'), draft);
+
+        // A household's only job is "your job", with no name.
+        p = DocumentSampleLoader.packetFromSample('0058', false);
+        for (DocumentModel.Paper paper : p.papers) {
+            paper.fields.get('employer').value = 'Approved Payroll';
+        }
+        draft = DocumentDrafts.draftText(DocumentChecker.check(p));
+        Assert.isTrue(draft.contains('From your job, please send:'), draft);
+        Assert.isFalse(draft.contains('Approved'), draft);
     }
 
     @IsTest
@@ -594,6 +604,19 @@ private class DocumentCheckerTest {
         DocumentModel.HouseholdCheck c = DocumentChecker.check(p);
         Assert.areEqual(run('0027', false).answerCodes(), c.answerCodes());
         Assert.areEqual(47840, c.confirmAnnual);
+    }
+
+    /** Today only Lead asks for stubs in a row. If a real program did, the household's line has to ask for that many too. */
+    @IsTest
+    static void theHouseholdLineCountsARunThatARealProgramAsksFor() {
+        DocumentRules.Rule efficiency = DocumentRules.paperRule('dcseu-iq', 'pay_stub', null);
+        efficiency.consecutiveMin = 5;
+        String draft = DocumentDrafts.draftText(run('0058', false));
+        Assert.isTrue(draft.contains('the five most recent pay stubs in a row, the newest paid on or after 16 Nov 2026'), draft);
+        // Lead's four in a row still never reach the household.
+        efficiency.consecutiveMin = null;
+        draft = DocumentDrafts.draftText(run('0058', false));
+        Assert.isTrue(draft.contains('the three most recent pay stubs in a row, the newest paid on or after 16 Nov 2026'), draft);
     }
 
     /** One household as it would be checked on another review date. */

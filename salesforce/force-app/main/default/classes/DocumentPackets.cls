@@ -12,7 +12,7 @@ public with sharing class DocumentPackets {
         }
         Boolean undated = false;
         for (Household_Packet__c row : [
-            SELECT Id, Household_Ref__c, Member_1_Name__c, Member_2_Name__c, Record_Address__c, Request_Status__c, Approved_Request_Key__c, Review_Date__c
+            SELECT Id, Household_Ref__c, Member_1_Name__c, Member_2_Name__c, Record_Address__c, Request_Status__c, Approved_Request_Key__c, Review_Date__c, Reply_By__c, Checked_Rewrite__c, Checked_Locks__c, Checked_Version__c, Checked_Key__c, Approved_Text_Key__c
             FROM Household_Packet__c
             WHERE Id IN :packetIds
             WITH USER_MODE
@@ -24,6 +24,12 @@ public with sharing class DocumentPackets {
             p.requestStatus = row.Request_Status__c;
             p.approvedRequestKey = row.Approved_Request_Key__c;
             p.reviewDate = row.Review_Date__c;
+            p.replyBy = row.Reply_By__c;
+            p.checkedRewrite = row.Checked_Rewrite__c;
+            p.checkedLocks = row.Checked_Locks__c;
+            p.checkedVersion = row.Checked_Version__c;
+            p.checkedKey = row.Checked_Key__c;
+            p.approvedTextKey = row.Approved_Text_Key__c;
             p.reviewDateOnRecord = row.Review_Date__c != null;
             undated = undated || row.Review_Date__c == null;
             if (String.isNotBlank(row.Member_1_Name__c)) {

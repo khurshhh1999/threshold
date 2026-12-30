@@ -223,6 +223,7 @@ public with sharing class DocumentChecker {
         out.householdRef = packet.householdRef;
         out.rulesVersion = DocumentPolicy.RULES_VERSION;
         out.reviewDate = reviewDate;
+        out.replyBy = packet.replyBy;
         out.reviewDateOnRecord = packet.reviewDateOnRecord;
         for (String program : DocumentPolicy.PROGRAM_IDS) {
             out.programs.add(results.get(program).answer);
@@ -267,8 +268,8 @@ public with sharing class DocumentChecker {
         } else {
             out.queue = 'Request needed';
         }
-        // Nothing to ask for and nothing to confirm: a person has to look.
-        if (out.queue == 'Request needed' && out.stillNeeded.isEmpty()) {
+        // Nothing to ask the household for and nothing to confirm: a person has to look. Lead's own list is staff reference only.
+        if (out.queue == 'Request needed' && !DocumentWording.hasHouseholdRequest(out)) {
             out.queue = 'Needs a person';
         }
         return out;
@@ -2372,6 +2373,7 @@ public with sharing class DocumentChecker {
     private DocumentModel.NeedItem jobItem(Source source, List<String> wants) {
         Parts parts = new Parts();
         String stubsWanted = null;
+        String householdStubsWanted = null;
         Set<String> stubTexts = new Set<String>();
         String window = 'from ' + DocumentDates.formatDate(windowStart) + ' to ' + DocumentDates.formatDate(reviewDate);
         List<String> windowPrograms = new List<String>();
@@ -2557,6 +2559,35 @@ public with sharing class DocumentChecker {
             } else {
                 stubsWanted = 'the ' + DocumentDates.count(n) + ' most recent pay stubs in a row' + (dated ? ', the newest ' + since : '');
             }
+            // The same line for the household, with reference-only programs left out.
+            List<String> householdWindow = DocumentWording.withoutReferenceOnly(windowPrograms);
+            List<String> householdRun = DocumentWording.withoutReferenceOnly(runPrograms);
+            List<String> householdCurrent = DocumentWording.withoutReferenceOnly(currentPrograms);
+            Integer householdMinRun = 0;
+            if (!householdRun.isEmpty()) {
+                householdMinRun = DocumentRules.paperRule(householdRun[0], 'pay_stub', null).consecutiveMin;
+            }
+            Integer householdCount = Math.max(householdMinRun, 1);
+            if (!householdWindow.isEmpty() && frequency != null) {
+                householdCount = Math.max(householdCount, span(frequency, windowDays));
+            }
+            Boolean householdDated = !householdWindow.isEmpty() || !householdCurrent.isEmpty();
+            if (!householdWindow.isEmpty() && frequency == null) {
+                householdStubsWanted = 'a pay stub for every payday ' + window;
+                if (!householdRun.isEmpty()) {
+                    householdStubsWanted += ', and the ones before them to make ' + DocumentDates.count(householdMinRun) + ' in a row';
+                }
+            } else if (householdCount == 1) {
+                householdStubsWanted = 'the most recent pay stub';
+                if (householdDated) {
+                    householdStubsWanted += ', ' + since;
+                }
+            } else {
+                householdStubsWanted = 'the ' + DocumentDates.count(householdCount) + ' most recent pay stubs in a row';
+                if (householdDated) {
+                    householdStubsWanted += ', the newest ' + since;
+                }
+            }
             for (Work w : source.papers) {
                 if (w.kind() != 'w2' || !hasIncomplete(w)) {
                     continue;
@@ -2604,6 +2635,7 @@ public with sharing class DocumentChecker {
         item.memberKey = source.memberKey;
         item.jobKey = source.jobKey;
         item.stubsWanted = stubsWanted;
+        item.householdStubsWanted = householdStubsWanted;
         item.stubParts = stubTexts.size();
         if (stubsWanted != null) {
             List<String> asked = new List<String>{ stubsWanted };

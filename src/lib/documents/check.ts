@@ -12,6 +12,7 @@ import {
   type ProgramResult,
 } from "./programs";
 import { stillNeeded } from "./requests";
+import { householdItems } from "./wording";
 import {
   docPrograms,
   documentRules,
@@ -145,8 +146,8 @@ export function checkHousehold(
       : confirmation.allowed
         ? "Ready to confirm"
         : "Request needed";
-  // Nothing to ask for and nothing to confirm: a person has to look.
-  if (queue === "Request needed" && !needed.length) queue = "Needs a person";
+  // Nothing to ask the household for and nothing to confirm: a person has to look. Lead's own list is staff reference only.
+  if (queue === "Request needed" && !householdItems(needed).length) queue = "Needs a person";
 
   return {
     householdId: packet.householdId,

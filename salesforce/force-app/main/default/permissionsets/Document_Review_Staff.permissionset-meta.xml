@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
     <classAccesses>
+        <apexClass>GenerateRequestRewrite</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
         <apexClass>ApproveDocumentRequest</apexClass>
         <enabled>true</enabled>
     </classAccesses>
@@ -16,11 +20,23 @@
         <apexClass>FindHouseholdPacket</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses>
+        <apexClass>ReadVersionAsked</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
+        <apexClass>SetReplyBy</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <customMetadataTypeAccesses>
         <enabled>true</enabled>
         <name>Document_Rule__mdt</name>
     </customMetadataTypeAccesses>
-    <description>Staff who review household papers. Read only: they can check papers and see drafted requests, but cannot approve.</description>
+    <customPermissions>
+        <enabled>true</enabled>
+        <name>Prepare_Document_Rewrites</name>
+    </customPermissions>
+    <description>Staff can read household papers and save rewrites through the checked action. They cannot approve or edit records directly.</description>
     <fieldPermissions>
         <editable>false</editable>
         <field>Household_Packet__c.Household_Ref__c</field>
@@ -159,6 +175,51 @@
     <fieldPermissions>
         <editable>false</editable>
         <field>Document_Check__c.Note__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Household_Packet__c.Reply_By__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Household_Packet__c.Checked_Rewrite__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Household_Packet__c.Checked_Locks__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Household_Packet__c.Checked_Version__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Household_Packet__c.Checked_Key__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Household_Packet__c.Approved_Text_Key__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Document_Check__c.Request_Version__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Document_Check__c.Rewrite_Used__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Document_Check__c.Locked_Content__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <hasActivationRequired>false</hasActivationRequired>

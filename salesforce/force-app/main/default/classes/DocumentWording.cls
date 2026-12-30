@@ -156,7 +156,7 @@ public with sharing class DocumentWording {
         return lines;
     }
 
-    private static String block(DocumentModel.NeedItem item) {
+    public static String block(DocumentModel.NeedItem item) {
         Boolean you = isYou(item.memberKey);
         String who = you ? null : firstName(item.person);
         String owner = you ? 'your' : (who != null ? who + '\'s' : 'the');
@@ -185,13 +185,76 @@ public with sharing class DocumentWording {
         return heading + '\n- ' + String.join(lines, '\n- ');
     }
 
+    /**
+     * What a household is asked for: the checker's list without the parts only
+     * a reference-only program (Lead) wants. These are copies, so the
+     * checker's full list for staff is not changed.
+     */
+    public static List<DocumentModel.NeedItem> householdItems(List<DocumentModel.NeedItem> items) {
+        List<DocumentModel.NeedItem> out = new List<DocumentModel.NeedItem>();
+        for (DocumentModel.NeedItem original : items) {
+            DocumentModel.NeedItem item = householdItem(original);
+            if (!item.parts.isEmpty()) {
+                out.add(item);
+            }
+        }
+        return out;
+    }
+
+    private static DocumentModel.NeedItem householdItem(DocumentModel.NeedItem original) {
+        DocumentModel.NeedItem item = new DocumentModel.NeedItem();
+        item.id = original.id;
+        item.kind = original.kind;
+        item.text = original.text;
+        item.memberKey = original.memberKey;
+        item.jobKey = original.jobKey;
+        item.person = original.person;
+        item.employer = original.employer;
+        item.stubsWanted = original.householdStubsWanted;
+        item.programs = withoutReferenceOnly(original.programs);
+        for (String program : item.programs) {
+            if (original.zeroIncomeForms.containsKey(program)) {
+                item.zeroIncomeForms.put(program, original.zeroIncomeForms.get(program));
+            }
+        }
+        for (Integer i = 0; i < original.parts.size(); i++) {
+            DocumentModel.NeedPart part = new DocumentModel.NeedPart();
+            part.text = original.parts[i].text;
+            part.dates = original.parts[i].dates;
+            part.programs = withoutReferenceOnly(original.parts[i].programs);
+            if (part.programs.isEmpty()) {
+                continue;
+            }
+            item.parts.add(part);
+            if (i < original.stubParts) {
+                item.stubParts++;
+            }
+        }
+        return item;
+    }
+
+    public static List<String> withoutReferenceOnly(List<String> programs) {
+        List<String> kept = new List<String>();
+        for (String program : programs) {
+            if (!DocumentPolicy.REFERENCE_ONLY.contains(program)) {
+                kept.add(program);
+            }
+        }
+        return kept;
+    }
+
+    /** False when nothing is needed, or when only a reference-only program wants something. */
+    public static Boolean hasHouseholdRequest(DocumentModel.HouseholdCheck check) {
+        return !householdItems(check.stillNeeded).isEmpty();
+    }
+
     /** The whole request as the household would read it, the same text the website's template gives. */
     public static String requestText(DocumentModel.HouseholdCheck check) {
-        if (check.stillNeeded.isEmpty()) {
-            return NOTHING_NEEDED;
+        if (!hasHouseholdRequest(check)) {
+            return check.stillNeeded.isEmpty() ? NOTHING_NEEDED : '';
         }
         List<String> blocks = new List<String>{ check.noPapers ? OPENING_NO_PAPERS : OPENING };
-        for (DocumentModel.NeedItem item : check.stillNeeded) {
+        for (DocumentModel.NeedItem item : householdItems(check.stillNeeded)) {
             blocks.add(block(item));
         }
         blocks.add(CLOSING);
