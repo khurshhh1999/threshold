@@ -25,6 +25,10 @@ public with sharing class DocumentRules {
         public String checkedOn;
         public String caveat;
         public String form;
+        /** Who the paper or form comes from: a key of DocumentPolicy.PAPER_SOURCES, or null when nothing recorded says. */
+        public String comesFrom;
+        /** Where comesFrom was taken from. */
+        public String comesFromNote;
         public List<String> benefits = new List<String>();
         public List<String> uses = new List<String>();
         public List<String> alsoCites = new List<String>();
@@ -119,6 +123,8 @@ public with sharing class DocumentRules {
                 Checked_On__c,
                 Caveat__c,
                 Form__c,
+                Comes_From__c,
+                Comes_From_Note__c,
                 Sort_Order__c
             FROM Document_Rule__mdt
             WITH USER_MODE
@@ -160,6 +166,8 @@ public with sharing class DocumentRules {
         rule.checkedOn = r.Checked_On__c;
         rule.caveat = r.Caveat__c;
         rule.form = r.Form__c;
+        rule.comesFrom = r.Comes_From__c;
+        rule.comesFromNote = r.Comes_From_Note__c;
         rule.benefits = split(r.Benefits__c);
         rule.uses = split(r.Uses__c);
         rule.alsoCites = split(r.Also_Cites__c);

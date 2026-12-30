@@ -3,7 +3,8 @@
  * and sample households, so the two can't drift apart:
  *
  *   - one Document_Rule__mdt record per rule in src/lib/documents/rules.ts
- *   - DocumentPolicy.cls: the limits, program list and rules version
+ *   - DocumentPolicy.cls: the limits, program list, rules version and the
+ *     words for who a paper comes from
  *   - DocumentSamples.json: the samples' review date and the eight main
  *     households from cases.ts, with their stored readings, the caseworker's
  *     actions, the hand-written expected answers, and what the website's own
@@ -22,6 +23,8 @@ import { answerCodes, checkHousehold } from "../../src/lib/documents/check";
 import {
   docPrograms,
   documentRules,
+  frequencyLetter,
+  paperSources,
   policy,
   rulesVersion,
   sampleReviewDate,
@@ -87,6 +90,8 @@ function ruleValues(rule: DocumentRule, order: number): MdtValue[] {
     t("Source_Date_Note__c", rule.sourceDateNote),
     t("Checked_On__c", rule.checkedOn),
     t("Caveat__c", rule.caveat),
+    t("Comes_From__c", rule.comesFrom),
+    t("Comes_From_Note__c", rule.comesFromNote),
     { field: "Confirmed_By_Staff__c", value: rule.confirmedByStaff },
     t("Rules_Version__c", rulesVersion),
   ];
@@ -183,6 +188,11 @@ public with sharing class DocumentPolicy {
       .join(", ")} };
     public static final Map<String, String> ZERO_INCOME_RULE = ${map(zeroRules)};
     public static final Map<String, String> ZERO_INCOME_NOTE = ${map(zeroNotes)};
+    /** Who a paper can come from, in words. A rule names one of these keys in Comes_From__c, or none. */
+    public static final Map<String, String> PAPER_SOURCES = ${map(Object.entries(paperSources))};
+    /** The letter asked for when pay dates fit no pay frequency is the checker's own step, so its source is kept here. */
+    public static final String FREQUENCY_LETTER_FROM = ${apex(frequencyLetter.comesFrom)};
+    public static final String FREQUENCY_LETTER_FROM_NOTE = ${apex(frequencyLetter.comesFromNote)};
 }
 `;
 }

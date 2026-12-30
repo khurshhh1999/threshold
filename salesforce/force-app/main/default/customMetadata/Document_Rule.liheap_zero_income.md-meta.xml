@@ -7,6 +7,14 @@
         <value xsi:type="xsd:string">2026-12-15</value>
     </values>
     <values>
+        <field>Comes_From__c</field>
+        <value xsi:type="xsd:string">household</value>
+    </values>
+    <values>
+        <field>Comes_From_Note__c</field>
+        <value xsi:type="xsd:string">This rule's own reason, from its cited source: the household signs or completes the form.</value>
+    </values>
+    <values>
         <field>Confirmed_By_Staff__c</field>
         <value xsi:type="xsd:boolean">false</value>
     </values>
@@ -32,7 +40,7 @@
     </values>
     <values>
         <field>Rules_Version__c</field>
-        <value xsi:type="xsd:string">documents-2026-12-28.1</value>
+        <value xsi:type="xsd:string">documents-2026-12-30.1</value>
     </values>
     <values>
         <field>Sort_Order__c</field>

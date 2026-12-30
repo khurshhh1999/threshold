@@ -7,7 +7,7 @@ import type { BenefitProgram, DocProgramId, IsoDate, PaperKind, PaperLabel, Valu
  * has been confirmed by program staff.
  */
 
-export const rulesVersion = "documents-2026-12-28.1";
+export const rulesVersion = "documents-2026-12-30.1";
 
 /**
  * The review date of the made-up sample households, and of nothing else. The
@@ -101,6 +101,62 @@ const sources = {
 } satisfies Record<string, Source>;
 
 /**
+ * Who a paper can come from, as a visit brief words it. A rule names one of
+ * these in comesFrom, with a note of where that was taken from. Nothing is
+ * guessed: a rule with no comesFrom is shown as "source not recorded".
+ */
+export const paperSources = {
+  employer: "the employer",
+  social_security_administration: "the Social Security Administration",
+  household: "the household itself",
+} as const;
+export type PaperSourceId = keyof typeof paperSources;
+
+type ComesFrom = { comesFrom: PaperSourceId; comesFromNote: string };
+
+/**
+ * Where each kind of paper comes from. "Threshold's own reading" means no
+ * program document was quoted for it: it is simply what the paper is.
+ * Letters for SNAP, TANF, SSI and LIHEAP have no entry, because one rule
+ * covers letters from more than one agency and the published rules read for
+ * this repo do not name them.
+ */
+const from = {
+  payStub: {
+    comesFrom: "employer",
+    comesFromNote: "Threshold's own reading: a pay stub is what an employer gives a worker for each payday.",
+  },
+  w2: {
+    comesFrom: "employer",
+    comesFromNote:
+      "IRS General Instructions for Forms W-2 and W-3 (2026), cited in docs/DATA_SOURCES.md: employers give the W-2 to employees.",
+  },
+  employmentForm: {
+    comesFrom: "employer",
+    comesFromNote:
+      "Threshold's own reading: the form is about one job, and the request already asks for it filled in by that employer.",
+  },
+  socialSecurity: {
+    comesFrom: "social_security_administration",
+    comesFromNote:
+      "Threshold's own reading: a Social Security award letter is sent by the Social Security Administration.",
+  },
+  zeroIncomeForm: {
+    comesFrom: "household",
+    comesFromNote: "This rule's own reason, from its cited source: the household signs or completes the form.",
+  },
+} satisfies Record<string, ComesFrom>;
+
+/**
+ * The letter asked for when pay dates fit no pay frequency. It is the
+ * checker's own step, not a program rule, so its source is kept here.
+ */
+export const frequencyLetter: ComesFrom = {
+  comesFrom: "employer",
+  comesFromNote: "Threshold's own reading: the checker asks for a letter from the employer stating how often they pay.",
+};
+
+/**
  * accepted: the paper counts when its terms are met.
  * more_needed: right kind, never enough on its own.
  * refused: published as not acceptable.
@@ -144,6 +200,10 @@ type RuleBase = Source & {
   conflict?: string;
   /** Other rules this answer also rests on, cited beside it. */
   alsoCites?: string[];
+  /** Who the paper or form comes from. Left out when nothing recorded says, and then shown as not recorded. */
+  comesFrom?: PaperSourceId;
+  /** Where that was taken from. Set whenever comesFrom is. */
+  comesFromNote?: string;
   confirmedByStaff: false;
 };
 
@@ -196,6 +256,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.liheapPlan,
     id: "liheap-pay-stub",
+    ...from.payStub,
     role: "paper",
     program: "dc-liheap",
     paper: "pay_stub",
@@ -230,6 +291,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.liheapPlan,
     id: "liheap-w2",
+    ...from.w2,
     role: "paper",
     program: "dc-liheap",
     paper: "w2",
@@ -242,6 +304,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.liheapPlan,
     id: "liheap-social-security",
+    ...from.socialSecurity,
     role: "paper",
     program: "dc-liheap",
     paper: "benefit_letter",
@@ -293,6 +356,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.liheapPlan,
     id: "liheap-employment-form",
+    ...from.employmentForm,
     role: "paper",
     program: "dc-liheap",
     paper: "employment_verification",
@@ -306,6 +370,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.liheapZeroIncome,
     id: "liheap-zero-income",
+    ...from.zeroIncomeForm,
     role: "zero_income",
     program: "dc-liheap",
     form: "DOEE's signed, notarized Income Statement form",
@@ -317,6 +382,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.dcseu,
     id: "dcseu-pay-stub",
+    ...from.payStub,
     role: "paper",
     program: "dcseu-iq",
     paper: "pay_stub",
@@ -332,6 +398,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.dcseu,
     id: "dcseu-w2",
+    ...from.w2,
     role: "paper",
     program: "dcseu-iq",
     paper: "w2",
@@ -357,6 +424,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.dcseu,
     id: "dcseu-social-security",
+    ...from.socialSecurity,
     role: "paper",
     program: "dcseu-iq",
     paper: "benefit_letter",
@@ -370,6 +438,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.dcseu,
     id: "dcseu-employment-form",
+    ...from.employmentForm,
     role: "paper",
     program: "dcseu-iq",
     paper: "employment_verification",
@@ -382,6 +451,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.dcseu,
     id: "dcseu-zero-income",
+    ...from.zeroIncomeForm,
     role: "zero_income",
     program: "dcseu-iq",
     form: "the Income Affidavit, which DOEE must approve",
@@ -393,6 +463,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.solar,
     id: "solar-pay-stub",
+    ...from.payStub,
     role: "paper",
     program: "dc-solar-for-all",
     paper: "pay_stub",
@@ -411,6 +482,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.solar,
     id: "solar-social-security",
+    ...from.socialSecurity,
     role: "paper",
     program: "dc-solar-for-all",
     paper: "benefit_letter",
@@ -444,6 +516,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.solar,
     id: "solar-w2",
+    ...from.w2,
     role: "paper",
     program: "dc-solar-for-all",
     paper: "w2",
@@ -456,6 +529,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.solar,
     id: "solar-employment-form",
+    ...from.employmentForm,
     role: "paper",
     program: "dc-solar-for-all",
     paper: "employment_verification",
@@ -470,6 +544,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.lead,
     id: "lead-pay-stub",
+    ...from.payStub,
     role: "paper",
     program: "dc-lead-reduction",
     paper: "pay_stub",
@@ -483,6 +558,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.lead,
     id: "lead-w2",
+    ...from.w2,
     role: "paper",
     program: "dc-lead-reduction",
     paper: "w2",
@@ -499,6 +575,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.lead,
     id: "lead-employment-form",
+    ...from.employmentForm,
     role: "paper",
     program: "dc-lead-reduction",
     paper: "employment_verification",
@@ -536,6 +613,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.lead,
     id: "lead-zero-income",
+    ...from.zeroIncomeForm,
     role: "zero_income",
     program: "dc-lead-reduction",
     form: "a notarized Income Affidavit",
