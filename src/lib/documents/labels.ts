@@ -10,6 +10,8 @@ import {
   runByFrequency,
   runEndingAtLatest,
   sameEmployer,
+  w2MayBePending,
+  yearOf,
 } from "./dates";
 import {
   benefitOf,
@@ -26,7 +28,7 @@ import {
   valueOf,
   type Working,
 } from "./papers";
-import { paperRule, reviewDate, type DocumentRule, type PaperRule } from "./rules";
+import { paperRule, policy, type DocumentRule, type PaperRule } from "./rules";
 import type {
   CheckId,
   DocProgramId,
@@ -48,6 +50,8 @@ export type Context = {
   packet: Packet;
   rules: DocumentRule[];
   working: Working[];
+  /** The date every age, window and year is counted from. */
+  reviewDate: IsoDate;
   windowStart: IsoDate;
 };
 
@@ -193,7 +197,7 @@ function accepted(
 
   if (terms.age) {
     if (!date) return answer("more_needed", incomplete ? `${incomplete.detail}.` : "The date can't be read.");
-    const n = dayNumber(date);
+    const n = dayNumber(date, ctx.reviewDate);
     const band = terms.age.bands.find((b) => n <= b.withinDays);
     const label = band?.label ?? terms.age.otherwise;
     if (label !== "usable") {
@@ -204,7 +208,7 @@ function accepted(
       const note = terms.age.assumption ? ` ${terms.age.assumption}` : "";
       return answer(
         label,
-        `${what} ${formatDate(date)}, ${daysBetween(date, reviewDate)} days ago: ${limit}.${note}`,
+        `${what} ${formatDate(date)}, ${daysBetween(date, ctx.reviewDate)} days ago: ${limit}.${note}`,
       );
     }
   }
@@ -212,7 +216,7 @@ function accepted(
 
   if (terms.calendarYear) {
     const year = valueOf(w, "benefitYear");
-    const reviewYear = Number(reviewDate.slice(0, 4));
+    const reviewYear = yearOf(ctx.reviewDate);
     if (year !== reviewYear)
       return answer(
         "not_usable",
@@ -251,29 +255,56 @@ function accepted(
   }
 
   if (terms.pastYears) {
-    const w2s = ctx.working.filter(
-      (x) => x.paper.kind === "w2" && sameJob(x.paper, w.paper) && good(ctx, x, program, view),
-    );
-    const reviewYear = Number(reviewDate.slice(0, 4));
-    const years = Array.from({ length: terms.pastYears.count }, (_, i) => reviewYear - 1 - i);
-    const yearOf = (y: number) => w2s.filter((x) => valueOf(x, "taxYear") === y);
-    const missingYears = years.filter((y) => !yearOf(y).length);
+    const jobW2s = ctx.working.filter((x) => x.paper.kind === "w2" && sameJob(x.paper, w.paper));
+    const w2s = jobW2s.filter((x) => good(ctx, x, program, view));
+    const forYear = (y: number) => w2s.filter((x) => valueOf(x, "taxYear") === y);
+    const lastYear = yearOf(ctx.reviewDate) - 1;
+    let years = Array.from({ length: terms.pastYears.count }, (_, i) => lastYear - i);
+    // Early in the year last year's W-2 may not exist yet, and the published rule doesn't say which years count then.
+    const open =
+      w2MayBePending(ctx.reviewDate, policy.w2IssueMonth) &&
+      !jobW2s.some((x) => valueOf(x, "taxYear") === lastYear);
+    if (open) {
+      if (jobW2s.some((x) => !x.copyOf && valueOf(x, "taxYear") === null))
+        return answer(
+          "more_needed",
+          "A W-2 for this job has no readable tax year. A clear copy is needed to tell which years are here.",
+        );
+      const older = years.map((y) => y - 1);
+      const missing = years.slice(1).filter((y) => !forYear(y).length);
+      if (!forYear(older.at(-1)!).length) {
+        const n = missing.length + 1;
+        return answer(
+          "more_needed",
+          `${capitalise(count(n))} more ${n === 1 ? "W-2 is" : "W-2s are"} needed, whichever years count: ${years.join(" and ")}, or ${older.join(" and ")}.`,
+        );
+      }
+      if (missing.length) return answer("more_needed", `A W-2 for ${missing.join(" and ")} is also needed.`);
+      // The older years are all here. They still have to pass the checks below before a person is asked.
+      years = older;
+    }
+    const missingYears = years.filter((y) => !forYear(y).length);
     if (missingYears.length)
       return answer("more_needed", `A W-2 for ${missingYears.join(" and ")} is also needed.`);
     // Any one employer with a W-2 for every year, whatever else is here.
     const employer = terms.pastYears.sameEmployer
-      ? yearOf(years[0])
+      ? forYear(years[0])
           .map(employerOf)
-          .find((e) => years.every((y) => yearOf(y).some((x) => sameEmployer(employerOf(x), e))))
-      : employerOf(yearOf(years[0])[0]);
+          .find((e) => years.every((y) => forYear(y).some((x) => sameEmployer(employerOf(x), e))))
+      : employerOf(forYear(years[0])[0]);
     if (terms.pastYears.sameEmployer && !employer) {
-      const close = yearOf(years[0]).find((a) =>
-        years.slice(1).every((y) => yearOf(y).some((b) => nearEmployer(employerOf(a), employerOf(b)))),
+      const close = forYear(years[0]).find((a) =>
+        years.slice(1).every((y) => forYear(y).some((b) => nearEmployer(employerOf(a), employerOf(b)))),
       );
       if (close)
         return answer(
           "ask",
           `The ${years.join(" and ")} W-2s name employers that are close but not the same. A person checks they are one employer.`,
+        );
+      if (open)
+        return answer(
+          "more_needed",
+          `The ${years.join(" and ")} W-2s are from different employers, so one more is needed, whichever years count.`,
         );
       return answer("not_usable", `The ${years.join(" and ")} W-2s are from different employers.`);
     }
@@ -286,6 +317,14 @@ function accepted(
           ? "The Employment Verification Form names a different employer."
           : "No Employment Verification Form.",
       );
+    if (open)
+      return {
+        ...answer(
+          "ask",
+          `The rule asks for W-2s for the past ${count(years.length)} years. No ${lastYear} W-2 is here, and employers have until the end of January to issue it. A person decides which years count.`,
+        ),
+        ruleOpen: true,
+      };
   }
 
   return answer("usable", rule.reason);

@@ -58,16 +58,16 @@ public with sharing class DocumentDrafts {
     }
 
     /**
-     * Key of the draft a caseworker reviewed: this packet, what is needed and
-     * the words shown. Approving takes it back, so a changed draft, or a draft
-     * for another household, can't be approved by mistake. Blank when there is
-     * nothing to ask for.
+     * Key of the draft a caseworker reviewed: this packet, the review date, what
+     * is needed and the words shown. Approving takes it back, so a changed
+     * draft, or a draft for another household or another review date, can't be
+     * approved by mistake. Blank when there is nothing to ask for.
      */
     public static String draftKey(Id packetId, DocumentModel.HouseholdCheck check) {
         if (check.stillNeeded.isEmpty()) {
             return '';
         }
-        List<String> reviewed = new List<String>{ String.valueOf(packetId), DocumentChecker.requestSignature(check.stillNeeded), itemsText(check), draftText(check) };
+        List<String> reviewed = new List<String>{ String.valueOf(packetId), DocumentDates.iso(check.reviewDate), DocumentChecker.requestSignature(check.stillNeeded), itemsText(check), draftText(check) };
         return EncodingUtil.convertToHex(Crypto.generateDigest('SHA-256', Blob.valueOf(JSON.serialize(reviewed))));
     }
 
@@ -86,7 +86,7 @@ public with sharing class DocumentDrafts {
         if (check.stillNeeded.isEmpty()) {
             return '';
         }
-        return 'Draft request for ' + check.householdRef + ':\n\n' + draftText(check) + '\n\n' + (check.approval == 'current'
+        return 'Draft request for ' + check.householdRef + '. ' + reviewDateText(check) + '\n\n' + draftText(check) + '\n\n' + (check.approval == 'current'
             ? 'This request was already approved.'
             : 'To approve exactly this draft, an approver types this line:\n' + approvalLine(check.householdRef, key));
     }
@@ -105,8 +105,16 @@ public with sharing class DocumentDrafts {
         if (check.approval == 'stale') {
             lines.add('A request was approved before, but what is needed has changed since, so that approval is out of date.');
         }
-        lines.add('These answers are about the papers only. They are not eligibility decisions. Rules version ' + check.rulesVersion + ', review date ' + DocumentDates.formatDate(check.reviewDate) + '.');
+        lines.add('These answers are about the papers only. They are not eligibility decisions. Rules version ' + check.rulesVersion + '. ' + reviewDateText(check));
         return String.join(lines, '\n');
+    }
+
+    /** Which review date the answers were worked out for, and where it came from. */
+    public static String reviewDateText(DocumentModel.HouseholdCheck check) {
+        String day = 'Review date: ' + DocumentDates.formatDate(check.reviewDate);
+        return check.reviewDateOnRecord
+            ? day + ', from the household\'s record.'
+            : day + ', which is today, because the household\'s record has no review date. The answers can change from day to day until one is saved.';
     }
 
     public static String programLines(DocumentModel.HouseholdCheck check) {
@@ -133,7 +141,7 @@ public with sharing class DocumentDrafts {
     public static String figures(DocumentModel.HouseholdCheck check) {
         List<String> lines = new List<String>();
         lines.add(check.liheapWindowShown
-            ? 'LIHEAP gross pay from ' + DocumentDates.formatDate(DocumentDates.firstDayWithin(DocumentPolicy.LIHEAP_WINDOW_DAYS)) + ' to ' + DocumentDates.formatDate(check.reviewDate) + ': ' + DocumentDates.formatCents(check.liheapWindowCents) + '.'
+            ? 'LIHEAP gross pay from ' + DocumentDates.formatDate(DocumentDates.firstDayWithin(DocumentPolicy.LIHEAP_WINDOW_DAYS, check.reviewDate)) + ' to ' + DocumentDates.formatDate(check.reviewDate) + ': ' + DocumentDates.formatCents(check.liheapWindowCents) + '.'
             : 'LIHEAP gross pay in the 30 days: not shown. ' + check.liheapWindowReason);
         lines.add(check.solarYearlyShown
             ? 'Solar yearly figure, the program\'s own method: ' + partsText(check.solarParts) + '. Total ' + DocumentDates.money(check.solarYearlyDollars) + '.'

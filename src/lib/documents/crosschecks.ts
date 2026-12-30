@@ -6,6 +6,7 @@ import {
   frequencyWords,
   isFuture,
   plainWords,
+  yearOf,
 } from "./dates";
 import {
   benefitOf,
@@ -18,11 +19,8 @@ import {
   valueOf,
   type Working,
 } from "./papers";
-import { policy, reviewDate } from "./rules";
+import { policy } from "./rules";
 import type { PaperCheck, ReadValue, ValueField } from "./types";
-
-/** The review year: Social Security letters and W-2s are read against it. */
-const reviewYear = Number(reviewDate.slice(0, 4));
 
 /** How good a copy is: fewer held or unreadable values first, then the surest reading, then a fixed order. */
 function betterCopy(a: Working, b: Working) {
@@ -120,7 +118,7 @@ export function crossChecks(working: Working[]) {
     const dated = letters.filter((w) => {
       const d = valueOf(w, "letterDate");
       return (
-        w.paper.memberId === member && benefitOf(w) === "SOCIAL_SECURITY" && counted(w) && !!d && !isFuture(d)
+        w.paper.memberId === member && benefitOf(w) === "SOCIAL_SECURITY" && counted(w) && !!d && !isFuture(d, w.reviewDate)
       );
     });
     const chosen = newestLetter(dated);
@@ -163,7 +161,7 @@ export function crossChecks(working: Working[]) {
 
 /** The Social Security letter to use: the newest for the review year, else the newest. Ties go to a fixed order. */
 export function newestLetter(letters: Working[]) {
-  const forYear = letters.filter((w) => valueOf(w, "benefitYear") === reviewYear);
+  const forYear = letters.filter((w) => valueOf(w, "benefitYear") === yearOf(w.reviewDate));
   return [...(forYear.length ? forYear : letters)].sort(
     (a, b) =>
       (valueOf(b, "letterDate") ?? "").localeCompare(valueOf(a, "letterDate") ?? "") ||

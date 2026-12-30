@@ -13,6 +13,7 @@ import {
   listWords,
   periodsPerYear,
   yearly,
+  yearOf,
 } from "./dates";
 import {
   article,
@@ -31,7 +32,7 @@ import {
 } from "./papers";
 import { newestLetter } from "./crosschecks";
 import { labelPaper, plainView, ruleFor, type Context, type View } from "./labels";
-import { paperRule, policy, reviewDate, zeroIncome } from "./rules";
+import { paperRule, policy, zeroIncome } from "./rules";
 import type {
   Answer,
   Cents,
@@ -128,13 +129,13 @@ export function jobFrequency(source: Source): PayFrequency | null {
   return latest ? valueOf(latest, "frequency") : null;
 }
 
-export function windowPaydays(source: Source, start: string, excluded = new Set<string>()) {
+export function windowPaydays(ctx: Context, source: Source, excluded = new Set<string>()) {
   const frequency = jobFrequency(source);
   const dates = source.papers
     .filter((w) => datedStub(w) && !excluded.has(w.paper.id))
     .map((w) => stubDate(w)!);
   if (!frequency || !dates.length) return null;
-  return expectedPaydays(dates, frequency, start, reviewDate);
+  return expectedPaydays(dates, frequency, ctx.windowStart, ctx.reviewDate);
 }
 
 // ---------------------------------------------------------------------------
@@ -165,7 +166,7 @@ function covers(ctx: Context, program: DocProgramId, source: Source, labels: Lab
   if (unreadCurrent) return false;
   const windowDays = paperRule(program, "pay_stub", null, ctx.rules).terms.windowDays;
   if (!windowDays) return true;
-  const expected = windowPaydays(source, ctx.windowStart, excluded);
+  const expected = windowPaydays(ctx, source, excluded);
   const paid = new Set(usable.filter((w) => w.paper.kind === "pay_stub").map(stubDate));
   return !!expected?.length && expected.every((d) => paid.has(d));
 }
@@ -224,6 +225,10 @@ function answerFromLabels(
         : "Accepted papers cover the household's income.",
     );
 
+  // A question the published rule leaves open could settle its job, so what another paper lacks doesn't hide it.
+  const open = uncovered.flatMap((s) => s.papers).find((w) => labels.get(w.paper.id)?.ruleOpen);
+  if (open) return result("ask", 4, labels.get(open.paper.id)!.reason);
+
   if (proof.some((w) => labelOf(w) === "usable" || labelOf(w) === "more_needed")) {
     const stubRule = paperRule(program, "pay_stub", null, ctx.rules);
     // A job with usable stubs but a payday missing from the window: say which, and that the rule is assumed.
@@ -232,7 +237,7 @@ function answerFromLabels(
         if (s.kind !== "job" || !s.papers.some((w) => labelOf(w) === "usable" && w.paper.kind === "pay_stub"))
           continue;
         const paid = new Set(s.papers.filter((w) => labelOf(w) === "usable").map(stubDate));
-        const gaps = (windowPaydays(s, ctx.windowStart, excluded) ?? []).filter((d) => !paid.has(d));
+        const gaps = (windowPaydays(ctx, s, excluded) ?? []).filter((d) => !paid.has(d));
         const unread = s.papers.find(
           (w) => w.paper.kind === "pay_stub" && labelOf(w) === "more_needed" && isCurrent(w),
         );
@@ -251,7 +256,7 @@ function answerFromLabels(
     const fallback = withoutPapers.length
       ? `No income papers for ${withoutPapers.map((p) => p.name).join(" or ")}.`
       : stubRule.terms.windowDays
-        ? `Not every payday from ${formatDate(ctx.windowStart)} to ${formatDate(reviewDate)} has a usable stub. ${stubRule.terms.windowAssumption ?? ""}`.trim()
+        ? `Not every payday from ${formatDate(ctx.windowStart)} to ${formatDate(ctx.reviewDate)} has a usable stub. ${stubRule.terms.windowAssumption ?? ""}`.trim()
         : "Not every earner and job is covered yet.";
     return result("more_needed", 3, first ? labels.get(first.paper.id)!.reason : fallback);
   }
@@ -291,7 +296,7 @@ export function answerProgram(ctx: Context, program: DocProgramId, sources: Sour
   const newestPay = (w: Working) => {
     if (w.result.checks.some((c) => blocking(c) && (c.id === "date" || c.id === "same_payday"))) return true;
     const d = stubDate(w);
-    return w.paper.kind === "pay_stub" && (!d || isFuture(d) || isCurrent(w));
+    return w.paper.kind === "pay_stub" && (!d || isFuture(d, w.reviewDate) || isCurrent(w));
   };
   const mattering = letter
     ? []
@@ -370,7 +375,7 @@ export function chosenLetter(source: Source) {
   return newestLetter(
     source.papers.filter((w) => {
       const d = valueOf(w, "letterDate");
-      return !!d && !isFuture(d);
+      return !!d && !isFuture(d, w.reviewDate);
     }),
   );
 }
@@ -447,8 +452,8 @@ export function confirm(
             "A Social Security letter with no readable date shows a different amount. A person checks which letter is current.",
             true,
           );
-      if (year !== null && year !== Number(reviewDate.slice(0, 4)))
-        blocked(`The Social Security letter is for ${year}, not ${reviewDate.slice(0, 4)}.`);
+      if (year !== null && year !== yearOf(ctx.reviewDate))
+        blocked(`The Social Security letter is for ${year}, not ${yearOf(ctx.reviewDate)}.`);
       if (monthly !== null && year !== null && letterFrequency === "monthly")
         parts.push(incomePart(source.memberId, "Social Security", monthly, "monthly"));
       used.push(letter);
@@ -466,7 +471,7 @@ export function confirm(
       const newest = source.papers.filter(datedStub).sort(latestFirst)[0];
       if (newest)
         blocked(
-          `The newest ${describe(newest).replace(/ paid .*$/, "")} is ${daysBetween(stubDate(newest)!, reviewDate)} days old. Current income needs a stub paid in the last ${policy.currentDays} days.`,
+          `The newest ${describe(newest).replace(/ paid .*$/, "")} is ${daysBetween(stubDate(newest)!, ctx.reviewDate)} days old. Current income needs a stub paid in the last ${policy.currentDays} days.`,
         );
       else if (!source.papers.some((w) => w.paper.kind === "w2"))
         blocked(`No current pay stub${currentEmployer(source) ? ` from ${currentEmployer(source)}` : ""}.`);
@@ -546,7 +551,7 @@ export function liheapWindow(
     }
   }
   if (!(cents > 0)) return { shown: false, reason: "These papers show no gross pay in LIHEAP's window." };
-  return { shown: true, cents, start: ctx.windowStart, end: reviewDate };
+  return { shown: true, cents, start: ctx.windowStart, end: ctx.reviewDate };
 }
 
 export function solarYearly(

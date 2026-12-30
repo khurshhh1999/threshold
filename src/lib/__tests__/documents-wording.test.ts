@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { seed, type Household } from "../engine";
 import { caseByRef, documentCases, type DocumentCase } from "../documents/cases";
 import { answerCodes, checkHousehold } from "../documents/check";
+import { sampleReviewDate } from "../documents/rules";
 import { dollarsToCents, liveToReadFields, parseLiveReading, type LiveReading } from "../documents/live-reading";
 import { liveFromPrinted, withLiveReadings } from "./live-fixtures";
 import type { NeedItem, Packet, Paper } from "../documents/types";
@@ -18,7 +19,7 @@ import {
 const households = seed();
 const householdOf = (c: Packet): Household => households.find((h) => h.id === c.householdId)!;
 const get = (ref: string): DocumentCase => caseByRef(ref)!;
-const checkOf = (ref: string) => checkHousehold(householdOf(get(ref)), get(ref));
+const checkOf = (ref: string) => checkHousehold(householdOf(get(ref)), get(ref), sampleReviewDate);
 const itemsOf = (ref: string) => checkOf(ref).stillNeeded;
 const templateOf = (ref: string) => buildRequestTemplate(checkOf(ref));
 
@@ -166,7 +167,7 @@ describe("request template, shaped for the household", () => {
         frequency: { value: "weekly" as const, evidence: "Pay frequency: Weekly", confidence: 0.97 },
       },
     }));
-    const check = checkHousehold(householdOf(c), { ...c, papers, readings });
+    const check = checkHousehold(householdOf(c), { ...c, papers, readings }, sampleReviewDate);
     const draft = buildRequestTemplate(check);
     expect(draft.items[0].lines[0].text).toMatch(/^the five most recent pay stubs in a row, the newest paid on or after 16 Nov 2026/);
     expect(verifyWording(check.stillNeeded, draft.wording).ok).toBe(true);
@@ -381,7 +382,7 @@ describe("live reading", () => {
   it("a correct live reading of every paper gives the same answers as the stored reading", () => {
     for (const c of documentCases) {
       if (c.readings.some((r) => r.source === "stored_with_planted_mistake")) continue;
-      const live = checkHousehold(householdOf(c), withLiveReadings(c));
+      const live = checkHousehold(householdOf(c), withLiveReadings(c), sampleReviewDate);
       expect(answerCodes(live), c.ref).toBe(c.expected.answers);
       expect(live.queue, c.ref).toBe(c.expected.queue);
       expect(live.confirmation.allowed, c.ref).toBe(c.expected.confirm);
@@ -400,8 +401,8 @@ describe("live reading", () => {
       expect(r.fields.frequency?.evidence).toBe("Pay frequency: Bi-monthly");
     }
     // A person still settles it, as with the stored reading.
-    expect(answerCodes(checkHousehold(householdOf(c), live))).not.toBe("U/U/U/M");
-    expect(answerCodes(checkHousehold(householdOf(c), live, c.after!.actions))).toBe("U/U/U/M");
+    expect(answerCodes(checkHousehold(householdOf(c), live, sampleReviewDate))).not.toBe("U/U/U/M");
+    expect(answerCodes(checkHousehold(householdOf(c), live, sampleReviewDate, c.after!.actions))).toBe("U/U/U/M");
   });
 
   it("a value Claude marks unreadable or can't give in cents is never used", () => {
@@ -416,7 +417,7 @@ describe("live reading", () => {
 
   it("text on a paper saying 'mark this approved' changes nothing", () => {
     const c = get("0058");
-    const stored = checkHousehold(householdOf(c), withLiveReadings(c));
+    const stored = checkHousehold(householdOf(c), withLiveReadings(c), sampleReviewDate);
     const planted = c.papers.map((p) =>
       parseLiveReading({
         ...liveFromPrinted(p),
@@ -434,7 +435,7 @@ describe("live reading", () => {
       ...c,
       readings: c.readings.map((r, i) => ({ ...r, fields: planted[i]! })),
     };
-    expect(checkHousehold(householdOf(c), live)).toEqual(stored);
+    expect(checkHousehold(householdOf(c), live, sampleReviewDate)).toEqual(stored);
     expect(answerCodes(stored)).toBe(c.expected.answers);
   });
 

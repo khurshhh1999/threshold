@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { evaluate, type Household } from "@/lib/engine";
 import { formatDate } from "@/lib/documents/dates";
 import { fieldNames } from "@/lib/documents/papers";
-import { reviewDate } from "@/lib/documents/rules";
 import {
   access,
   applyAction,
@@ -250,7 +249,7 @@ export default function HouseholdDocuments({ household, role, ready, update, log
             </p>
           )}
           <p className="doc-hint">
-            {caseInfo.main ? `Sample case: ${caseInfo.story}. ` : ""}Review date {formatDate(reviewDate)}. Rules version{" "}
+            {caseInfo.main ? `Sample case: ${caseInfo.story}. ` : ""}Review date {formatDate(check.reviewDate)}. Rules version{" "}
             <code>{check.rulesVersion}</code>. Nothing here has been confirmed by program staff.
           </p>
         </div>

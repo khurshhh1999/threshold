@@ -240,6 +240,8 @@ export type PaperAnswer = {
   ruleIds: string[];
   /** Set when a failed or unconfirmed check holds this paper for a person. */
   heldBy?: CheckId;
+  /** Set when the published rule itself leaves the question open, so another paper's shortfall must not hide it. */
+  ruleOpen?: true;
 };
 
 export type PaperResult = {

@@ -394,8 +394,10 @@ private class DocumentCheckerTest {
     private static void assertWebsiteWording(String ref, Boolean after) {
         Map<String, Object> h = DocumentSampleLoader.sample(ref);
         Map<String, Object> website = (Map<String, Object>) (after ? ((Map<String, Object>) h.get('after')).get('website') : h.get('website'));
-        DocumentModel.HouseholdCheck c = run(ref, after);
-        String label = ref + (after ? ' after actions' : '');
+        assertWording(run(ref, after), website, ref + (after ? ' after actions' : ''));
+    }
+
+    private static void assertWording(DocumentModel.HouseholdCheck c, Map<String, Object> website, String label) {
         List<Object> needed = (List<Object>) website.get('needed');
         Assert.areEqual(needed.size(), c.stillNeeded.size(), label + ': items');
         for (Integer i = 0; i < needed.size(); i++) {
@@ -592,5 +594,292 @@ private class DocumentCheckerTest {
         DocumentModel.HouseholdCheck c = DocumentChecker.check(p);
         Assert.areEqual(run('0027', false).answerCodes(), c.answerCodes());
         Assert.areEqual(47840, c.confirmAnnual);
+    }
+
+    /** One household as it would be checked on another review date. */
+    private static DocumentModel.HouseholdCheck runOn(DocumentModel.Packet p, Date reviewDate) {
+        p.reviewDate = reviewDate;
+        return DocumentChecker.check(p);
+    }
+
+    private static DocumentModel.ProgramAnswer answerFor(DocumentModel.HouseholdCheck c, String program) {
+        for (DocumentModel.ProgramAnswer p : c.programs) {
+            if (p.program == program) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    private static String askedFor(DocumentModel.HouseholdCheck c) {
+        List<String> out = new List<String>();
+        for (DocumentModel.NeedItem item : c.stillNeeded) {
+            for (DocumentModel.NeedPart part : item.parts) {
+                out.add(part.text);
+            }
+        }
+        return String.join(out, '; ');
+    }
+
+    @IsTest
+    static void aCheckWithNoReviewDateIsRefused() {
+        DocumentModel.Packet p = DocumentSampleLoader.packetFromSample('0027', false);
+        p.reviewDate = null;
+        try {
+            DocumentChecker.check(p);
+            Assert.fail('checked without a review date');
+        } catch (DocumentRules.RuleException e) {
+            Assert.areEqual('No review date was given for this check.', e.getMessage());
+        }
+    }
+
+    @IsTest
+    static void theWindowAndTheAnswersMoveWithTheReviewDate() {
+        DocumentModel.HouseholdCheck first = run('0027', false);
+        Assert.areEqual(Date.newInstance(2026, 12, 15), first.reviewDate);
+        Assert.areEqual('U/U/U/M', first.answerCodes());
+        Assert.isTrue(DocumentDrafts.figures(first).contains('LIHEAP gross pay from 16 Nov 2026 to 15 Dec 2026: $3,680.00.'), DocumentDrafts.figures(first));
+
+        // On 28 December the window is 29 November to 28 December, so 27 November is out and 25 December is due.
+        DocumentModel.HouseholdCheck later = runOn(DocumentSampleLoader.packetFromSample('0027', false), Date.newInstance(2026, 12, 28));
+        Assert.areEqual(Date.newInstance(2026, 11, 29), DocumentDates.firstDayWithin(DocumentPolicy.LIHEAP_WINDOW_DAYS, later.reviewDate));
+        Assert.areEqual('M/U/U/M', later.answerCodes());
+        Assert.isTrue(answerFor(later, 'dc-liheap').reason.startsWith('No usable stub for the payday on 25 Dec 2026.'), answerFor(later, 'dc-liheap').reason);
+        Assert.isFalse(later.liheapWindowShown);
+        Assert.isTrue(DocumentDrafts.summary(later).endsWith('Review date: 28 Dec 2026, from the household\'s record.'), DocumentDrafts.summary(later));
+    }
+
+    @IsTest
+    static void aStubAfterOneReviewDateIsRecentOnALaterOne() {
+        for (String paid : new List<String>{ '2026-12-20', '2026-12-25' }) {
+            DocumentModel.Packet p = DocumentSampleLoader.packetFromSample('0027', false);
+            // One stub, so its date is the only thing in question and not how it fits a two-week pattern.
+            DocumentModel.Paper stub = p.papers[0];
+            stub.fields.put('payDate', readValue(paid, paid));
+            p.papers = new List<DocumentModel.Paper>{ stub };
+            DocumentModel.HouseholdCheck early = runOn(p, Date.newInstance(2026, 12, 15));
+            Assert.areEqual('Needs a person', early.queue, paid);
+            Assert.isTrue(answerFor(early, 'dcseu-iq').reason.contains('after the review date of 15 Dec 2026'), answerFor(early, 'dcseu-iq').reason);
+
+            DocumentModel.HouseholdCheck later = runOn(p, Date.newInstance(2026, 12, 28));
+            Assert.areEqual('usable', answerFor(later, 'dcseu-iq').answer, paid + ': ' + answerFor(later, 'dcseu-iq').reason);
+            Assert.areEqual('usable', answerFor(later, 'dc-solar-for-all').answer, paid);
+        }
+    }
+
+    /** The eight households on three other dates, against what the website's own code says for each. */
+    @IsTest
+    static void otherReviewDatesMatchTheWebsite() {
+        Integer compared = 0;
+        for (String ref : DocumentSampleLoader.refs()) {
+            for (Object o : (List<Object>) DocumentSampleLoader.sample(ref).get('otherDates')) {
+                Map<String, Object> other = (Map<String, Object>) o;
+                Date reviewDate = DocumentDates.parseIso((String) other.get('reviewDate'));
+                String label = ref + ' on ' + String.valueOf(other.get('reviewDate'));
+                DocumentModel.HouseholdCheck c = runOn(DocumentSampleLoader.packetFromSample(ref, false), reviewDate);
+                Assert.areEqual((String) other.get('answers'), c.answerCodes(), label + ': answers');
+                Assert.areEqual((String) other.get('queue'), c.queue, label + ': queue');
+                List<Object> reasons = (List<Object>) other.get('reasons');
+                for (Integer i = 0; i < reasons.size(); i++) {
+                    Assert.areEqual((String) reasons[i], c.programs[i].reason, label + ': reason ' + i);
+                }
+                assertWording(c, (Map<String, Object>) other.get('website'), label);
+                compared++;
+            }
+        }
+        Assert.areEqual(24, compared, 'eight households on three dates');
+    }
+
+    private static DocumentModel.Paper paperLike(DocumentModel.Paper original, String key, Map<String, String> values) {
+        DocumentModel.Paper paper = new DocumentModel.Paper();
+        paper.key = key;
+        paper.kind = original.kind;
+        paper.memberKey = original.memberKey;
+        paper.jobKey = original.jobKey;
+        paper.fields = original.fields.clone();
+        for (String field : values.keySet()) {
+            paper.fields.put(field, readValue(values.get(field), values.get(field)));
+        }
+        return paper;
+    }
+
+    /** HH-0058's W-2 for each year given, with the first page of the Employment Verification Form and no stubs. */
+    private static DocumentModel.Packet w2Household(List<Integer> years) {
+        DocumentModel.Packet p = DocumentSampleLoader.packetFromSample('0058', false);
+        DocumentModel.Paper w2;
+        for (DocumentModel.Paper paper : p.papers) {
+            if (paper.kind == 'w2') {
+                w2 = paper;
+            }
+        }
+        p.papers = new List<DocumentModel.Paper>();
+        for (Integer year : years) {
+            p.papers.add(paperLike(w2, 'w2-' + year, new Map<String, String>{ 'taxYear' => String.valueOf(year) }));
+        }
+        DocumentModel.Paper form = new DocumentModel.Paper();
+        form.key = 'form';
+        form.kind = 'employment_verification';
+        form.memberKey = w2.memberKey;
+        form.jobKey = w2.jobKey;
+        form.fields.put('name', w2.fields.get('name'));
+        form.fields.put('employer', w2.fields.get('employer'));
+        form.fields.put('frequency', readValue('biweekly', 'Biweekly'));
+        form.fields.put('page', readValue('1/2', 'Page 1 of 2'));
+        p.papers.add(form);
+        return p;
+    }
+
+    private static void assertLeadOnW2s(List<Integer> years, Date reviewDate, String answer, String reason) {
+        DocumentModel.ProgramAnswer lead = answerFor(runOn(w2Household(years), reviewDate), 'dc-lead-reduction');
+        String label = String.join(years, ' and ') + ' on ' + DocumentDates.iso(reviewDate);
+        Assert.areEqual(answer, lead.answer, label + ': ' + lead.reason);
+        if (reason != null) {
+            Assert.areEqual(reason, lead.reason, label);
+        }
+    }
+
+    @IsTest
+    static void lastYearsW2GoesToAPersonUntilTheEndOfJanuary() {
+        String question = 'The rule asks for W-2s for the past two years. No 2026 W-2 is here, and employers have until the end of January to issue it. A person decides which years count.';
+        List<Integer> older = new List<Integer>{ 2024, 2025 };
+        assertLeadOnW2s(older, Date.newInstance(2026, 12, 15), 'usable', null);
+        assertLeadOnW2s(older, Date.newInstance(2026, 12, 31), 'usable', null);
+        assertLeadOnW2s(older, Date.newInstance(2027, 1, 1), 'ask', question);
+        assertLeadOnW2s(older, Date.newInstance(2027, 1, 5), 'ask', question);
+        assertLeadOnW2s(older, Date.newInstance(2027, 1, 31), 'ask', question);
+        assertLeadOnW2s(older, Date.newInstance(2027, 2, 1), 'more_needed', 'A W-2 for 2026 is also needed.');
+        assertLeadOnW2s(older, Date.newInstance(2027, 6, 15), 'more_needed', 'A W-2 for 2026 is also needed.');
+        // With last year's W-2 here there is no question, in January or in June.
+        assertLeadOnW2s(new List<Integer>{ 2025, 2026 }, Date.newInstance(2027, 1, 5), 'usable', null);
+        assertLeadOnW2s(new List<Integer>{ 2025, 2026 }, Date.newInstance(2027, 6, 15), 'usable', null);
+        // 2025 is needed whichever way the rule is read, so it is asked for and 2026 is not.
+        assertLeadOnW2s(new List<Integer>{ 2024 }, Date.newInstance(2027, 1, 5), 'more_needed', 'A W-2 for 2025 is also needed.');
+    }
+
+    @IsTest
+    static void januaryAsksForMoreWhenShortWhicheverYearsCount() {
+        Date january = Date.newInstance(2027, 1, 5);
+        assertLeadOnW2s(new List<Integer>{ 2025 }, Date.newInstance(2026, 12, 15), 'more_needed', 'A W-2 for 2024 is also needed.');
+        assertLeadOnW2s(new List<Integer>{ 2025 }, january, 'more_needed', 'One more W-2 is needed, whichever years count: 2026 and 2025, or 2025 and 2024.');
+        assertLeadOnW2s(new List<Integer>{ 2025 }, Date.newInstance(2027, 2, 1), 'more_needed', 'A W-2 for 2026 is also needed.');
+        assertLeadOnW2s(new List<Integer>{ 2023 }, january, 'more_needed', 'Two more W-2s are needed, whichever years count: 2026 and 2025, or 2025 and 2024.');
+
+        DocumentModel.Packet noForm = w2Household(new List<Integer>{ 2024, 2025 });
+        noForm.papers.remove(2);
+        DocumentModel.ProgramAnswer lead = answerFor(runOn(noForm, january), 'dc-lead-reduction');
+        Assert.areEqual('more_needed', lead.answer);
+        Assert.areEqual('No Employment Verification Form.', lead.reason);
+
+        DocumentModel.Packet twoEmployers = w2Household(new List<Integer>{ 2024, 2025 });
+        twoEmployers.papers[0].fields.put('employer', readValue('Juniper Row Laundry', 'Juniper Row Laundry'));
+        lead = answerFor(runOn(twoEmployers, january), 'dc-lead-reduction');
+        Assert.areEqual('more_needed', lead.answer);
+        Assert.areEqual('The 2025 and 2024 W-2s are from different employers, so one more is needed, whichever years count.', lead.reason);
+    }
+
+    @IsTest
+    static void anUnreadableW2YearNeedsAClearCopyInJanuary() {
+        // The unreadable one instead of 2024, instead of 2025, and beside both.
+        for (Integer unread : new List<Integer>{ 0, 1, 2 }) {
+            List<Integer> years = new List<Integer>{ 2024, 2025 };
+            if (unread == 2) {
+                years.add(2023);
+            }
+            DocumentModel.Packet p = w2Household(years);
+            DocumentModel.ReadValue noYear = readValue(null, 'Tax year: unreadable');
+            noYear.confidence = 0;
+            noYear.issue = 'unreadable';
+            p.papers[unread].fields.put('taxYear', noYear);
+            DocumentModel.HouseholdCheck c = runOn(p, Date.newInstance(2027, 1, 5));
+            DocumentModel.ProgramAnswer lead = answerFor(c, 'dc-lead-reduction');
+            Assert.areEqual('more_needed', lead.answer, unread + ': ' + lead.reason);
+            Assert.areEqual(3, lead.line);
+            Assert.isFalse(allText(c).contains('No 2026 W-2 is here'), allText(c));
+            Boolean clearCopy = false;
+            for (DocumentModel.Paper paper : p.papers) {
+                clearCopy = clearCopy || c.paperAnswers.get(paper.key).get('dc-lead-reduction').reason == 'A W-2 for this job has no readable tax year. A clear copy is needed to tell which years are here.';
+            }
+            Assert.isTrue(clearCopy, 'the other W-2 says a clear copy is needed');
+        }
+    }
+
+    @IsTest
+    static void theJanuaryQuestionChangesLeadsAnswerOnly() {
+        for (Date day : new List<Date>{ Date.newInstance(2027, 1, 5), Date.newInstance(2027, 2, 1), Date.newInstance(2027, 6, 15) }) {
+            DocumentModel.HouseholdCheck c = runOn(w2Household(new List<Integer>{ 2024, 2025 }), day);
+            Assert.areEqual('Request needed', c.queue, DocumentDates.iso(day));
+            Assert.isTrue(askedFor(c).contains('four most recent pay stubs in a row') || askedFor(c).contains('four in a row'), askedFor(c));
+            Assert.isFalse(askedFor(c).contains('W-2'), askedFor(c));
+        }
+    }
+
+    @IsTest
+    static void aStubShortfallDoesNotHideTheJanuaryQuestion() {
+        DocumentModel.Packet p = w2Household(new List<Integer>{ 2024, 2025 });
+        for (DocumentModel.Paper paper : DocumentSampleLoader.packetFromSample('0058', false).papers) {
+            if (paper.kind == 'pay_stub') {
+                p.papers.add(paperLike(paper, 'stub', new Map<String, String>{ 'payDate' => '2026-12-18' }));
+            }
+        }
+        DocumentModel.ProgramAnswer lead = answerFor(runOn(p, Date.newInstance(2027, 1, 5)), 'dc-lead-reduction');
+        Assert.areEqual('ask', lead.answer, lead.reason);
+        Assert.isTrue(lead.reason.contains('A person decides which years count.'), lead.reason);
+        Assert.areEqual('more_needed', answerFor(runOn(p, Date.newInstance(2027, 6, 15)), 'dc-lead-reduction').answer);
+    }
+
+    /** HH-0167's letter, read as a Social Security letter. */
+    private static DocumentModel.Packet socialSecurityHousehold(String letterDate, String year) {
+        DocumentModel.Packet p = DocumentSampleLoader.packetFromSample('0167', false);
+        Map<String, DocumentModel.ReadValue> fields = p.papers[0].fields;
+        fields.put('benefitProgram', readValue('SOCIAL_SECURITY', 'Social Security'));
+        fields.put('letterDate', readValue(letterDate, letterDate));
+        fields.put('benefitYear', readValue(year, year));
+        fields.put('monthlyAmount', readValue('150000', '$1,500.00'));
+        fields.put('frequency', readValue('monthly', 'Paid monthly'));
+        return p;
+    }
+
+    @IsTest
+    static void aSocialSecurityLetterMustCoverTheReviewYearForSolar() {
+        DocumentModel.HouseholdCheck december = runOn(socialSecurityHousehold('2026-11-06', '2026'), Date.newInstance(2026, 12, 31));
+        Assert.areEqual('usable', answerFor(december, 'dc-solar-for-all').answer);
+
+        DocumentModel.HouseholdCheck january = runOn(socialSecurityHousehold('2026-11-06', '2026'), Date.newInstance(2027, 1, 5));
+        Assert.areEqual('not_usable', answerFor(january, 'dc-solar-for-all').answer);
+        Assert.areEqual('The statement covers 2026, not 2027.', answerFor(january, 'dc-solar-for-all').reason);
+        Assert.areEqual('usable', answerFor(january, 'dc-liheap').answer, 'LIHEAP counts days, not years');
+        Assert.isTrue(askedFor(january).contains('a Social Security statement for 2027'), askedFor(january));
+        Assert.isFalse(january.confirmAllowed);
+        Assert.isTrue(january.confirmReasons.contains('The Social Security letter is for 2026, not 2027.'), String.join(january.confirmReasons, ' '));
+
+        DocumentModel.HouseholdCheck june = runOn(socialSecurityHousehold('2026-11-06', '2026'), Date.newInstance(2027, 6, 15));
+        Assert.areEqual('not_usable', answerFor(june, 'dc-solar-for-all').answer);
+        Assert.areEqual('not_usable', answerFor(june, 'dc-liheap').answer);
+
+        // The new year's letter, dated in December, counts in January.
+        DocumentModel.HouseholdCheck renewed = runOn(socialSecurityHousehold('2026-12-10', '2027'), Date.newInstance(2027, 1, 5));
+        Assert.areEqual('usable', answerFor(renewed, 'dc-solar-for-all').answer);
+        Assert.areEqual('usable', answerFor(renewed, 'dc-liheap').answer);
+    }
+
+    @IsTest
+    static void aRequestChangesOnlyWhenTheDatesInItMove() {
+        for (String ref : new List<String>{ '0058', '0027' }) {
+            String first = DocumentChecker.requestSignature(run(ref, false).stillNeeded);
+            String nextDay = DocumentChecker.requestSignature(runOn(DocumentSampleLoader.packetFromSample(ref, false), Date.newInstance(2026, 12, 16)).stillNeeded);
+            // 0058's request names the window. 0027's names two paydays that are wanted on both days.
+            Assert.areEqual(ref == '0027', first == nextDay, ref);
+        }
+    }
+
+    @IsTest
+    static void theOutputSaysWhereTheReviewDateCameFrom() {
+        DocumentModel.Packet p = DocumentSampleLoader.packetFromSample('0058', false);
+        p.reviewDateOnRecord = false;
+        DocumentModel.HouseholdCheck c = DocumentChecker.check(p);
+        String said = 'Review date: 15 Dec 2026, which is today, because the household\'s record has no review date. The answers can change from day to day until one is saved.';
+        Assert.areEqual(said, DocumentDrafts.reviewDateText(c));
+        Assert.isTrue(DocumentDrafts.summary(c).endsWith(said), DocumentDrafts.summary(c));
+        Assert.isFalse(DocumentDrafts.draftText(c).contains('Review date'), 'the household\'s text does not carry it');
     }
 }

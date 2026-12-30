@@ -788,4 +788,150 @@ private class DocumentActionsTest {
         Assert.isTrue(approveCpu < Limits.getLimitCpuTime() / 2, 'approve used ' + approveCpu + ' ms of CPU');
         Assert.isTrue(checkHeap < Limits.getLimitHeapSize() / 2, 'check used ' + checkHeap + ' bytes of heap');
     }
+
+    private static void setReviewDate(List<Id> packetIds, Date reviewDate) {
+        List<Household_Packet__c> packets = new List<Household_Packet__c>();
+        for (Id packetId : packetIds) {
+            packets.add(new Household_Packet__c(Id = packetId, Review_Date__c = reviewDate));
+        }
+        Database.update(packets, true, AccessLevel.SYSTEM_MODE);
+    }
+
+    @IsTest
+    static void theSavedReviewDateDecidesTheAnswers() {
+        Map<String, Id> ids = packetIds();
+        setReviewDate(new List<Id>{ ids.get('0027') }, Date.newInstance(2026, 12, 28));
+        User staff = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF });
+        DocumentTestUsers.share(new List<Id>{ ids.get('0027'), ids.get('0058') }, staff.Id, 'Read');
+        List<CheckHouseholdDocuments.Output> checked;
+        System.runAs(staff) {
+            checked = CheckHouseholdDocuments.check(checkRequests(new List<String>{ ids.get('0027'), ids.get('0058') }));
+        }
+        Assert.areEqual('M/U/U/M', checked[0].answerCodes, 'one call can hold two review dates');
+        Assert.isTrue(checked[0].summary.contains('Review date: 28 Dec 2026, from the household\'s record.'), checked[0].summary);
+        Assert.areEqual((String) expected('0058', false).get('answers'), checked[1].answerCodes);
+        Assert.isTrue(checked[1].summary.contains('Review date: 15 Dec 2026, from the household\'s record.'), checked[1].summary);
+    }
+
+    @IsTest
+    static void aBlankReviewDateMeansTodayInTheOrg() {
+        Map<String, Id> ids = packetIds();
+        setReviewDate(new List<Id>{ ids.get('0058') }, null);
+        User staff = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF });
+        DocumentTestUsers.share(new List<Id>{ ids.get('0058') }, staff.Id, 'Read');
+        String zone = [SELECT TimeZoneSidKey FROM Organization WITH SYSTEM_MODE LIMIT 1].TimeZoneSidKey;
+        List<CheckHouseholdDocuments.Output> checked;
+        List<DraftDocumentRequest.Output> drafted;
+        Date before = Date.valueOf(System.now().format('yyyy-MM-dd', zone));
+        System.runAs(staff) {
+            checked = CheckHouseholdDocuments.check(checkRequests(new List<String>{ ids.get('0058') }));
+            drafted = DraftDocumentRequest.draft(draftRequests(new List<String>{ ids.get('0058') }));
+        }
+        Date after = Date.valueOf(System.now().format('yyyy-MM-dd', zone));
+        Assert.isTrue(checked[0].ok, 'error: ' + checked[0].errorMessage);
+        // Two dates only if midnight passed while this ran.
+        Boolean said = false;
+        for (Date day : new List<Date>{ before, after }) {
+            said = said || checked[0].summary.contains('Review date: ' + DocumentDates.formatDate(day) + ', which is today, because the household\'s record has no review date.');
+        }
+        Assert.isTrue(said, checked[0].summary);
+        Assert.isTrue(drafted[0].reviewText.contains('which is today, because the household\'s record has no review date.'), drafted[0].reviewText);
+        Assert.isNull([SELECT Review_Date__c FROM Household_Packet__c WHERE Id = :ids.get('0058') WITH SYSTEM_MODE].Review_Date__c, 'checking saves no date');
+    }
+
+    @IsTest
+    static void theDayDependsOnTheTimeZoneGiven() {
+        Datetime lateEvening = Datetime.newInstanceGmt(2026, 12, 29, 3, 0, 0);
+        Assert.areEqual(Date.newInstance(2026, 12, 28), DocumentPackets.dayIn(lateEvening, 'America/New_York'));
+        Assert.areEqual(Date.newInstance(2026, 12, 29), DocumentPackets.dayIn(lateEvening, 'GMT'));
+        Datetime newYear = Datetime.newInstanceGmt(2027, 1, 1, 2, 0, 0);
+        Assert.areEqual(Date.newInstance(2026, 12, 31), DocumentPackets.dayIn(newYear, 'America/New_York'));
+    }
+
+    @IsTest
+    static void aDraftIsForOneReviewDateAndTheLogKeepsIt() {
+        Map<String, Id> ids = packetIds();
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ ids.get('0027') }, approver.Id, 'Edit');
+        List<String> raw = new List<String>{ ids.get('0027') };
+        List<ApproveDocumentRequest.Input> reviewed;
+        List<ApproveDocumentRequest.Output> refused;
+        List<ApproveDocumentRequest.Output> approved;
+        List<CheckHouseholdDocuments.Output> sameNeeds;
+        List<CheckHouseholdDocuments.Output> otherNeeds;
+        System.runAs(approver) {
+            reviewed = reviewedRequests(raw);
+        }
+        // 0027 needs the same papers a day later, but the draft that was read named another review date.
+        setReviewDate(new List<Id>{ ids.get('0027') }, Date.newInstance(2026, 12, 16));
+        System.runAs(approver) {
+            refused = ApproveDocumentRequest.approve(reviewed);
+            approved = ApproveDocumentRequest.approve(reviewedRequests(raw));
+        }
+        Assert.areEqual(ApproveDocumentRequest.CHANGED_SINCE, refused[0].errorMessage);
+        Assert.isTrue(approved[0].ok && approved[0].changed, 'error: ' + approved[0].errorMessage);
+        Assert.areEqual(Date.newInstance(2026, 12, 16), [SELECT Review_Date__c FROM Document_Check__c WITH SYSTEM_MODE LIMIT 1].Review_Date__c);
+
+        // An approval lasts while what is needed is the same, and is out of date once it isn't.
+        setReviewDate(new List<Id>{ ids.get('0027') }, Date.newInstance(2026, 12, 15));
+        System.runAs(approver) {
+            sameNeeds = CheckHouseholdDocuments.check(checkRequests(raw));
+        }
+        Assert.isFalse(sameNeeds[0].summary.contains('that approval is out of date'), sameNeeds[0].summary);
+        setReviewDate(new List<Id>{ ids.get('0027') }, Date.newInstance(2026, 12, 28));
+        System.runAs(approver) {
+            otherNeeds = CheckHouseholdDocuments.check(checkRequests(raw));
+        }
+        Assert.isTrue(otherNeeds[0].summary.contains('that approval is out of date'), otherNeeds[0].summary);
+    }
+
+    @IsTest
+    static void staffAndApproversCanReadTheReviewDateButNotChangeIt() {
+        Map<String, Id> ids = packetIds();
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ ids.get('0058') }, approver.Id, 'Edit');
+        Boolean refused = false;
+        System.runAs(approver) {
+            Assert.areEqual(Date.newInstance(2026, 12, 15), [SELECT Review_Date__c FROM Household_Packet__c WHERE Id = :ids.get('0058') WITH USER_MODE].Review_Date__c);
+            try {
+                Database.update(new Household_Packet__c(Id = ids.get('0058'), Review_Date__c = Date.newInstance(2026, 12, 28)), true, AccessLevel.USER_MODE);
+            } catch (Exception e) {
+                refused = true;
+            }
+        }
+        Assert.isTrue(refused, 'no permission set here gives edit on the review date');
+    }
+
+    @IsTest
+    static void twoHundredPacketsWithDifferentAndBlankReviewDates() {
+        User staff = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF });
+        List<String> raw = twoHundredCopiesSharedWith(staff);
+        List<Household_Packet__c> packets = new List<Household_Packet__c>();
+        List<Date> dates = new List<Date>{ Date.newInstance(2026, 12, 15), Date.newInstance(2026, 12, 28), Date.newInstance(2027, 1, 5), null };
+        for (Integer i = 0; i < 200; i++) {
+            packets.add(new Household_Packet__c(Id = raw[i], Review_Date__c = dates[Math.mod(i, 4)]));
+        }
+        Database.update(packets, true, AccessLevel.SYSTEM_MODE);
+        List<CheckHouseholdDocuments.Output> checked;
+        Integer queries;
+        Integer cpu;
+        Test.startTest();
+        System.runAs(staff) {
+            startCold();
+            Integer before = Limits.getQueries();
+            Integer cpuBefore = Limits.getCpuTime();
+            checked = CheckHouseholdDocuments.check(checkRequests(raw));
+            queries = Limits.getQueries() - before;
+            cpu = Limits.getCpuTime() - cpuBefore;
+        }
+        Test.stopTest();
+        for (Integer i = 0; i < 200; i++) {
+            Assert.isTrue(checked[i].ok, 'error: ' + checked[i].errorMessage);
+            Date day = dates[Math.mod(i, 4)];
+            String said = day == null ? 'which is today, because' : 'Review date: ' + DocumentDates.formatDate(day) + ', from the household\'s record.';
+            Assert.isTrue(checked[i].summary.contains(said), i + ': ' + checked[i].summary);
+        }
+        Assert.isTrue(queries <= 6, 'check used ' + queries + ' queries for 200 packets');
+        Assert.isTrue(cpu < Limits.getLimitCpuTime() / 2, 'check used ' + cpu + ' ms of CPU for 200 packets');
+    }
 }

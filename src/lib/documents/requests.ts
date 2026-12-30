@@ -12,6 +12,7 @@ import {
   paydaysEndingAt,
   runEndingAtLatest,
   sameEmployer,
+  yearOf,
 } from "./dates";
 import {
   benefitOf,
@@ -27,7 +28,7 @@ import {
 } from "./papers";
 import { goodForm, plainView, ruleFor, settledFrequency, type Context } from "./labels";
 import { chosenLetter, currentEmployer, people, type ProgramResult, type Source } from "./programs";
-import { docPrograms, paperRule, reviewDate, ruleById, zeroIncome } from "./rules";
+import { docPrograms, paperRule, ruleById, zeroIncome } from "./rules";
 import type { PayFrequency } from "../extraction";
 import type { DocProgramId, IsoDate, NeedItem, NeedPart, ZeroIncomeForm } from "./types";
 
@@ -68,9 +69,13 @@ function span(frequency: PayFrequency, days: number) {
   return { semimonthly: 3, monthly: 2, annual: 1 }[frequency];
 }
 
-/** "a 2026 Social Security award letter", dated when a program wanting it limits the letter's age. */
+/**
+ * "a 2026 Social Security award letter", dated when a program wanting it limits
+ * the letter's age. Early in a year that limit reaches back into last year, so
+ * the year is then named only for a program whose rule asks for it.
+ */
 function socialSecurityLetter(ctx: Context, programs: DocProgramId[]) {
-  const days = programs.flatMap((p) => {
+  const terms = programs.flatMap((p) => {
     const rule = ctx.rules.find(
       (r) =>
         r.role === "paper" &&
@@ -79,13 +84,14 @@ function socialSecurityLetter(ctx: Context, programs: DocProgramId[]) {
         !!r.benefits?.includes("SOCIAL_SECURITY") &&
         r.outcome === "accepted",
     );
-    const band = rule?.role === "paper" ? rule.terms.age?.bands.find((b) => b.label === "usable") : undefined;
-    return band ? [band.withinDays] : [];
+    return rule?.role === "paper" ? [rule.terms] : [];
   });
-  const year = reviewDate.slice(0, 4);
-  return days.length
-    ? `a ${year} Social Security award letter dated ${formatDate(firstDayWithin(Math.min(...days)))} or later`
-    : `a ${year} Social Security award letter`;
+  const days = terms.flatMap((t) => t.age?.bands.find((b) => b.label === "usable")?.withinDays ?? []);
+  const year = yearOf(ctx.reviewDate);
+  if (!days.length) return `a ${year} Social Security award letter`;
+  const since = firstDayWithin(Math.min(...days), ctx.reviewDate);
+  const yearMatters = yearOf(since) === year || terms.some((t) => t.calendarYear);
+  return `a ${yearMatters ? `${year} ` : ""}Social Security award letter dated ${formatDate(since)} or later`;
 }
 
 /** Pay frequencies the job's pay dates and clear printed words both allow. */
@@ -126,7 +132,7 @@ function jobItem(
   // With no current stub, the item's sentence asks for stubs once for every program; the parts keep the split.
   let stubsWanted: string | null = null;
   const stubTexts = new Set<string>();
-  const window = `from ${formatDate(ctx.windowStart)} to ${formatDate(reviewDate)}`;
+  const window = `from ${formatDate(ctx.windowStart)} to ${formatDate(ctx.reviewDate)}`;
   const stubRule = (p: DocProgramId) => paperRule(p, "pay_stub", null, ctx.rules);
   const W = wants.filter((p) => stubRule(p).terms.windowDays);
   const R = wants.filter((p) => stubRule(p).terms.consecutive);
@@ -151,7 +157,7 @@ function jobItem(
         parts.add(`a pay stub for every payday ${window}`, [p]);
         continue;
       }
-      for (const d of expectedPaydays(presentDates, frequency, ctx.windowStart, reviewDate)) want(p, d);
+      for (const d of expectedPaydays(presentDates, frequency, ctx.windowStart, ctx.reviewDate)) want(p, d);
     }
     for (const p of C) {
       const latest = present.filter(isCurrent).at(-1);
@@ -308,12 +314,12 @@ function socialSecurityItem(
         parts.add(copyText(letter), [p]);
       const date = valueOf(letter, "letterDate");
       const usableDays = rule.terms.age?.bands.find((b) => b.label === "usable")?.withinDays;
-      if (usableDays && date && dayNumber(date) > usableDays)
+      if (usableDays && date && dayNumber(date, ctx.reviewDate) > usableDays)
         parts.add(
-          `a Social Security award letter dated on or after ${formatDate(firstDayWithin(usableDays))}`,
+          `a Social Security award letter dated on or after ${formatDate(firstDayWithin(usableDays, ctx.reviewDate))}`,
           [p],
         );
-      const year = Number(reviewDate.slice(0, 4));
+      const year = yearOf(ctx.reviewDate);
       if (rule.terms.calendarYear && valueOf(letter, "benefitYear") !== year)
         parts.add(`a Social Security statement for ${year}`, [p]);
     }
@@ -349,7 +355,7 @@ export function stillNeeded(
     .filter((a) => a.answer !== "usable" && a.line !== 1)
     .filter((a) => a.program !== LEAD || leadInPlay || noPapers)
     .map((a) => a.program);
-  const window = `from ${formatDate(ctx.windowStart)} to ${formatDate(reviewDate)}`;
+  const window = `from ${formatDate(ctx.windowStart)} to ${formatDate(ctx.reviewDate)}`;
   const income = sources.filter((s) => s.kind !== "benefit");
 
   // Pay dates and printed words that fit no pay frequency: only the employer can say how often they pay.

@@ -1,7 +1,8 @@
 /**
  * Loads household packets the running user can see, with their papers (from
  * a DocumentReader) and the caseworker actions layered on top. Three or four
- * queries for any number of packets, all in user mode.
+ * queries for any number of packets, all in user mode, and one more when a
+ * packet has no review date.
  */
 public with sharing class DocumentPackets {
     public static Map<Id, DocumentModel.Packet> load(Set<Id> packetIds, DocumentReader reader) {
@@ -9,8 +10,9 @@ public with sharing class DocumentPackets {
         if (packetIds == null || packetIds.isEmpty()) {
             return out;
         }
+        Boolean undated = false;
         for (Household_Packet__c row : [
-            SELECT Id, Household_Ref__c, Member_1_Name__c, Member_2_Name__c, Record_Address__c, Request_Status__c, Approved_Request_Key__c
+            SELECT Id, Household_Ref__c, Member_1_Name__c, Member_2_Name__c, Record_Address__c, Request_Status__c, Approved_Request_Key__c, Review_Date__c
             FROM Household_Packet__c
             WHERE Id IN :packetIds
             WITH USER_MODE
@@ -21,6 +23,9 @@ public with sharing class DocumentPackets {
             p.recordAddress = row.Record_Address__c;
             p.requestStatus = row.Request_Status__c;
             p.approvedRequestKey = row.Approved_Request_Key__c;
+            p.reviewDate = row.Review_Date__c;
+            p.reviewDateOnRecord = row.Review_Date__c != null;
+            undated = undated || row.Review_Date__c == null;
             if (String.isNotBlank(row.Member_1_Name__c)) {
                 p.members.add(new DocumentModel.Member('m1', row.Member_1_Name__c));
             }
@@ -31,6 +36,12 @@ public with sharing class DocumentPackets {
         }
         if (out.isEmpty()) {
             return out;
+        }
+        if (undated) {
+            Date today = todayInOrg();
+            for (DocumentModel.Packet p : out.values()) {
+                p.reviewDate = p.reviewDateOnRecord ? p.reviewDate : today;
+            }
         }
         Map<Id, List<DocumentModel.Paper>> papers = reader.readPapers(out.keySet());
         for (Id packetId : papers.keySet()) {
@@ -57,5 +68,20 @@ public with sharing class DocumentPackets {
             out.get(v.Document__r.Packet__c).actions.add(a);
         }
         return out;
+    }
+
+    /**
+     * Today where the organisation is. Date.today() would give the signed-in
+     * person's day, so two people in different time zones could get different
+     * answers for one household at the same moment.
+     */
+    public static Date todayInOrg() {
+        return dayIn(System.now(), [SELECT TimeZoneSidKey FROM Organization WITH USER_MODE LIMIT 1].TimeZoneSidKey);
+    }
+
+    /** The calendar day a moment falls on in a time zone. */
+    @TestVisible
+    private static Date dayIn(Datetime moment, String timeZoneId) {
+        return DocumentDates.parseIso(moment.format('yyyy-MM-dd', timeZoneId));
     }
 }

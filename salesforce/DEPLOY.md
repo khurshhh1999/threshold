@@ -1,9 +1,11 @@
 # Deploying to a free Developer Edition org
 
 > **Status: deployed to a Developer Edition org and tried on 27 Dec 2026.**
-> All 59 Apex tests passed in that deploy, and the questions in section 7 were
-> asked through the CLI preview with real actions, apart from the one without
-> permission. Nothing here has been used with real data or in production.
+> The questions in section 7 were asked that day through the CLI preview with
+> real actions, apart from the one without permission. The review date was
+> added and deployed to the same org on 28 Dec 2026, and all 77 Apex tests
+> passed. The questions have not been asked again since. Nothing here has been
+> used with real data or in production.
 
 Everything below runs from the `salesforce` folder unless it says otherwise.
 
@@ -49,6 +51,9 @@ sf apex run test --class-names DocumentCheckerTest --class-names DocumentActions
 The tests compare the eight sample households with the website's answers and
 run every action as made-up staff users. Nothing they create is kept.
 
+The deploy counts 77 tests. The `sf apex run test` summary printed 78 for the
+same two classes, most likely because it also counts their one setup method.
+
 ## 4. Give yourself access
 
 Fields deployed this way are not visible to anyone, admins included, until
@@ -75,7 +80,13 @@ sf apex run --file scripts/apply-after-actions.apex
 ```
 
 Running the load script again replaces the sample households and anything
-saved on them.
+saved on them. Do that if you loaded them before 28 December 2026: those copies
+have no review date, so they are checked as of today.
+
+The script saves each sample with a review date of 15 December 2026. For any
+other household, fill in **Review Date** on its Household Packet with the day it
+applied or was reviewed. Neither permission set can edit that field, so an
+admin needs field access from a profile or another permission set.
 
 ## 6. Create the agent
 
@@ -104,7 +115,8 @@ permission sets and sharing allow.
 
 ## 7. Three questions to try
 
-Each time, the agent should first say which household it found.
+Each time, the agent should first say which household it found. The dates below
+are the samples' own, counted from their review date of 15 December 2026.
 
 ### Signed in with both permission sets
 

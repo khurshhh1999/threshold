@@ -166,6 +166,7 @@ public with sharing class ApproveDocumentRequest {
                     Action__c = 'Request approved',
                     Answers__c = c.answerCodes(),
                     Rules_Version__c = c.rulesVersion,
+                    Review_Date__c = c.reviewDate,
                     Request_Key__c = updates[j].Approved_Request_Key__c,
                     Request_Text__c = DocumentDrafts.draftText(c),
                     Note__c = 'Approved by a person. ' + DocumentDrafts.NOT_SENT

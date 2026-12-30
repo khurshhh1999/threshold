@@ -1,8 +1,11 @@
 import { annualize, type PayFrequency } from "../extraction";
-import { reviewDate } from "./rules";
 import type { Cents, IsoDate } from "./types";
 
-/** Calendar days in UTC, money in integer cents, and pay schedules. Pure. */
+/**
+ * Calendar days in UTC, money in integer cents, and pay schedules. Pure.
+ * Ages are counted from the review date the caller passes. There is no default,
+ * so a check can never fall back to a fixed date or to today without saying so.
+ */
 
 // ---------------------------------------------------------------------------
 // Dates
@@ -24,12 +27,22 @@ export const addDays = (date: IsoDate, days: number) => iso(time(date) + days * 
 export const daysBetween = (from: IsoDate, to: IsoDate) => Math.round((time(to) - time(from)) / DAY);
 
 /** Inclusive day count, with the review date as day 1: 16 Nov is day 30 on 15 Dec. */
-export const dayNumber = (date: IsoDate, review: IsoDate = reviewDate) => daysBetween(date, review) + 1;
+export const dayNumber = (date: IsoDate, review: IsoDate) => daysBetween(date, review) + 1;
 
 /** The first date inside a limit of `days`, counting the review date as day 1. */
-export const firstDayWithin = (days: number, review: IsoDate = reviewDate) => addDays(review, -(days - 1));
+export const firstDayWithin = (days: number, review: IsoDate) => addDays(review, -(days - 1));
 
-export const isFuture = (date: IsoDate, review: IsoDate = reviewDate) => date > review;
+export const isFuture = (date: IsoDate, review: IsoDate) => date > review;
+
+/** The calendar year of a date. Social Security letters and W-2s are read against the review date's. */
+export const yearOf = (date: IsoDate) => Number(date.slice(0, 4));
+const monthOf = (date: IsoDate) => Number(date.slice(5, 7));
+
+/**
+ * True while an employer may still have to issue last year's W-2, so its
+ * absence proves nothing. `issueMonth` is the last month they have to do it.
+ */
+export const w2MayBePending = (review: IsoDate, issueMonth: number) => monthOf(review) <= issueMonth;
 
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

@@ -12,6 +12,10 @@ public with sharing class DocumentModel {
         public String recordAddress;
         public String requestStatus;
         public String approvedRequestKey;
+        /** The date every age, window and year is counted from. The checker refuses a packet without one. */
+        public Date reviewDate;
+        /** False when the household's record has no review date, so today was used. */
+        public Boolean reviewDateOnRecord = true;
         public List<Member> members = new List<Member>();
         public List<Paper> papers = new List<Paper>();
         public List<PersonAction> actions = new List<PersonAction>();
@@ -82,6 +86,8 @@ public with sharing class DocumentModel {
         public String reason;
         public List<String> ruleIds = new List<String>();
         public String heldBy;
+        /** True when the published rule itself leaves the question open, so another paper's shortfall must not hide it. */
+        public Boolean ruleOpen = false;
     }
 
     public class ProgramAnswer {
@@ -134,6 +140,8 @@ public with sharing class DocumentModel {
         public String householdRef;
         public String rulesVersion;
         public Date reviewDate;
+        /** False when the household's record has no review date, so today was used. */
+        public Boolean reviewDateOnRecord = true;
         public List<ProgramAnswer> programs = new List<ProgramAnswer>();
         /** Paper key, then program id, to the paper's label for that program. */
         public Map<String, Map<String, PaperAnswer>> paperAnswers = new Map<String, Map<String, PaperAnswer>>();

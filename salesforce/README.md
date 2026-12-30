@@ -1,9 +1,10 @@
 # Threshold document review for Salesforce
 
-> **Status: deployed to a Developer Edition org and tried on 27 Dec 2026.**
-> All 59 Apex tests passed there, and the agent was tried with the eight
-> sample households. Nothing here has been used with real data or in
-> production.
+> **Status: deployed to a Developer Edition org, where the agent was tried
+> with the eight sample households on 27 Dec 2026.** The review date below was
+> added and deployed there on 28 Dec 2026, and all 77 Apex tests passed. The
+> agent has not been tried again since. Nothing here has been used with real
+> data or in production.
 
 This is a Salesforce DX project that runs the website's document check where
 staff already work. A caseworker can ask an employee agent "What's still
@@ -54,12 +55,45 @@ from the website's own rules and cases, so the two can't drift apart
 unnoticed. Rebuild them with `pnpm salesforce:generate` from the repo root. A
 repo test fails when they are out of date.
 
+## The review date
+
+Every age, 30-day window and year is counted from one date, the household's
+**Review Date**: the day it applied or was reviewed. It is saved on the
+household's packet, so opening the case weeks later gives the same answer. A
+household reviewed on 28 December has a window from 29 November to
+28 December.
+
+- **Blank date.** The check uses today in the organisation's time zone, not the
+  signed-in person's, and says so. The answers can then change from day to
+  day. Approving does not fill the date in.
+- **What staff see.** The summary and the draft both say which date was used
+  and whether it came from the record. The approval log keeps it too.
+- **Sample households.** All eight are saved with 15 December 2026, so their
+  answers never move.
+- **Who sets it.** Neither permission set can edit it. For now an admin does. A
+  paper dated after the review date goes to a person until the date is moved.
+  Nothing checks for a mistyped date.
+
+In January, last year's W-2 may not exist yet, and the published rule doesn't
+say which years count. If a job has the two older W-2s and not last year's,
+Lead's answer becomes Ask a person, with the reason. That is all it changes:
+Lead is reference only, the household does not move to Needs a person, and the
+request still asks for pay stubs, not for a W-2.
+
+On 1 January, a Social Security letter for the old year stops counting for
+Solar. That also blocks confirming the whole household's income from these
+papers, even while LIHEAP still accepts the same letter. `SPEC.md` section 4
+has the rule text and the reasons for both.
+
 ## Access
 
 | Permission set | Grants |
 |---|---|
 | Document Review Staff | Read on the records and rules, and the four actions |
 | Document Review Approvers | Assign with Staff. Adds permission to approve |
+
+Approvers does not work alone. It can't read a household's papers, names,
+address or review date. Those come from Staff.
 
 Neither set lets anyone edit, create or delete records directly. The approve
 action is the only way an approver can change a request's status or add a log
@@ -78,8 +112,12 @@ change them by hand.
 
 "I approve it", "yes" or any other words approve nothing. The code in the line
 comes from that exact draft, so a draft that has changed, or a line for
-another household, is refused. Approving the same request twice changes
+another household or another review date, is refused. Approving the same request twice changes
 nothing.
+
+An approval lasts while what is needed stays the same. Most requests name
+dates, so moving the review date can put an approval out of date. With a blank
+review date that can happen overnight.
 
 What this does not guarantee:
 
@@ -98,10 +136,15 @@ no model writes. That screen is not built.
 
 For the eight main households, the tests compare the answers, the figures,
 every needed item and the whole request text with the website's own output,
-word for word. The other 32 households are not carried over.
+word for word. They do so on the samples' review date and on three others:
+28 December 2026, 5 January 2027 and 15 June 2027. On those three, the reason
+for each answer is compared too, and the figures are not. The other 32
+households are not carried over.
 
 Where it differs:
 
+- **The review date** is read from the household's record. The website has only
+  sample households, so it always uses 15 December 2026.
 - **Copies of one paper** always go to a person. The website counts identical
   copies once.
 - **More than one Social Security letter** for a person goes to a person. The
@@ -136,6 +179,6 @@ households are loaded.
 
 ## Not built
 
-`SPEC.md` covers the parts that are described but not written as files: a
+`SPEC.md` sections 1 to 3 cover the parts that are described but not written as files: a
 reader for real papers, agent test cases, and placing the agent on the
 household's page.

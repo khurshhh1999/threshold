@@ -17,7 +17,6 @@ import {
   documentRules,
   paperRule,
   policy,
-  reviewDate,
   rulesVersion,
   type DocumentRule,
 } from "./rules";
@@ -25,6 +24,7 @@ import type {
   Answer,
   DocProgramId,
   HouseholdCheck,
+  IsoDate,
   Packet,
   PaperAnswer,
   PersonAction,
@@ -32,8 +32,9 @@ import type {
 } from "./types";
 
 /**
- * The document checker. Pure: the same packet, actions and rules always give
- * the same result. It reads the stored reading plus a caseworker's actions,
+ * The document checker. Pure: the same packet, date, actions and rules give
+ * the same result. The review date is an input too: every age, window and year
+ * is counted from it. It reads the stored reading plus a caseworker's actions,
  * never the printed paper, and never anything a paper's text asks for.
  *
  *   papers.ts    values and checks for each paper, and validation
@@ -80,12 +81,13 @@ export type CheckOptions = {
 export function checkHousehold(
   household: Household,
   packet: Packet,
+  reviewDate: IsoDate,
   actions: PersonAction[] = [],
   options: CheckOptions = {},
 ): HouseholdCheck {
   const rules = options.rules ?? documentRules;
   // An action that can't apply to this packet changes nothing.
-  const valid = actions.filter((a) => validateAction(packet, a, actions) === null);
+  const valid = actions.filter((a) => validateAction(packet, a, reviewDate, actions) === null);
   const windowDays =
     paperRule("dc-liheap", "pay_stub", null, rules).terms.windowDays ?? policy.liheapWindowDays;
 
@@ -96,6 +98,7 @@ export function checkHousehold(
     const { values, shown, invalid } = effectiveValues(paper, reading?.fields, valid);
     return {
       paper,
+      reviewDate,
       values,
       result: {
         paperId: paper.id,
@@ -103,14 +106,14 @@ export function checkHousehold(
         memberId: paper.memberId,
         ...(paper.jobId && { jobId: paper.jobId }),
         values: shown,
-        checks: paperChecks(paper, values, invalid, packet, valid),
+        checks: paperChecks(paper, values, invalid, packet, reviewDate, valid),
         answers: {} as Record<DocProgramId, PaperAnswer>,
       },
     };
   });
   crossChecks(working);
 
-  const ctx: Context = { packet, rules, working, windowStart: firstDayWithin(windowDays) };
+  const ctx: Context = { packet, rules, working, reviewDate, windowStart: firstDayWithin(windowDays, reviewDate) };
   const sources = incomeSources(working);
   const results = Object.fromEntries(
     docPrograms.map((p) => [p.id, answerProgram(ctx, p.id, sources)]),

@@ -3,11 +3,12 @@
  * and sample households, so the two can't drift apart:
  *
  *   - one Document_Rule__mdt record per rule in src/lib/documents/rules.ts
- *   - DocumentPolicy.cls: the review date, limits, program list and rules version
- *   - DocumentSamples.json: the eight main households from cases.ts, with
- *     their stored readings, the caseworker's actions, the hand-written
- *     expected answers, and what the website's own code asks each household
- *     for (both read only by the Apex tests, never by the checker)
+ *   - DocumentPolicy.cls: the limits, program list and rules version
+ *   - DocumentSamples.json: the samples' review date and the eight main
+ *     households from cases.ts, with their stored readings, the caseworker's
+ *     actions, the hand-written expected answers, and what the website's own
+ *     code asks each household for, on the samples' review date and on three others (all read only by
+ *     the Apex tests, never by the checker)
  *
  * Deterministic: the same TypeScript always gives the same bytes. Run with
  * `pnpm exec tsx scripts/salesforce/generate.ts`. A vitest test fails when
@@ -17,17 +18,17 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { documentCases, type DocumentCase } from "../../src/lib/documents/cases";
-import { checkHousehold } from "../../src/lib/documents/check";
+import { answerCodes, checkHousehold } from "../../src/lib/documents/check";
 import {
   docPrograms,
   documentRules,
   policy,
-  reviewDate,
   rulesVersion,
+  sampleReviewDate,
   zeroIncome,
   type DocumentRule,
 } from "../../src/lib/documents/rules";
-import type { Paper, PersonAction, ReadValue, ValueField } from "../../src/lib/documents/types";
+import type { IsoDate, Paper, PersonAction, ReadValue, ValueField } from "../../src/lib/documents/types";
 import { buildRequestTemplate } from "../../src/lib/documents/wording";
 import { seed } from "../../src/lib/engine";
 
@@ -152,7 +153,6 @@ function ruleRecord(rule: DocumentRule, order: number) {
 // DocumentPolicy.cls
 
 function policyClass() {
-  const [y, m, d] = reviewDate.split("-").map(Number);
   const map = (entries: [string, string][]) =>
     entries.length
       ? `new Map<String, String>{\n${entries.map(([k, v]) => `        ${apex(k)} => ${apex(v)}`).join(",\n")}\n    }`
@@ -169,12 +169,12 @@ function policyClass() {
 // Source: src/lib/documents/rules.ts (rules version ${rulesVersion}).
 public with sharing class DocumentPolicy {
     public static final String RULES_VERSION = ${apex(rulesVersion)};
-    /** Fixed review date. Every age and window is measured from it. */
-    public static final Date REVIEW_DATE = Date.newInstance(${y}, ${m}, ${d});
     public static final Integer LIHEAP_WINDOW_DAYS = ${policy.liheapWindowDays};
     public static final Integer LIHEAP_VALID_DAYS = ${policy.liheapValidDays};
     public static final Integer CURRENT_DAYS = ${policy.currentDays};
     public static final Decimal MIN_CONFIDENCE = ${policy.minConfidence};
+    /** Until this month ends, last year's W-2 may not have been issued. 1 is January. */
+    public static final Integer W2_ISSUE_MONTH = ${policy.w2IssueMonth};
     public static final List<String> PROGRAM_IDS = new List<String>{ ${docPrograms.map((p) => apex(p.id)).join(", ")} };
     public static final Map<String, String> PROGRAM_SHORT = ${map(docPrograms.map((p) => [p.id, p.short]))};
     public static final Set<String> REFERENCE_ONLY = new Set<String>{ ${docPrograms
@@ -287,11 +287,18 @@ function sampleExpected(e: DocumentCase["expected"]) {
   };
 }
 
-/** What the website's checker and request template say, so the Apex wording can be compared word for word. */
-function websiteOutput(c: DocumentCase, actions: PersonAction[]) {
+/** Other review dates the Apex checker is compared on: later the same month, early January and mid-year. */
+const otherReviewDates: IsoDate[] = ["2026-12-28", "2027-01-05", "2027-06-15"];
+
+function websiteCheck(c: DocumentCase, actions: PersonAction[], reviewDate: IsoDate) {
   const household = seed().find((h) => h.id === c.householdId);
   if (!household) throw new Error(`No household ${c.householdId}`);
-  const check = checkHousehold(household, c, actions);
+  return checkHousehold(household, c, reviewDate, actions);
+}
+
+/** What the website's checker and request template say, so the Apex wording can be compared word for word. */
+function websiteOutput(c: DocumentCase, actions: PersonAction[], reviewDate: IsoDate = sampleReviewDate) {
+  const check = websiteCheck(c, actions, reviewDate);
   return {
     needed: check.stillNeeded.map((i) => ({
       text: i.text,
@@ -305,7 +312,7 @@ export function samples() {
   return {
     note: `${header} Made-up households and papers only. Expected answers are hand-written in cases.ts. Website output is what the website's own code gives. Both are read only by Apex tests.`,
     rulesVersion,
-    reviewDate,
+    reviewDate: sampleReviewDate,
     households: documentCases
       .filter((c) => c.main)
       .map((c) => ({
@@ -317,6 +324,16 @@ export function samples() {
         papers: c.papers.map((p) => samplePaper(c, p)),
         expected: sampleExpected(c.expected),
         website: websiteOutput(c, []),
+        otherDates: otherReviewDates.map((reviewDate) => {
+          const check = websiteCheck(c, [], reviewDate);
+          return {
+            reviewDate,
+            answers: answerCodes(check),
+            queue: check.queue,
+            reasons: check.programs.map((p) => p.reason),
+            website: websiteOutput(c, [], reviewDate),
+          };
+        }),
         after: c.after
           ? {
               actions: sampleActions(c, c.after.actions),

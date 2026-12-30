@@ -2,7 +2,9 @@
  * The document check, hand-ported from src/lib/documents (papers.ts,
  * crosschecks.ts, labels.ts, programs.ts and requests.ts). Pure: it reads a
  * DocumentModel.Packet and the rules, and never queries or saves records
- * itself. The same packet always gives the same result.
+ * itself. The same packet always gives the same result. The packet carries the
+ * review date every age, window and year is counted from; the checker never
+ * looks at today's date.
  *
  * What this port leaves out, on purpose, is listed in salesforce/README.md.
  * In short: two copies of one paper, or two Social Security letters for one
@@ -166,6 +168,7 @@ public with sharing class DocumentChecker {
     }
 
     private DocumentModel.Packet packet;
+    private Date reviewDate;
     private List<DocumentModel.PersonAction> actions = new List<DocumentModel.PersonAction>();
     private List<Work> working = new List<Work>();
     private Date windowStart;
@@ -174,10 +177,14 @@ public with sharing class DocumentChecker {
 
     private DocumentChecker(DocumentModel.Packet packet) {
         this.packet = packet;
+        this.reviewDate = packet.reviewDate;
     }
 
     /** Checks one household's papers. */
     public static DocumentModel.HouseholdCheck check(DocumentModel.Packet packet) {
+        if (packet.reviewDate == null) {
+            throw new DocumentRules.RuleException('No review date was given for this check.');
+        }
         return new DocumentChecker(packet).run();
     }
 
@@ -189,7 +196,7 @@ public with sharing class DocumentChecker {
             }
         }
         Integer windowDays = DocumentRules.paperRule(LIHEAP, 'pay_stub', null).windowDays;
-        windowStart = DocumentDates.firstDayWithin(windowDays != null ? windowDays : DocumentPolicy.LIHEAP_WINDOW_DAYS);
+        windowStart = DocumentDates.firstDayWithin(windowDays != null ? windowDays : DocumentPolicy.LIHEAP_WINDOW_DAYS, reviewDate);
 
         // Papers are worked through in a fixed order, so the order they were given in never changes a result.
         List<String> keys = new List<String>();
@@ -215,7 +222,8 @@ public with sharing class DocumentChecker {
         DocumentModel.HouseholdCheck out = new DocumentModel.HouseholdCheck();
         out.householdRef = packet.householdRef;
         out.rulesVersion = DocumentPolicy.RULES_VERSION;
-        out.reviewDate = DocumentPolicy.REVIEW_DATE;
+        out.reviewDate = reviewDate;
+        out.reviewDateOnRecord = packet.reviewDateOnRecord;
         for (String program : DocumentPolicy.PROGRAM_IDS) {
             out.programs.add(results.get(program).answer);
         }
@@ -431,13 +439,13 @@ public with sharing class DocumentChecker {
     }
 
     /** A stub with a real pay date on or before the review date. */
-    private static Boolean datedStub(Work w) {
+    private Boolean datedStub(Work w) {
         Date d = stubDate(w);
-        return w.kind() == 'pay_stub' && d != null && !DocumentDates.isFuture(d);
+        return w.kind() == 'pay_stub' && d != null && !DocumentDates.isFuture(d, reviewDate);
     }
 
-    private static Boolean isCurrent(Work w) {
-        return datedStub(w) && DocumentDates.dayNumber(stubDate(w)) <= DocumentPolicy.CURRENT_DAYS;
+    private Boolean isCurrent(Work w) {
+        return datedStub(w) && DocumentDates.dayNumber(stubDate(w), reviewDate) <= DocumentPolicy.CURRENT_DAYS;
     }
 
     private static String article(String benefitName) {
@@ -606,7 +614,7 @@ public with sharing class DocumentChecker {
                 w.paper = p;
                 applyValues(w, p, corrections);
                 Date d = w.day('payDate');
-                if (d != null && !DocumentDates.isFuture(d)) {
+                if (d != null && !DocumentDates.isFuture(d, reviewDate)) {
                     dates.add(d);
                 }
                 DocumentModel.ReadValue frequencyRead = w.values.get('frequency');
@@ -843,10 +851,10 @@ public with sharing class DocumentChecker {
         // Dates after the review date.
         Date d = paperDate(w);
         Integer taxYear = w.kind() == 'w2' ? w.whole('taxYear') : null;
-        if ((d != null && DocumentDates.isFuture(d)) || (taxYear != null && taxYear > DocumentPolicy.REVIEW_DATE.year())) {
+        if ((d != null && DocumentDates.isFuture(d, reviewDate)) || (taxYear != null && taxYear > reviewDate.year())) {
             String dateField = w.kind() == 'w2' ? 'taxYear' : (w.kind() == 'pay_stub' ? 'payDate' : 'letterDate');
             String detail = d != null
-                ? 'Dated ' + DocumentDates.formatDate(d) + ', after the review date of ' + DocumentDates.formatDate(DocumentPolicy.REVIEW_DATE) + '. A person checks it, and it doesn\'t count toward any total.'
+                ? 'Dated ' + DocumentDates.formatDate(d) + ', after the review date of ' + DocumentDates.formatDate(reviewDate) + '. A person checks it, and it doesn\'t count toward any total.'
                 : 'The W-2 is for ' + String.valueOf(taxYear) + ', after the review date. A person checks it.';
             checks.add(newCheck('date', 'Dated on or before the review date', 'failed', new List<String>{ dateField }, detail));
         }
@@ -951,7 +959,7 @@ public with sharing class DocumentChecker {
                 }
                 groups.get(k).add(w);
             }
-            if (benefitOf(w) == 'SOCIAL_SECURITY' && d != null && !DocumentDates.isFuture(d)) {
+            if (benefitOf(w) == 'SOCIAL_SECURITY' && d != null && !DocumentDates.isFuture(d, reviewDate)) {
                 if (!socialSecurity.containsKey(w.paper.memberKey)) {
                     socialSecurity.put(w.paper.memberKey, new List<Work>());
                     memberKeys.add(w.paper.memberKey);
@@ -1213,13 +1221,13 @@ public with sharing class DocumentChecker {
             }
         }
         Date d = paperDate(w);
-        Integer reviewYear = DocumentPolicy.REVIEW_DATE.year();
+        Integer reviewYear = reviewDate.year();
 
         if (rule.hasAge()) {
             if (d == null) {
                 return paperAnswer('more_needed', incomplete != null ? incomplete.detail + '.' : 'The date can\'t be read.', ruleIds, null);
             }
-            Integer n = DocumentDates.dayNumber(d);
+            Integer n = DocumentDates.dayNumber(d, reviewDate);
             Integer band = null;
             for (Integer i = 0; i < rule.ageDays.size(); i++) {
                 if (n <= rule.ageDays[i]) {
@@ -1234,7 +1242,7 @@ public with sharing class DocumentChecker {
                     ? 'outside the last ' + String.valueOf(rule.windowDays != null ? rule.windowDays : rule.ageDays[0]) + ' days'
                     : 'older than ' + String.valueOf(rule.ageDays[rule.ageDays.size() - 1]) + ' days';
                 String note = rule.ageAssumption != null ? ' ' + rule.ageAssumption : '';
-                return paperAnswer(label, what + ' ' + DocumentDates.formatDate(d) + ', ' + DocumentDates.daysBetween(d, DocumentPolicy.REVIEW_DATE) + ' days ago: ' + limitText + '.' + note, ruleIds, null);
+                return paperAnswer(label, what + ' ' + DocumentDates.formatDate(d) + ', ' + DocumentDates.daysBetween(d, reviewDate) + ' days ago: ' + limitText + '.' + note, ruleIds, null);
             }
         }
         if (incomplete != null) {
@@ -1277,25 +1285,50 @@ public with sharing class DocumentChecker {
         }
 
         if (rule.pastYearsCount != null) {
-            List<Work> w2s = new List<Work>();
-            for (Work x : working) {
-                if (x.kind() == 'w2' && sameJob(x.paper, w.paper) && good(x, program, view)) {
-                    w2s.add(x);
-                }
-            }
+            Integer lastYear = reviewYear - 1;
             List<Integer> years = new List<Integer>();
             for (Integer i = 0; i < rule.pastYearsCount; i++) {
-                years.add(reviewYear - 1 - i);
+                years.add(lastYear - i);
             }
+            // Early in the year last year's W-2 may not exist yet, and the published rule doesn't say which years count then.
+            Boolean open = DocumentDates.w2MayBePending(reviewDate, DocumentPolicy.W2_ISSUE_MONTH);
+            Boolean unreadYear = false;
             Map<Integer, List<Work>> byYear = new Map<Integer, List<Work>>();
-            for (Integer y : years) {
-                byYear.put(y, new List<Work>());
+            for (Integer i = 0; i <= rule.pastYearsCount; i++) {
+                byYear.put(lastYear - i, new List<Work>());
             }
-            for (Work x : w2s) {
+            for (Work x : working) {
+                if (x.kind() != 'w2' || !sameJob(x.paper, w.paper)) {
+                    continue;
+                }
                 Integer y = x.whole('taxYear');
-                if (byYear.containsKey(y)) {
+                open = open && y != lastYear;
+                unreadYear = unreadYear || y == null;
+                if (byYear.containsKey(y) && good(x, program, view)) {
                     byYear.get(y).add(x);
                 }
+            }
+            if (open) {
+                if (unreadYear) {
+                    return paperAnswer('more_needed', 'A W-2 for this job has no readable tax year. A clear copy is needed to tell which years are here.', ruleIds, null);
+                }
+                List<Integer> older = new List<Integer>();
+                List<String> missing = new List<String>();
+                for (Integer y : years) {
+                    older.add(y - 1);
+                    if (y != lastYear && byYear.get(y).isEmpty()) {
+                        missing.add(String.valueOf(y));
+                    }
+                }
+                if (byYear.get(older[older.size() - 1]).isEmpty()) {
+                    Integer n = missing.size() + 1;
+                    return paperAnswer('more_needed', DocumentDates.capitalise(DocumentDates.count(n)) + ' more ' + (n == 1 ? 'W-2 is' : 'W-2s are') + ' needed, whichever years count: ' + String.join(years, ' and ') + ', or ' + String.join(older, ' and ') + '.', ruleIds, null);
+                }
+                if (!missing.isEmpty()) {
+                    return paperAnswer('more_needed', 'A W-2 for ' + String.join(missing, ' and ') + ' is also needed.', ruleIds, null);
+                }
+                // The older years are all here. They still have to pass the checks below before a person is asked.
+                years = older;
             }
             List<String> missingYears = new List<String>();
             for (Integer y : years) {
@@ -1345,6 +1378,9 @@ public with sharing class DocumentChecker {
                             return paperAnswer('ask', 'The ' + String.join(yearWords, ' and ') + ' W-2s name employers that are close but not the same. A person checks they are one employer.', ruleIds, null);
                         }
                     }
+                    if (open) {
+                        return paperAnswer('more_needed', 'The ' + String.join(yearWords, ' and ') + ' W-2s are from different employers, so one more is needed, whichever years count.', ruleIds, null);
+                    }
                     return paperAnswer('not_usable', 'The ' + String.join(yearWords, ' and ') + ' W-2s are from different employers.', ruleIds, null);
                 }
             } else {
@@ -1356,6 +1392,11 @@ public with sharing class DocumentChecker {
             }
             if (rule.pastYearsNeedsForm && f.exact == null) {
                 return paperAnswer('more_needed', f.otherEmployer ? 'The Employment Verification Form names a different employer.' : 'No Employment Verification Form.', ruleIds, null);
+            }
+            if (open) {
+                DocumentModel.PaperAnswer question = paperAnswer('ask', 'The rule asks for W-2s for the past ' + DocumentDates.count(years.size()) + ' years. No ' + String.valueOf(lastYear) + ' W-2 is here, and employers have until the end of January to issue it. A person decides which years count.', ruleIds, null);
+                question.ruleOpen = true;
+                return question;
             }
         }
 
@@ -1439,7 +1480,7 @@ public with sharing class DocumentChecker {
     }
 
     /** The job's employer now: newest stub, else the form, else the latest W-2. */
-    private static String currentEmployer(Source source) {
+    private String currentEmployer(Source source) {
         List<Work> stubs = new List<Work>();
         Work formPaper = null;
         Work latestW2 = null;
@@ -1470,7 +1511,7 @@ public with sharing class DocumentChecker {
     }
 
     /** The pay frequency as read from the job's newest dated stub. */
-    private static String jobFrequency(Source source) {
+    private String jobFrequency(Source source) {
         List<Work> stubs = new List<Work>();
         for (Work w : source.papers) {
             if (datedStub(w)) {
@@ -1491,7 +1532,7 @@ public with sharing class DocumentChecker {
         if (frequency == null || dates.isEmpty()) {
             return null;
         }
-        return DocumentDates.expectedPaydays(dates, frequency, windowStart, DocumentPolicy.REVIEW_DATE);
+        return DocumentDates.expectedPaydays(dates, frequency, windowStart, reviewDate);
     }
 
     private Map<String, DocumentModel.PaperAnswer> labelsFor(String program, View view) {
@@ -1619,6 +1660,15 @@ public with sharing class DocumentChecker {
             return programAnswer(program, 'usable', 2, required.size() > 1 ? 'Accepted papers cover every earner and job.' : 'Accepted papers cover the household\'s income.', ruleIds);
         }
 
+        // A question the published rule leaves open could settle its job, so what another paper lacks doesn't hide it.
+        for (Source s : uncovered) {
+            for (Work w : s.papers) {
+                if (labels.get(w.key()).ruleOpen) {
+                    return programAnswer(program, 'ask', 4, labels.get(w.key()).reason, ruleIds);
+                }
+            }
+        }
+
         Boolean someProof = false;
         for (Work w : proof) {
             String label = labelOf(labels, w);
@@ -1693,7 +1743,7 @@ public with sharing class DocumentChecker {
                 }
                 fallback = 'No income papers for ' + String.join(names, ' or ') + '.';
             } else if (stubRule.windowDays != null) {
-                fallback = ('Not every payday from ' + DocumentDates.formatDate(windowStart) + ' to ' + DocumentDates.formatDate(DocumentPolicy.REVIEW_DATE) + ' has a usable stub. ' + (stubRule.windowAssumption != null ? stubRule.windowAssumption : '')).trim();
+                fallback = ('Not every payday from ' + DocumentDates.formatDate(windowStart) + ' to ' + DocumentDates.formatDate(reviewDate) + ' has a usable stub. ' + (stubRule.windowAssumption != null ? stubRule.windowAssumption : '')).trim();
             } else {
                 fallback = 'Not every earner and job is covered yet.';
             }
@@ -1753,7 +1803,7 @@ public with sharing class DocumentChecker {
                 }
             }
             Date d = stubDate(w);
-            if (w.kind() == 'pay_stub' && (d == null || DocumentDates.isFuture(d) || isCurrent(w))) {
+            if (w.kind() == 'pay_stub' && (d == null || DocumentDates.isFuture(d, reviewDate) || isCurrent(w))) {
                 newestPay = true;
             }
             Boolean matters = letter == null && (newestPay || ((withoutHeld == null || withoutHeld.answer != 'usable') && labelOf(ifGood, w) != 'not_used'));
@@ -1817,17 +1867,17 @@ public with sharing class DocumentChecker {
     }
 
     /** The Social Security letter a person's income comes from: the newest for the review year, dated on or before the review date. */
-    private static Work chosenLetter(List<Work> papers) {
+    private Work chosenLetter(List<Work> papers) {
         List<Work> dated = new List<Work>();
         for (Work w : papers) {
             Date d = w.day('letterDate');
-            if (d != null && !DocumentDates.isFuture(d)) {
+            if (d != null && !DocumentDates.isFuture(d, reviewDate)) {
                 dated.add(w);
             }
         }
         List<Work> forYear = new List<Work>();
         for (Work w : dated) {
-            if (w.whole('benefitYear') == DocumentPolicy.REVIEW_DATE.year()) {
+            if (w.whole('benefitYear') == reviewDate.year()) {
                 forYear.add(w);
             }
         }
@@ -1950,8 +2000,8 @@ public with sharing class DocumentChecker {
                         block(c, 'A Social Security letter with no readable date shows a different amount. A person checks which letter is current.', true);
                     }
                 }
-                if (year != null && year != DocumentPolicy.REVIEW_DATE.year()) {
-                    block(c, 'The Social Security letter is for ' + String.valueOf(year) + ', not ' + String.valueOf(DocumentPolicy.REVIEW_DATE.year()) + '.', false);
+                if (year != null && year != reviewDate.year()) {
+                    block(c, 'The Social Security letter is for ' + String.valueOf(year) + ', not ' + String.valueOf(reviewDate.year()) + '.', false);
                 }
                 if (monthly != null && year != null && letterFrequency == 'monthly') {
                     c.parts.add(incomePart(source.memberKey, 'Social Security', monthly, 'monthly'));
@@ -1993,7 +2043,7 @@ public with sharing class DocumentChecker {
                     if (cut >= 0) {
                         what = what.substring(0, cut);
                     }
-                    block(c, 'The newest ' + what + ' is ' + DocumentDates.daysBetween(stubDate(newest), DocumentPolicy.REVIEW_DATE) + ' days old. Current income needs a stub paid in the last ' + DocumentPolicy.CURRENT_DAYS + ' days.', false);
+                    block(c, 'The newest ' + what + ' is ' + DocumentDates.daysBetween(stubDate(newest), reviewDate) + ' days old. Current income needs a stub paid in the last ' + DocumentPolicy.CURRENT_DAYS + ' days.', false);
                 } else if (!hasW2) {
                     String currentName = DocumentWording.safeEmployer(currentEmployer(source));
                     block(c, 'No current pay stub' + (currentName != null ? ' from ' + currentName : '') + '.', false);
@@ -2224,14 +2274,20 @@ public with sharing class DocumentChecker {
         return frequency == 'monthly' ? 2 : 1;
     }
 
-    /** "a 2026 Social Security award letter", dated when a program wanting it limits the letter's age. */
+    /**
+     * "a 2026 Social Security award letter", dated when a program wanting it
+     * limits the letter's age. Early in a year that limit reaches back into last
+     * year, so the year is then named only for a program whose rule asks for it.
+     */
     private String socialSecurityLetter(List<String> programs) {
         Integer days = null;
+        Boolean calendarYear = false;
         for (String p : programs) {
             for (DocumentRules.Rule r : DocumentRules.all()) {
                 if (r.role != 'paper' || r.program != p || r.paper != 'benefit_letter' || !r.benefits.contains('SOCIAL_SECURITY') || r.outcome != 'accepted') {
                     continue;
                 }
+                calendarYear = calendarYear || r.calendarYear;
                 for (Integer i = 0; i < r.ageLabels.size(); i++) {
                     if (r.ageLabels[i] == 'usable') {
                         days = days == null ? r.ageDays[i] : Math.min(days, r.ageDays[i]);
@@ -2241,14 +2297,17 @@ public with sharing class DocumentChecker {
                 break;
             }
         }
-        String year = String.valueOf(DocumentPolicy.REVIEW_DATE.year());
-        return days != null
-            ? 'a ' + year + ' Social Security award letter dated ' + DocumentDates.formatDate(DocumentDates.firstDayWithin(days)) + ' or later'
-            : 'a ' + year + ' Social Security award letter';
+        String year = String.valueOf(reviewDate.year()) + ' ';
+        if (days == null) {
+            return 'a ' + year + 'Social Security award letter';
+        }
+        Date since = DocumentDates.firstDayWithin(days, reviewDate);
+        Boolean yearMatters = calendarYear || since.year() == reviewDate.year();
+        return 'a ' + (yearMatters ? year : '') + 'Social Security award letter dated ' + DocumentDates.formatDate(since) + ' or later';
     }
 
     /** Pay frequencies the job's pay dates and clear printed words both allow. */
-    private static List<String> possibleFrequencies(Source source) {
+    private List<String> possibleFrequencies(Source source) {
         List<Date> dates = new List<Date>();
         List<String> printed = new List<String>();
         for (Work w : source.papers) {
@@ -2314,7 +2373,7 @@ public with sharing class DocumentChecker {
         Parts parts = new Parts();
         String stubsWanted = null;
         Set<String> stubTexts = new Set<String>();
-        String window = 'from ' + DocumentDates.formatDate(windowStart) + ' to ' + DocumentDates.formatDate(DocumentPolicy.REVIEW_DATE);
+        String window = 'from ' + DocumentDates.formatDate(windowStart) + ' to ' + DocumentDates.formatDate(reviewDate);
         List<String> windowPrograms = new List<String>();
         List<String> runPrograms = new List<String>();
         List<String> currentPrograms = new List<String>();
@@ -2356,7 +2415,7 @@ public with sharing class DocumentChecker {
                     addPart(parts, 'a pay stub for every payday ' + window, new List<String>{ p }, null);
                     continue;
                 }
-                for (Date d : DocumentDates.expectedPaydays(presentDates, frequency, windowStart, DocumentPolicy.REVIEW_DATE)) {
+                for (Date d : DocumentDates.expectedPaydays(presentDates, frequency, windowStart, reviewDate)) {
                     want(wanted, wantedOrder, p, d);
                 }
             }
@@ -2633,10 +2692,10 @@ public with sharing class DocumentChecker {
                         break;
                     }
                 }
-                if (usableDays != null && d != null && DocumentDates.dayNumber(d) > usableDays) {
-                    addPart(parts, 'a Social Security award letter dated on or after ' + DocumentDates.formatDate(DocumentDates.firstDayWithin(usableDays)), new List<String>{ p }, null);
+                if (usableDays != null && d != null && DocumentDates.dayNumber(d, reviewDate) > usableDays) {
+                    addPart(parts, 'a Social Security award letter dated on or after ' + DocumentDates.formatDate(DocumentDates.firstDayWithin(usableDays, reviewDate)), new List<String>{ p }, null);
                 }
-                Integer year = DocumentPolicy.REVIEW_DATE.year();
+                Integer year = reviewDate.year();
                 if (rule.calendarYear && letter.whole('benefitYear') != year) {
                     addPart(parts, 'a Social Security statement for ' + String.valueOf(year), new List<String>{ p }, null);
                 }
@@ -2675,7 +2734,7 @@ public with sharing class DocumentChecker {
                 needy.add(p);
             }
         }
-        String window = 'from ' + DocumentDates.formatDate(windowStart) + ' to ' + DocumentDates.formatDate(DocumentPolicy.REVIEW_DATE);
+        String window = 'from ' + DocumentDates.formatDate(windowStart) + ' to ' + DocumentDates.formatDate(reviewDate);
         List<Source> income = new List<Source>();
         for (Source s : sources) {
             if (s.kind != 'benefit') {
