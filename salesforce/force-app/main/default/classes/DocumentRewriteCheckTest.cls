@@ -234,6 +234,9 @@ private class DocumentRewriteCheckTest {
 
         DocumentRewrites.Content income = facts('0167', 'plain');
         refusesChange(income, incomeOrNone(), ' for every payday', '', 'every payday');
+        // Written by the template in a live run: one stub to send each payday, not one for every payday.
+        refusesChange(facts('0167', 'spanish'), incomeOrNoneSpanish(), 'por cada día de pago', 'cada día de pago', 'one for every payday turned into sending one each payday');
+        refusesChange(income, incomeOrNone(), 'for every payday', 'every payday', 'the same in English');
         refusesChange(income, incomeOrNone(), 'from 16 Nov 2026 to 15 Dec 2026', 'on 16 Nov 2026 and 15 Dec 2026', 'a window turned into two days');
         refusesChange(income, incomeOrNone(), ' or later', '', 'the letter\'s "or later"');
         refusesChange(income, incomeOrNone(), ', or a 2026', ', and a 2026', 'a choice turned into two papers');

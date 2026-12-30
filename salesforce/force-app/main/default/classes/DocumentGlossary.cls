@@ -79,18 +79,19 @@ public with sharing class DocumentGlossary {
     /** Longer names come before the shorter names they contain. */
     public static final List<Term> TERMS = new List<Term>{
         // Papers a request can ask for.
-        new Term('paper', 'income statement', 'income statement form', new List<String>{ 'income statement form', 'income statement' }, new List<String>{ 'formulario de declaración de ingresos', 'income statement form', 'income statement', 'declaración de ingresos' }).alsoSaid(FORM_WORDS),
-        new Term('paper', 'income affidavit', 'income affidavit', new List<String>{ 'income affidavit' }, new List<String>{ 'declaración jurada de ingresos', 'income affidavit' }).alsoSaid(FORM_WORDS),
-        new Term('paper', 'social security award letter', 'social security award letter', new List<String>{ 'social security award letter' }, new List<String>{ 'carta de concesión del seguro social', 'carta de adjudicación del seguro social', 'carta de beneficios del seguro social' }).alsoSaid(LETTER_WORDS),
-        new Term('paper', 'social security statement', 'social security statement', new List<String>{ 'social security statement' }, new List<String>{ 'estado de cuenta del seguro social', 'declaración del seguro social' }),
+        new Term('paper', 'income statement', 'income statement form', new List<String>{ 'Income Statement form', 'Income Statement' }, new List<String>{ 'formulario de declaración de ingresos', 'Income Statement form', 'Income Statement', 'declaración de ingresos' }).alsoSaid(FORM_WORDS),
+        new Term('paper', 'income affidavit', 'income affidavit', new List<String>{ 'Income Affidavit' }, new List<String>{ 'declaración jurada de ingresos', 'Income Affidavit' }).alsoSaid(FORM_WORDS),
+        new Term('paper', 'social security award letter', 'social security award letter', new List<String>{ 'Social Security award letter' }, new List<String>{ 'carta de concesión del Seguro Social', 'carta de adjudicación del Seguro Social', 'carta de beneficios del Seguro Social' }).alsoSaid(LETTER_WORDS),
+        new Term('paper', 'social security statement', 'social security statement', new List<String>{ 'Social Security statement' }, new List<String>{ 'estado de cuenta del Seguro Social', 'declaración del Seguro Social' }),
         new Term('paper', 'employer letter', 'letter from the employer', new List<String>{ 'letter from the employer', 'letter from your employer', 'employer letter' }, new List<String>{ 'carta del empleador', 'carta de su empleador' }).alsoSaid(LETTER_WORDS),
         new Term('paper', 'pay stub', 'pay stubs?', new List<String>{ 'pay stubs', 'pay stub', 'paystubs', 'paystub' }, new List<String>{ 'recibos de sueldo', 'recibo de sueldo', 'talones de pago', 'talón de pago' }).alsoSaid(new List<String>{ 'stubs', 'stub', 'recibos', 'recibo', 'talones', 'talón' }),
-        new Term('paper', 'W-2', 'w-2', new List<String>{ 'w-2', 'w2' }, new List<String>{ 'w-2', 'w2' }).alsoSaid(FORM_WORDS),
+        new Term('paper', 'W-2', 'w-2', new List<String>{ 'W-2', 'W2' }, new List<String>{ 'W-2', 'W2' }).alsoSaid(FORM_WORDS),
         // Only Lead asks for this one, so a household request never holds it.
         new Term('paper', 'employment verification form', null, new List<String>{ 'employment verification' }, new List<String>{ 'verificación de empleo' }),
 
         // Conditions on a paper.
-        new Term('condition', 'every payday', 'for every payday', new List<String>{ 'every payday', 'each payday', 'every pay day', 'each pay day', 'every pay date', 'each pay date' }, new List<String>{ 'cada día de pago', 'todos los días de pago', 'cada fecha de pago', 'todas las fechas de pago' }),
+        // The small word matters: "a stub each payday" asks for something else.
+        new Term('condition', 'every payday', 'for every payday', new List<String>{ 'for every payday', 'for each payday', 'from every payday', 'from each payday' }, new List<String>{ 'por cada día de pago', 'de cada día de pago', 'para cada día de pago', 'por cada fecha de pago', 'de cada fecha de pago', 'de todos los días de pago' }),
         new Term('condition', 'in a row', 'in a row', new List<String>{ 'in a row', 'consecutive' }, new List<String>{ 'consecutivos', 'consecutivas', 'seguidos', 'seguidas' }),
         new Term('condition', 'most recent', 'most recent', RECENT, RECENT_ES),
         new Term('condition', 'the newest one', 'the newest', NEWEST, NEWEST_ES),
@@ -103,8 +104,8 @@ public with sharing class DocumentGlossary {
         new Term('condition', 'signed', 'signed', new List<String>{ 'signed' }, new List<String>{ 'firmado', 'firmada' }),
         new Term('condition', 'notarized', 'notarized', new List<String>{ 'notarized' }, new List<String>{ 'notarizado', 'notarizada', 'notariado', 'notariada', 'ante notario' }),
         new Term('condition', 'how often they are paid', 'how often they are paid', new List<String>{ 'how often' }, new List<String>{ 'con qué frecuencia', 'cada cuánto', 'la frecuencia' }),
-        new Term('condition', 'DOEE must approve it', 'doee must approve', new List<String>{ 'doee must approve', 'doee has to approve', 'doee needs to approve' }, new List<String>{ 'doee debe aprobar', 'doee tiene que aprobar', 'debe aprobar doee', 'debe ser aprobado por doee', 'debe ser aprobada por doee' }),
-        new Term('condition', 'DOEE', 'doee', new List<String>{ 'doee' }, new List<String>{ 'doee' }),
+        new Term('condition', 'DOEE must approve it', 'doee must approve', new List<String>{ 'DOEE must approve', 'DOEE has to approve', 'DOEE needs to approve' }, new List<String>{ 'DOEE debe aprobar', 'DOEE tiene que aprobar', 'debe aprobar DOEE', 'debe ser aprobado por DOEE', 'debe ser aprobada por DOEE' }),
+        new Term('condition', 'DOEE', 'doee', new List<String>{ 'DOEE' }, new List<String>{ 'DOEE' }),
         new Term('condition', 'if no one has income', 'if no one has income', new List<String>{ 'if no one has income', 'if nobody has income', 'if you have no income', 'if there is no income', 'if your household has no income', 'if this person has no income' }, new List<String>{ 'si nadie tiene ingresos', 'si nadie en su hogar tiene ingresos', 'si no tiene ingresos', 'si no tienen ingresos', 'si no hay ingresos', 'si esta persona no tiene ingresos' }),
         new Term('condition', 'if someone has income', 'if someone has income', new List<String>{ 'if someone has income', 'if anyone has income', 'if you have income', 'if there is income', 'if your household has income', 'if anyone in your home has income', 'if someone in your home has income' }, new List<String>{ 'si alguien tiene ingresos', 'si alguien en su hogar tiene ingresos', 'si alguna persona en su hogar tiene ingresos', 'si tiene ingresos', 'si tienen ingresos', 'si hay ingresos' }),
         new Term('condition', 'there is no form to send', 'there is no form to send', new List<String>{ 'no form' }, new List<String>{ 'no hay formulario', 'no hay un formulario', 'no hay ningún formulario' }),

@@ -245,10 +245,10 @@ public with sharing class DocumentRewrites {
                 'useOnePhraseFromEachList' => phraseLists(fact, inSpanish)
             };
             if (fact.employer != null) {
-                item.put('employer', fact.employer);
+                item.put('papersAreFromEmployer', fact.employer);
             }
             if (!fact.programs.isEmpty()) {
-                item.put('sentenceSayingWhatItIsFor', programSentence(fact, inSpanish));
+                item.put('lastSentenceOfThisItem', programSentence(fact, inSpanish));
             }
             items.add(item);
         }
