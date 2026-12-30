@@ -126,6 +126,22 @@ describe("Salesforce project text", () => {
       expect(readFileSync(join(base, `classes/${name}.cls`), "utf8"), name).toContain("@InvocableMethod");
   });
 
+  it("keeps a checked version's line when a template draft is made after it, and clears both together", () => {
+    const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    const binding = (name: string) => agent.slice(agent.indexOf(`\n         ${name}: @actions.`)).split("\n\n")[0];
+    expect(binding("generate_request_rewrite")).toContain("set @variables.rewrite_line = @outputs.approvalLine");
+    expect(binding("draft_document_request")).not.toContain("rewrite_");
+    for (const name of ["find_household_packet", "set_reply_by"])
+      for (const variable of ["request_key", "approval_line", "rewrite_key", "rewrite_line"])
+        expect(binding(name), `${name} ${variable}`).toContain(`set @variables.${variable} = ""`);
+    // The second way in has the same gate: the person's own message must be the line.
+    const approve = binding("approve_checked_version");
+    expect(approve).toContain("@actions.approve_document_request");
+    expect(approve).toContain('available when @variables.rewrite_key != "" and @system_variables.user_input == @variables.rewrite_line');
+    expect(approve).toContain("with requestKey = @variables.rewrite_key");
+    expect(approve).toContain("with personWords = @system_variables.user_input");
+  });
+
   it("asks the platform to confirm before a date or an approval is saved", () => {
     const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
     for (const label of ["Set Reply By", "Approve Document Request"])
