@@ -253,6 +253,7 @@ public with sharing class DocumentRewrites {
             items.add(item);
         }
         Map<String, Object> data = new Map<String, Object>{
+            'askForPapersWith' => inSpanish ? 'Por favor, entregue' : 'Please send',
             'items' => items,
             'sendingSentenceWrittenOnceAfterTheLastItem' => inSpanish ? SEND_ES : SEND
         };
