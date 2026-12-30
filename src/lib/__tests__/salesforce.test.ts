@@ -114,6 +114,24 @@ describe("Salesforce project text", () => {
       expect(outputs).toMatch(new RegExp(`${output}: string\\n {15}description: "[^"]*"\\n {15}filter_from_agent: True`));
   });
 
+  it("gives the agent no way to hand in its own wording, and never shows it the locked facts or the check's notes", () => {
+    const base = join(root, "force-app/main/default");
+    const agent = readFileSync(join(base, "aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    expect(agent).not.toContain("CheckRequestRewrite");
+    expect(agent).not.toContain("lockedContent");
+    expect(agent).toMatch(/checkFailures: string\n {15}description: "[^"]*"\n {15}filter_from_agent: True/);
+    // Checking is a step inside the writing action, not an action anyone can call with other text.
+    expect(readFileSync(join(base, "classes/CheckRequestRewrite.cls"), "utf8")).not.toContain("@InvocableMethod");
+    for (const name of ["ApproveDocumentRequest", "GenerateRequestRewrite", "SetReplyBy"])
+      expect(readFileSync(join(base, `classes/${name}.cls`), "utf8"), name).toContain("@InvocableMethod");
+  });
+
+  it("asks the platform to confirm before a date or an approval is saved", () => {
+    const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    for (const label of ["Set Reply By", "Approve Document Request"])
+      expect(agent, label).toContain(`label: "${label}"\n         require_user_confirmation: True`);
+  });
+
   it("finishes generation before locking, checking and saving", () => {
     const classes = join(root, "force-app/main/default/classes");
     const generator = readFileSync(join(classes, "GenerateRequestRewrite.cls"), "utf8");
