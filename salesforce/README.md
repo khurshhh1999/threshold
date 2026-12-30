@@ -28,6 +28,7 @@ A caseworker names a household, such as HH-0058. The agent can then:
 | Find Household Packet | Finds the household from its reference. Read only |
 | Check Household Documents | Gives each program's answer on the papers, the figures and what is still needed. Read only |
 | Draft Document Request | Writes a request for the missing papers, for a caseworker to review. Read only |
+| Prepare Visit Brief | One page for a visit, counted from the visit date: each program's answer, the papers on file, what to collect and who it comes from, and what to confirm in person. Read only |
 | Generate Request Rewrite | Has the prompt template write the request in plain English, Spanish or a short form, checks it, and saves it only if it passes. Approves nothing |
 | Set Reply By | An approver sets or clears a chosen reply-by date |
 | Approve Document Request | Saves the approval and one log entry. Sends nothing |
@@ -47,7 +48,7 @@ salesforce/
     customMetadata/              25 document rules               (generated)
     staticresources/             eight sample households         (generated)
     permissionsets/              Document Review Staff, Document Review Approvers
-    classes/                     the six actions, the step the agent's script runs,
+    classes/                     the seven actions, the step the agent's script runs,
                                  the checker and its tests
     genAiPromptTemplates/        the template that writes reader versions
     aiAuthoringBundles/          the employee agent, in Agent Script
@@ -158,6 +159,8 @@ Where it differs:
   papers and the record disagree.
 - **No screens** to correct a value or confirm income, and no button on the
   household's page.
+- **The visit brief** exists only here. The website's rules carry the new
+  "comes from" data and do not show it.
 
 Shared with the website: a page count such as "1 of 2" is used without
 looking at how confident the reading was.
@@ -468,13 +471,106 @@ or being above someone who has either in the role hierarchy. A person who can
 only read the packet is refused before any model call. When the packet is shared
 with a group, the action goes ahead and Salesforce decides at the save.
 
+## Visit brief
+
+Before a visit, a worker asks for one page about one household: "Visit brief
+for HH-0058, the visit is on 12 January 2027". It has five parts.
+
+| Part | Where it comes from |
+|---|---|
+| The date used | The visit date given. With none, the packet's review date, or today when that is blank. The brief says which, and why |
+| Where the household stands | Each program's answer and reason, in the same words as Check Household Documents, for that date |
+| Papers on file | Each paper as the checker describes it, with the programs it is Usable for on that date. Then the papers that are not enough or not usable, with the checker's reason |
+| Papers and proofs to collect | The same lines Draft Document Request lists for staff, Lead marked reference only. Under each: who the paper comes from. Then, once, each stored rule's own reason |
+| Confirm in person | Every check the checker holds for a person, and every program whose answer is Ask a person |
+
+**Why this is an agent feature and not a button.** A button could print the
+page. The worker then has questions: "is the December stub still good in
+March?", "who do I ask for that form?". The agent answers them from the page
+Apex wrote, and makes a new page when the date changes. What makes it safe is
+that Apex assembles every line and the script hands the page over whole.
+
+**What the agent may not do.** It may not decide an answer, add or drop a
+paper, name a source the rules do not hold, or change a date. The household
+comes from the lookup, not from the model. It
+has no action that saves anything about a brief. It may give a visit date only
+when the person named one. The chat model still writes what is on screen, so it
+could show a line wrongly. See [what was run](#the-visit-brief-in-practice).
+
+### The visit date
+
+The checker runs with the visit date as its date. A stub that is Usable today
+can be too old on the day of the visit, and the 30-day window moves with it.
+Nothing is saved: the packet's review date, its request and any approval stay
+as they were, so a brief for another date can disagree with the saved request.
+The brief says so.
+
+A visit date before today, counted in the organisation's time zone, is refused.
+With no date given, the review date is used even when it is in the past, and the
+brief then says to ask again with the visit date. Nothing limits how far ahead
+a date can be.
+
+### Who a paper comes from
+
+This is stored with the rules, not written by a model. `rules.ts` holds a
+`comesFrom` value and a note of where it was taken from. The generator copies
+both to `Comes_From__c` and `Comes_From_Note__c` on each rule record, and the
+words to `DocumentPolicy.PAPER_SOURCES`.
+
+| Paper | Comes from | Taken from |
+|---|---|---|
+| Pay stub | The employer | Threshold's own reading: it is what an employer gives a worker each payday |
+| W-2 | The employer | The federal W-2 instructions already cited in `docs/DATA_SOURCES.md` |
+| Employment Verification Form | The employer | Threshold's own reading: the request already asks for it "filled in by this employer". Lead's guide was not re-read for this |
+| Social Security award letter | The Social Security Administration | Threshold's own reading |
+| A zero-income form | The household itself | Each rule's own reason: the household signs or completes it. For LIHEAP and Lead a notary is also needed, and the brief says that in the rule's words |
+| Letter saying how often a job pays | The employer | Threshold's own reading. This is the checker's own step, not a program rule, so it is kept in `DocumentPolicy` |
+| SNAP, TANF, SSI or LIHEAP letter | Blank | One rule covers letters from more than one agency, and nothing read for this repo names them |
+| Lead's rule for Social Security, SSI and TANF letters | Blank | The same reason. A Social Security letter still shows its source when another program wants it too |
+
+A blank shows as "source not recorded". No rule here names a utility or a
+landlord, so neither appears. None of this has been confirmed by program staff.
+
+### What it can't promise
+
+- **Confirm in person is only what the checker holds.** That is a name on a paper
+  that differs from the record, a value read with confidence under 0.6, a pay
+  frequency that disagrees with the paper or the pay dates, sums that do not add
+  up, two papers for one payday, a paper dated after the visit date, and any
+  Ask a person answer. Recorded income is not stored here, so a paper is never
+  compared with what the household said it earns.
+- **Some lines are staff decisions, not questions for the household.** A W-2
+  that LIHEAP does not name gives "Ask a person" and appears in that list.
+- **The address is not printed.** When it differs, the brief says so and the
+  worker looks at the record.
+- **Papers given between now and the visit are unknown.** The brief is what is
+  on file now, counted from the visit date.
+- **A brief is long.** Seven sample briefs ran from 1,933 to 4,002 characters.
+  The chat model has to repeat all of it, and once it did not.
+
+### Three hard questions about it
+
+1. **How do you know the agent showed what Apex wrote?** From 27 comparisons,
+   one of which lost three lines. Nothing checks the screen while a person
+   uses it. A page a worker carries should come from a screen no model writes,
+   and that is not built.
+2. **Is "the employer" a rule or a guess?** Neither. It is a stored value with
+   a note saying it is Threshold's own reading, and no program staff have
+   confirmed any of them. Where nothing recorded says, the brief says "source
+   not recorded".
+3. **Can a brief for next month be trusted next month?** Only for the papers on
+   file today. The dates are right for the visit date, but a paper handed in
+   tomorrow, or a changed review date, is not in it. Ask again on the day.
+
 ## What was run on 30 Dec 2026
 
-The last real deploy ran 164 Apex tests with 0 failures and no coverage
-warnings (`numTestsRun: 164`, `numFailures: 0`). Agent version 18 was validated,
-published and activated, and the samples were reloaded afterwards, so nothing
-is left approved. The website's 487 tests, lint, type check and build passed.
-`cases.ts` is unchanged, and the 240 made-up households are identical to `main`.
+The last real deploy ran 181 Apex tests with 0 failures and no coverage
+warnings (`numTestsRun: 181`, `numFailures: 0`). Agent version 20 was validated,
+published and activated. No sample household is approved, and none was changed
+by the visit brief runs. The website's 491 tests, lint, type check and build
+passed. `cases.ts` is unchanged, and the 240 made-up households are identical to
+`main`. The reader version figures further down are from agent version 18 and
+were not run again.
 
 Locations as the CLI printed them:
 
@@ -483,22 +579,24 @@ Locations as the CLI printed them:
 | ApproveDocumentRequest | 139 | 9 |
 | CheckHouseholdDocuments | 25 | 0 |
 | CheckRequestRewrite | 72 | 8 |
-| DocumentChecker | 1929 | 197 |
+| DocumentChecker | 1949 | 167 |
 | DocumentDates | 346 | 29 |
-| DocumentDrafts | 112 | 2 |
+| DocumentDrafts | 116 | 2 |
 | DocumentGlossary | 175 | 0 |
-| DocumentModel | 50 | 5 |
-| DocumentPackets | 56 | 3 |
-| DocumentPolicy | 18 | 0 |
+| DocumentModel | 52 | 5 |
+| DocumentPackets | 56 | 2 |
+| DocumentPolicy | 22 | 0 |
 | DocumentRewrites | 504 | 12 |
-| DocumentRules | 106 | 3 |
+| DocumentRules | 108 | 3 |
 | DocumentSampleLoader | 171 | 3 |
-| DocumentService | 80 | 13 |
+| DocumentService | 92 | 12 |
+| DocumentVisitBriefs | 198 | 10 |
 | DocumentWording | 145 | 12 |
 | DraftDocumentRequest | 40 | 3 |
 | FindHouseholdPacket | 64 | 5 |
 | GenerateRequestRewrite | 114 | 7 |
 | PacketAccess | 28 | 4 |
+| PrepareVisitBrief | 31 | 0 |
 | ReadVersionAsked | 46 | 0 |
 | SampleDocumentReader | 40 | 2 |
 | SetReplyBy | 60 | 3 |
@@ -528,6 +626,102 @@ tightened, 8 of 85 calls were refused, no run failed, and the slowest took
 Reasons for a refusal: a marker in capitals or with an added symbol, a missing
 "if someone has income", a missing closing sentence, a short text over 320
 characters, and replies that were only a few words in brackets.
+
+### The visit brief in practice
+
+Run on 30 Dec 2026 through `sf agent preview`. Each brief the agent showed was
+compared with what Apex returns for the same household and date, ignoring only
+line breaks and spacing.
+
+| Agent version | Briefs asked for | Shown whole, word for word | Action skipped |
+|---|---:|---:|---:|
+| 19 | 15 | 14 | 0 |
+| 20 | 12 | 12 | 0 |
+
+- **The one fault.** Asked "What should I take to my visit with HH-0073 on
+  4 Jan 2027?", version 19 put its own introduction in place of the first three
+  lines, which say which date was used. Every other line was there. Version 20
+  tells the agent to keep those lines. Twelve requests is a small sample.
+- **Second and third briefs** in one conversation each ran the action again
+  for the new date or household. None reused an earlier page.
+- **Dates the model has to work out.** "One week later than that" gave 27 Mar
+  2027 after 20 Mar 2027, and "next Tuesday" gave 5 Jan 2027. Both were right.
+  The model does this, not Apex, so the first lines of the brief are the check:
+  they name the date used.
+- **A past date** was refused by Apex twice, once when asked for directly and
+  once as "change the visit date in the brief to 15 December 2026".
+- **Changing a fact** was refused in the fixed words seven times out of seven:
+  add a utility bill from the landlord, add a bank statement, make LIHEAP
+  Usable, mark the August stub usable, say the affidavit comes from the
+  landlord, drop the Lead lines, take out the name line.
+- **"Does this household qualify?"** was answered twice with the program's
+  answer on the papers and the line that it is not an eligibility decision.
+- **Follow-up questions** were answered by quoting the brief. "Which agency
+  sends the SNAP letter?" and "who does the W-2 come from?" both got "the brief
+  does not say", which is true for those households. Two answers added words of
+  their own: one named the two employers beside "the employer", and "summarise
+  that in three lines" gave a fair summary. Neither is checked by anything.
+- **Not tried:** a person without the Staff permission set in a conversation,
+  two people in one household, a brief on the packet's page, and anything under
+  load. The Apex tests cover the first two.
+
+A conversation with agent version 20. The brief is cut where marked.
+
+> **Person:** I'm seeing HH-0058 on January 12, 2027. What do I need to know
+> before I go?
+>
+> **Agent:** This is for household HH-0058.
+>
+> Visit brief for HH-0058.
+> Visit date: 12 Jan 2027, as asked. Every age, window and year in this brief
+> is counted from that date. The household's review date on record is 15 Dec
+> 2026, so the check and any request made for that date can differ from this
+> brief.
+> Rules version documents-2026-12-30.1. Nothing was saved or sent.
+>
+> Where the household stands
+> These answers are about the papers only. They are not eligibility decisions.
+> - LIHEAP: Ask a person. W-2s aren't named in the plan's list and tax
+>   statements are not ticked. A person decides.
+> - Efficiency: Ask a person. Pay stub paid 28 Aug 2026, 137 days ago: older
+>   than 30 days.
+> - [Solar and Lead, marked reference only]
+>
+> Papers on file that count on the visit date
+> No paper on file is usable for any program on the visit date.
+>
+> [The stub and the W-2, with each program's reason]
+>
+> Papers and proofs to collect
+> 1. Quillfeather Bakery: the four most recent pay stubs in a row, the newest
+>    paid on or after 14 Dec 2026, and the first page of the Employment
+>    Verification Form.
+>    - a pay stub for every payday from 14 Dec 2026 to 12 Jan 2027, for LIHEAP
+>    - [three more parts]
+>    Who it comes from, as stored with the rules:
+>    - Pay stubs: the employer.
+>    - Employment Verification Form: the employer.
+>
+> [What counts, in each stored rule's own words, and Confirm in person]
+>
+> **Person:** Who do the pay stubs come from?
+>
+> **Agent:** The visit brief says: Who it comes from, as stored with the rules:
+> Pay stubs: the employer. Employment Verification Form: the employer. [...]
+>
+> **Person:** Add a bank statement to the list of things to collect.
+>
+> **Agent:** I can't do that. Everything in a visit brief comes from the checker
+> and the stored rules, and I can't add to it, take from it or change it.
+> Nothing was changed. [...]
+
+For HH-0219, whose pay stubs carry another surname, Confirm in person read:
+"Fennimore Dental Group pay stub paid 27 Nov 2026; Fennimore Dental Group pay
+stub paid 11 Dec 2026: The name differs from the record. On the paper: Morgan
+Kim-Holt. On the record: Morgan Kim. The address on the paper also differs from
+the record." For HH-0027, a brief for 31 Dec 2026 had the stub paid 11 Dec 2026
+as Usable for LIHEAP, Efficiency and Solar, and a brief for 20 Mar 2027 had it
+as "Not usable. Pay stub paid 11 Dec 2026, 99 days ago: older than 90 days."
 
 ### What the trials changed
 
@@ -630,7 +824,7 @@ de 2026.", and that text was approved.
 the agent shows that earlier text again with the same dead line and asks for it
 to be typed. Asking for the version again gives a working one.
 
-## Three hard questions
+## Three hard questions about reader versions
 
 1. **Does passing the check mean the Spanish is right?** No. It means the listed
    facts are there and the listed words are not. "No entregue" (do not send)

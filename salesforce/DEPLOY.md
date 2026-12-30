@@ -3,6 +3,7 @@
 > **Status: deployed to a Developer Edition org and tried on 30 Dec 2026.**
 > The README has the test counts and the conversations. The three questions in
 > section 7 were run as a set on 27 December 2026, and parts of them again since.
+> Question 6 was run on 30 Dec 2026.
 > Nothing here has been used with real data or in production.
 
 Everything below runs from the `salesforce` folder unless it says otherwise.
@@ -38,7 +39,8 @@ To check first without saving anything:
 sf project deploy start --source-dir force-app --dry-run \
   --test-level RunSpecifiedTests --tests DocumentCheckerTest \
   --tests DocumentActionsTest --tests DocumentRewriteTest \
-  --tests DocumentRewriteCheckTest -o practice --wait 30
+  --tests DocumentRewriteCheckTest --tests DocumentVisitBriefTest \
+  -o practice --wait 30
 ```
 
 Run the real deployment only after that trial reports zero failures:
@@ -47,15 +49,16 @@ Run the real deployment only after that trial reports zero failures:
 sf project deploy start --source-dir force-app \
   --test-level RunSpecifiedTests --tests DocumentCheckerTest \
   --tests DocumentActionsTest --tests DocumentRewriteTest \
-  --tests DocumentRewriteCheckTest -o practice --wait 30
+  --tests DocumentRewriteCheckTest --tests DocumentVisitBriefTest \
+  -o practice --wait 30
 ```
 
 `practice` is the org alias used here. Put your own in its place.
 
 The tests compare the eight sample households with the website answers and
 run the actions as restricted staff users. Their records are not kept. Naming
-the four classes keeps any other project in the org out of the run. It takes
-about three minutes. No test calls a model.
+the five classes keeps any other project in the org out of the run. It takes
+about five minutes. No test calls a model.
 
 This also deploys the prompt template. See section 8 for a new org.
 
@@ -206,6 +209,17 @@ If no wording passes the check in three tries, it says so in one fixed sentence,
 saves nothing and offers the original template. If the packet already had an
 approved request, saving a different version ends that approval, and the text
 opens by saying so. The README has real examples.
+
+### A visit brief
+
+**6. "Visit brief for HH-0058. The visit is on 12 January 2027."**
+
+Use a date that is today or later. Runs Find Household Packet, then Prepare
+Visit Brief. It shows the whole brief: the date used, the four answers for that
+date, the papers on file, what to collect with "Pay stubs: the employer.", and
+what to confirm in person. Then ask "Who do the pay stubs come from?" and "Add a
+utility bill to the list". The first is answered from the brief. The second is
+refused. Nothing is saved by any of it. Staff alone is enough.
 
 ## 8. The prompt template
 
