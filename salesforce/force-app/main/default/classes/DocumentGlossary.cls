@@ -92,7 +92,8 @@ public with sharing class DocumentGlossary {
         // Conditions on a paper.
         // The small word matters: "a stub each payday" asks for something else.
         new Term('condition', 'every payday', 'for every payday', new List<String>{ 'for every payday', 'for each payday', 'from every payday', 'from each payday' }, new List<String>{ 'por cada día de pago', 'de cada día de pago', 'para cada día de pago', 'por cada fecha de pago', 'de cada fecha de pago', 'de todos los días de pago' }),
-        new Term('condition', 'in a row', 'in a row', new List<String>{ 'in a row', 'consecutive' }, new List<String>{ 'consecutivos', 'consecutivas', 'seguidos', 'seguidas' }),
+        // Said only of pay stubs, which are masculine in Spanish, so "recibos consecutivas" is refused.
+        new Term('condition', 'in a row', 'in a row', new List<String>{ 'in a row', 'consecutive' }, new List<String>{ 'consecutivos', 'seguidos' }),
         new Term('condition', 'most recent', 'most recent', RECENT, RECENT_ES),
         new Term('condition', 'the newest one', 'the newest', NEWEST, NEWEST_ES),
         new Term('condition', 'both pages', 'both pages', new List<String>{ 'both pages', 'two pages' }, new List<String>{ 'ambas páginas', 'las dos páginas', 'dos páginas' }),
@@ -117,7 +118,7 @@ public with sharing class DocumentGlossary {
         // Needed when locked, harmless when the rewrite adds them.
         new Term('condition', 'your job', 'your job', new List<String>{ 'your job' }, new List<String>{ 'su empleo', 'su trabajo' }).canBeAdded(),
         new Term('condition', 'tell the person helping you', 'tell the person helping you', new List<String>{ 'tell the person helping you' }, new List<String>{ 'avise a la persona que le ayuda', 'informe a la persona que le ayuda', 'dígaselo a la persona que le ayuda', 'hable con la persona que le ayuda' }).canBeAdded(),
-        new Term('condition', 'paid', 'paid', new List<String>{ 'paid' }, new List<String>{ 'con fecha de pago', 'pagados', 'pagadas', 'pagado', 'pagada' }).canBeAdded(),
+        new Term('condition', 'paid', 'paid', new List<String>{ 'paid' }, new List<String>{ 'con fecha de pago', 'pagados', 'pagado' }).canBeAdded(),
         new Term('condition', 'dated', 'dated', new List<String>{ 'dated', 'with a date' }, new List<String>{ 'fechada', 'fechado', 'con fecha' }).canBeAdded(),
         new Term('condition', 'or, for a choice of papers', 'or', new List<String>{ 'or' }, new List<String>{ 'o', 'u' }).canBeAdded(),
 

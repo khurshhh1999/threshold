@@ -195,6 +195,7 @@ private class DocumentRewriteCheckTest {
     static void cutoffRelationshipIsRequired() {
         DocumentRewrites.Content inSpanish = facts('0058', 'spanish');
         refusesChange(inSpanish, spanish(), 'el último pagado el 16 de noviembre de 2026 o después', 'con fecha del 16 de noviembre de 2026', 'the cutoff relationship and the newest pay stub');
+        refusesChange(inSpanish, spanish(), 'consecutivos', 'consecutivas', 'a gender slip the template made in a live run');
         refusesChange(inSpanish, spanish(), ' o después', '', 'the date without "on or after"');
         refusesChange(inSpanish, spanish(), 'el 16 de noviembre de 2026 o después', 'antes del 16 de noviembre de 2026', '"on or after" turned into "before"');
 
