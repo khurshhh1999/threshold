@@ -149,17 +149,19 @@ describe("Salesforce project text", () => {
     // A live run showed the plain text again when asked for Spanish, and shortened it itself when asked for short.
     const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
     const binding = (name: string) => agent.slice(agent.indexOf(`\n         ${name}: @actions.`)).split("\n\n")[0];
-    expect(binding("generate_request_rewrite")).toContain("set @variables.rewrite_message = @system_variables.user_input");
+    expect(binding("generate_request_rewrite")).toContain("set @variables.rewrite_message = @variables.message_read");
     expect(binding("find_household_packet")).toContain('set @variables.rewrite_message = ""');
     // The script reads the message and drops every earlier line itself, so a made-up text can't carry a working one.
     const instructions = agent.slice(agent.indexOf("      instructions: ->\n         # These steps"));
     expect(instructions.indexOf("run @actions.read_version_asked")).toBeLessThan(instructions.indexOf("| You work only"));
-    const cleared = instructions.split('if @variables.version_asked != "none" and @system_variables.user_input != @variables.rewrite_message:')[1].split("\n\n")[0];
+    const cleared = instructions.split('if @variables.version_asked != "none" and @variables.message_read != @variables.rewrite_message:')[1].split("\n\n")[0];
     for (const variable of ["request_key", "approval_line", "rewrite_key", "rewrite_line"])
       expect(cleared, variable).toContain(`set @variables.${variable} = ""`);
+    // After a confirmation the platform has no last message. Reading it then failed the turn, though the approval was saved.
+    expect(instructions).toContain('@system_variables.user_input is not None and @system_variables.user_input != "" and');
     // A clear request is written by the script, and never twice for one message.
     expect(instructions.indexOf("run @actions.generate_request_rewrite")).toBeLessThan(instructions.indexOf("| You work only"));
-    expect(binding("generate_request_rewrite")).toContain('available when @variables.packet_id != "" and @system_variables.user_input != @variables.rewrite_message');
+    expect(binding("generate_request_rewrite")).toContain('available when @variables.packet_id != "" and @variables.message_read != @variables.rewrite_message');
     expect(binding("find_household_packet")).toContain('set @variables.message_read = ""');
   });
 

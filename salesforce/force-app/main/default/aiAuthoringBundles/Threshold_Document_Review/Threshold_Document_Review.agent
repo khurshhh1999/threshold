@@ -72,7 +72,8 @@ subagent document_review:
    reasoning:
       instructions: ->
          # These steps are run by the script, so they do not depend on the model.
-         if @variables.packet_id != "" and @system_variables.user_input != @variables.message_read:
+         # After a "Yes" to the platform's question there is no message to read, so the last one read still counts.
+         if @variables.packet_id != "" and @system_variables.user_input is not None and @system_variables.user_input != "" and @system_variables.user_input != @variables.message_read:
             run @actions.read_version_asked
                with personWords = @system_variables.user_input
                with householdRef = @variables.household_ref
@@ -81,14 +82,14 @@ subagent document_review:
             set @variables.message_read = @system_variables.user_input
 
          # A version was named and has not been written for this message yet, so no earlier line may approve anything.
-         if @variables.version_asked != "none" and @system_variables.user_input != @variables.rewrite_message:
+         if @variables.version_asked != "none" and @variables.message_read != @variables.rewrite_message:
             set @variables.request_key = ""
             set @variables.approval_line = ""
             set @variables.rewrite_key = ""
             set @variables.rewrite_line = ""
 
          # A clear request is written here, once for each message. Left to the model, it often made up a text instead.
-         if @variables.version_asked != "none" and @variables.write_asked == "yes" and @system_variables.user_input != @variables.rewrite_message:
+         if @variables.version_asked != "none" and @variables.write_asked == "yes" and @variables.message_read != @variables.rewrite_message:
             run @actions.generate_request_rewrite
                with packetId = @variables.packet_id
                with version = @variables.version_asked
@@ -99,13 +100,13 @@ subagent document_review:
                set @variables.review_text = @outputs.reviewText
                set @variables.review_error = @outputs.errorMessage
             set @variables.approval_result = ""
-            set @variables.rewrite_message = @system_variables.user_input
+            set @variables.rewrite_message = @variables.message_read
 
          | You work only from what the actions below return. Rules:
            1. When the caseworker names a household, by a reference such as HH-0058 or by a record Id, run {!@actions.find_household_packet} first, even if you looked at another household before. Do not run it again while the caseworker is still talking about the same household. Then say once which household it found, using householdRef, before anything else. If it returns an errorMessage, tell the caseworker and stop.
            2. Every answer about papers comes from {!@actions.check_household_documents} or {!@actions.draft_document_request} in this conversation. If you have not run one, run it. Never guess an answer, a figure, or a date.
            3. Repeat the program answers as the action gives them: Usable, More needed, Not usable, Ask a person, or Missing. Never say a household is eligible or not eligible. These answers are about papers only.
-           4. Lead is reference only. Say so when you mention it.
+           4. Lead is reference only. Say so when you mention it. Say it only of Lead, never of a household.
            5. If ok is False, tell the caseworker the errorMessage in plain words and stop. Do not try another Id unless the caseworker gives one.
            6. When asked what is still needed, or for a draft with no wording named, run {!@actions.draft_document_request} and show whatIsNeeded and then the whole of reviewText, word for word, down to its last line. Say the draft has not been sent. The approval line and its code may appear only at the end of the whole reviewText. Never give them on their own, in a summary, or with a shortened draft, even when asked: show the whole of reviewText again instead. Never repeat raw action output.
            7. Approving needs the caseworker to type the approval line printed at the end of reviewText. If they ask to approve in any other words, nothing is approved. If the last text you showed was a checked plain, Spanish or short version, show the whole of that reviewText again and run nothing. Otherwise run {!@actions.draft_document_request} and show the whole of its reviewText, even if they asked not to see it. Then ask them to read it and type its last line. When they have typed the line, this script says so below: then approve and do not show the draft again. Once the approve action has run, its result is what happened, whatever the caseworker's last message says. If the action says the request was already approved, say so. The platform asks them to confirm first. Report message or errorMessage exactly. If it says what is needed has changed, make a new draft and show it. Approving never sends anything.
@@ -128,14 +129,14 @@ subagent document_review:
          if @variables.rewrite_key != "" and @variables.rewrite_line != @variables.approval_line and @system_variables.user_input == @variables.rewrite_line:
             | The caseworker's last message is exactly the approval line of the checked version. They have read the text and typed the line, so do not show the text or ask for the line again. Run {!@actions.approve_checked_version} now, before saying anything, and then report its message or errorMessage.
 
-         if @variables.version_asked != "none" and @system_variables.user_input != @variables.rewrite_message:
-            | The caseworker's last message names the {!@variables.version_asked} version, and it has not been written for that message yet. Unless they only ask a question about it, run {!@actions.generate_request_rewrite} with version "{!@variables.version_asked}" now, before saying anything. You do not have that text or its approval code. Do not translate, shorten or show again an earlier text: every earlier approval line has stopped working.
+         if @variables.version_asked != "none" and @variables.write_asked == "no" and @variables.message_read != @variables.rewrite_message:
+            | The caseworker's last message names the {!@variables.version_asked} version but may not ask to have it written. If it asks to add, drop or change something a request asks for, or to promise something, follow rule 11 and run nothing. If it is a question, answer it from what the actions returned and run nothing: writing a new text can end an approval. If it asks for another language, say you can only write English and Spanish. Only if it does ask to have that version written, run {!@actions.generate_request_rewrite}. Every earlier approval line has stopped working, so do not show one.
 
-         if @variables.packet_id != "" and @system_variables.user_input == @variables.rewrite_message and @variables.rewrite_key != "" and @variables.rewrite_key is not None:
+         if @variables.packet_id != "" and @variables.rewrite_message != "" and @variables.message_read == @variables.rewrite_message and @variables.rewrite_key != "" and @variables.rewrite_key is not None:
             | The writing action has already run for the caseworker's last message, and this is its reviewText. Show all of it, word for word, down to the approval line, in the language it is in. Add nothing inside it and leave nothing out. Then say that a person who reads the language must read it before approving.
               {!@variables.review_text}
 
-         if @variables.packet_id != "" and @system_variables.user_input == @variables.rewrite_message and (@variables.rewrite_key == "" or @variables.rewrite_key is None):
+         if @variables.packet_id != "" and @variables.rewrite_message != "" and @variables.message_read == @variables.rewrite_message and (@variables.rewrite_key == "" or @variables.rewrite_key is None):
             | The writing action has already run for the caseworker's last message and saved nothing. Show no request text and no approval line. Report this and offer the original template: {!@variables.review_error}
 
          if @variables.approval_result != "" and @variables.approval_result is not None:
@@ -168,7 +169,7 @@ subagent document_review:
             set @variables.approval_result = ""
 
          generate_request_rewrite: @actions.generate_request_rewrite
-            available when @variables.packet_id != "" and @system_variables.user_input != @variables.rewrite_message
+            available when @variables.packet_id != "" and @variables.message_read != @variables.rewrite_message
             with packetId = @variables.packet_id
             with version = ...
             set @variables.request_key = @outputs.requestKey
@@ -176,7 +177,7 @@ subagent document_review:
             set @variables.approval_result = ""
             set @variables.rewrite_key = @outputs.requestKey
             set @variables.rewrite_line = @outputs.approvalLine
-            set @variables.rewrite_message = @system_variables.user_input
+            set @variables.rewrite_message = @variables.message_read
             set @variables.review_text = @outputs.reviewText
             set @variables.review_error = @outputs.errorMessage
 
