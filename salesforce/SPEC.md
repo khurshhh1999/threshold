@@ -1,17 +1,8 @@
 # Spec: parts not built, and how the review date works
 
-> **Replacement verification in progress, 30 Dec 2026.**
-> The owner lifted the template-proof deployment cap. The replacement is being
-> checked with dry-run deployments before a real deploy. The results below
-> distinguish the earlier proof from the completed live verification.
-
-
-**Status: deployed to a Developer Edition org and tried on 29 Dec 2026.
-Sections 1 to 3 are described only and remain unbuilt. Sections 4 and 5 are
-built. All 83 Apex tests passed; the published agent's Spanish approval and
-refusal were tried with HH-0058 through real CLI preview actions. The README
-contains the transcript, coverage counts and limits. No production data was
-used.**
+**Status: sections 1 to 3 are described only and not built. Sections 4 and 5
+are built, deployed to a Developer Edition org and tried on 30 Dec 2026. The
+README has the results.**
 
 ## 1. A production DocumentReader
 
@@ -154,32 +145,26 @@ not say which it means, and no program staff have confirmed it. Under it:
 
 ## 5. Reader versions
 
-The replacement uses `Threshold_Request_Rewrite`, a Flex prompt template with
-required free-text Locked_Facts and Version inputs. the nested `GenerateRequestRewrite.DocumentPromptWriter`
-is the mockable ConnectApi boundary. `GenerateRequestRewrite` generates for
-one packet per call, with at most three attempts and a 10-second retry-start
-guard. The remaining list positions return their own refusal. No generation
-happens after a packet lock or application save.
+What a version may say, how strict the check is and what it can't prove are in
+the README. This is why it is built this way.
 
-`DocumentRewrites` checks markers, glossary paper names, safe employer names,
-counts, English or fixed Spanish dates, named conditions and the fixed sending
-sentence. It refuses recognized extra numbers, dates, papers, currency,
-contacts, approval and promise words. It strips markers from household text.
-It cannot prove meaning, tone, translation accuracy or negation. The tests
-explicitly accept a negated sentence with every fact still present. A person
-who reads the language must approve. Short is at most 320 clean characters;
-raw candidates are at most 4000, and saved checking evidence at most 16000.
+| Choice | Reason |
+|---|---|
+| A prompt template writes, not the chat agent | The agent never holds a text it could hand in. There is no action that takes wording |
+| The check locks the checker's own sentences | A fact the code doesn't know stops the rewrite, so nothing is left out in silence |
+| Each item is checked in its own block | Otherwise two dates could swap papers and still both be present |
+| A date is locked with the words around it | A trial request lost "on or after" and was approved |
+| All model calls finish before a record is held | A slow call must not keep others out of the record |
+| One household per call | Each call takes seconds, and an action has 60 |
+| A checked version has its own approval line in the script | Showing the template afterwards used to replace the line on screen |
+| The script says when the typed line matches | Left to the model, it showed the text again and did not approve |
+| No second model checks the first | It would be another opinion, not a proof. A person who reads the language approves |
 
-`CheckRequestRewrite` locks, rereads, checks and saves after all generation.
-Approval rechecks the saved evidence and clean text under the existing lock,
-then checks the exact typed line. The log keeps version, rewrite flag, exact
-clean text and locked facts. Set Reply By, the approval permission and the
-reference-only Lead rules remain unchanged. Nothing is sent.
+Limits: 320 characters for short, 4,000 for the others and for what the
+template returns, 16,000 for the saved facts and marked text.
 
-The agent chooses a version and answers follow-up questions. The prompt
-template writes the words; Apex decides whether they pass. The agent cannot
-submit its own candidate, drop facts, decide eligibility or approve anything.
-The website keeps only the already completed Lead fix.
+### Open choices for the organisation
 
-The README records proof timings, documented limits, masking, deployment and
-live verification. It distinguishes measured behavior from unverified limits.
+- Should the log record that the approver reads the language? Today it only
+  keeps who approved, the version and the words.
+- Is the model the template uses acceptable? It is set in Prompt Builder.

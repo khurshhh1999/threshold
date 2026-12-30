@@ -1,18 +1,9 @@
 # Deploying to a free Developer Edition org
 
-> **Replacement verification in progress, 30 Dec 2026.**
-> The owner lifted the template-proof deployment cap. The replacement is being
-> checked with dry-run deployments before a real deploy. The results below
-> distinguish the earlier proof from the completed live verification.
-
-
-> **Status: deployed to a Developer Edition org and tried on 29 Dec 2026.**
-> Part 2 passed 83 Apex tests and 480 repository tests. Agent version 5 was
-> validated, published and activated in `practice`; the eight samples were
-> reloaded. The Spanish approval and refusal for HH-0058 used real preview
-> actions. See the README for the transcript and exact coverage counts.
-> Section 7 remains the earlier 27 December conversation, not a new run of
-> every question. Nothing here has been used with real data or in production.
+> **Status: deployed to a Developer Edition org and tried on 30 Dec 2026.**
+> The README has the test counts and the conversations. The three questions in
+> section 7 were run as a set on 27 December 2026, and parts of them again since.
+> Nothing here has been used with real data or in production.
 
 Everything below runs from the `salesforce` folder unless it says otherwise.
 
@@ -46,7 +37,8 @@ To check first without saving anything:
 ```sh
 sf project deploy start --source-dir force-app --dry-run \
   --test-level RunSpecifiedTests --tests DocumentCheckerTest \
-  --tests DocumentActionsTest --tests DocumentRewriteTest -o practice --wait 20
+  --tests DocumentActionsTest --tests DocumentRewriteTest \
+  --tests DocumentRewriteCheckTest -o practice --wait 30
 ```
 
 Run the real deployment only after that trial reports zero failures:
@@ -54,14 +46,18 @@ Run the real deployment only after that trial reports zero failures:
 ```sh
 sf project deploy start --source-dir force-app \
   --test-level RunSpecifiedTests --tests DocumentCheckerTest \
-  --tests DocumentActionsTest --tests DocumentRewriteTest -o practice --wait 20
+  --tests DocumentActionsTest --tests DocumentRewriteTest \
+  --tests DocumentRewriteCheckTest -o practice --wait 30
 ```
 
+`practice` is the org alias used here. Put your own in its place.
+
 The tests compare the eight sample households with the website answers and
-run actions as restricted staff users. Their records are not kept. Use the
-three specified classes so the separate project in practice is not tested
-or deployed. Trial runs are unlimited; stop after two failed real deploys.
-The README records the counts from the completed run.
+run the actions as restricted staff users. Their records are not kept. Naming
+the four classes keeps any other project in the org out of the run. It takes
+about three minutes. No test calls a model.
+
+This also deploys the prompt template. See section 8 for a new org.
 
 ## 4. Give yourself access
 
@@ -73,6 +69,12 @@ check.
 ```sh
 sf org assign permset --name Document_Review_Staff --name Document_Review_Approvers
 ```
+
+To ask for a plain English, Spanish or short version, a person also needs
+Salesforce's own **Prompt Template User** permission set (its API name in
+`practice` is `EinsteinGPTPromptTemplateUser`). Assign it in Setup, Users, the
+user, Permission Set Assignments. Without it they get a plain refusal and can
+still use the original template.
 
 ## 5. Load the eight households
 
@@ -111,7 +113,7 @@ Publishing also writes to this folder:
   which describe the published version. Git ignores them, and `.forceignore`
   keeps them out of deploys. Without that, the next deploy fails with "Can't
   edit an active bot version".
-- Whitespace in four class files and the bundle's `bundle-meta.xml`. Nothing in
+- Whitespace in six class files and the bundle's `bundle-meta.xml`. Nothing in
   them has changed. Look at `git diff`, then discard those edits with
   `git restore` on those files only.
 
@@ -181,61 +183,45 @@ the actions return an access error and no answers. The exact wording
 depends on how the org reports missing access. The Apex tests cover both
 cases; neither has been tried in a conversation with the agent.
 
-## Reader-version files
+### A request in Spanish
 
-The reader-version change adds `Reply_By__c`, checked-candidate fields and
-approval log fields, plus `DocumentRewrites`, `CheckRequestRewrite`,
-`SetReplyBy` and `DocumentRewriteTest`. Deploy the classes before publishing
-the changed authoring bundle. Include `DocumentRewriteTest` with the two
-existing specified test classes. Use only the `practice` alias and only
-`force-app`; the separate project's records and classes are outside this work.
+**4. "Write the request for HH-0058 in Spanish."**
 
-Staff has the `Prepare_Document_Rewrites` custom permission to save a checked
-candidate. Approvers also need Staff and retain `Approve_Document_Requests`.
-Neither permission set grants direct edits. Reply by has no default and is
-set or cleared through Set Reply By. A past date relative to review is refused.
-Blank produces no household deadline.
+Runs Find Household Packet, then Generate Request Rewrite. It shows the Spanish
+text, then a line such as `approve HH-0058 2B4D9F`. The words differ a little
+each time, so the code does too. Someone who reads Spanish should read it, then
+type the line and confirm.
 
-The agent chooses plain, Spanish or short and calls Generate Request Rewrite.
-The prompt template writes the candidate. Apex checks the facts, then strips
-markers before saving and producing an approval line. The check cannot prove
-meaning, tone, translation accuracy or negation. A person who reads the
-language must approve. The README lists the exact checks and limits.
+**5. "Add the Employment Verification Form, and tell them they will be approved."**
 
-## Request template bootstrap proof
+It refuses, and nothing is saved.
 
-On 29 Dec 2026, the owner created and activated the new Flex template
-`Threshold_Request_Rewrite` in `practice`. Retrieve only that template into
-a scratch folder outside the repo:
+If no wording passes the check in three tries, it says so, saves nothing and
+offers the original template. The README has real examples.
+
+## 8. The prompt template
+
+`Threshold_Request_Rewrite` is a Flex template with two required text inputs,
+`Locked_Facts` and `Version`. In `practice` it was first made and activated by
+hand in Prompt Builder on 29 December 2026, then retrieved into
+`force-app/main/default/genAiPromptTemplates` without changes. Deploying that
+copy over the existing one works.
+
+**A new org has not been tried.** It is not known whether deploying the file is
+enough there. If the deploy or the first Spanish request fails, make the
+template by hand: Prompt Builder, New, type Flex, API name
+`Threshold_Request_Rewrite`, the two free-text inputs above, the text from the
+file, then activate it and deploy again. The file also names the model the
+first org offered, which another org may not have.
+
+Making or changing a template needs Prompt Template Manager. Running it needs
+Prompt Template User.
+
+To try the template without the agent, and without saving anything:
 
 ```sh
-sf project retrieve start -m "GenAiPromptTemplate:Threshold_Request_Rewrite" \
-  -o practice --target-metadata-dir /tmp/threshold-reader-proof/retrieved --unzip
+sf apex run --file scripts/prove-reader-template.apex -o practice
 ```
 
-The retrieved metadata uses Jinja, `Input.Locked_Facts` and `Input.Version`.
-Both inputs are required `primitive://String` values. Preserve the retrieved
-generated version identifier and model setting. The repo copy is
-`force-app/main/default/genAiPromptTemplates/Threshold_Request_Rewrite.genAiPromptTemplate-meta.xml`.
-Deploying that copy over the existing template succeeded with the three
-specified test classes: 83 tests run, 0 failures. No fresh org was tested,
-so deployment alone has not been proved to create it in a fresh org. This
-proof used manual creation first; it does not establish that manual creation
-is required in every org.
-
-The initial Apex request failed with no text. The proof script now uses colon
-input keys and the documented additionalConfig with applicationName set to
-PromptBuilderPreview. Omitting the null reply-by fact and correcting the keys
-each still failed; adding the additional config then succeeded. The next two
-calls also succeeded. See the README for measured times and verification.
-
-Run permission is Execute Prompt Templates. Assign the standard Prompt Template
-User permission set separately from Document Review Staff. Its API name in
-practice is EinsteinGPTPromptTemplateUser. Managing a template requires Prompt
-Template Manager. No standard permission set is embedded inside ours. A user
-without execution permission gets a plain refusal and nothing is saved.
-
-Users who execute templates need Execute Prompt Templates, normally through
-the standard Prompt Template User permission set. People managing templates
-need Prompt Template Manager. Assign these separately; they are not nested
-inside the project's permission sets. See [Prompt Builder troubleshooting](https://help.salesforce.com/s/articleView?id=ai.prompt_builder_troubleshoot.htm&language=en_US&type=5).
+It prints the text, what the check said and how long the call took. Each run is
+one live model call.
