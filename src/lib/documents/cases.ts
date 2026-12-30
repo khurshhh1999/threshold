@@ -330,7 +330,7 @@ const main: DocumentCase[] = [
     name: "Alex Parker",
     story: "Clean",
     main: true,
-    address: "1418 Alabama Avenue SE, Washington, DC 20020",
+    address: "1418 Quillwort Lane SE, Washington, DC 20020",
     papers: stubs("0027", { employer: "Larkspur Linen Service", payDates: twoBiweekly, ...cleanStub }),
     expected: ready("U/U/U/M", { liheapWindow: 368000, solarYearly: 47840, annual: 47840 }),
   }),
@@ -339,7 +339,7 @@ const main: DocumentCase[] = [
     name: "Sam Price",
     story: "Old papers",
     main: true,
-    address: "2907 Naylor Road SE, Washington, DC 20020",
+    address: "2907 Fernhollow Road SE, Washington, DC 20020",
     papers: [
       w2("0058", {
         employer: "Quillfeather Bakery",
@@ -369,7 +369,7 @@ const main: DocumentCase[] = [
     name: "Cameron Reed",
     story: "Frequency trap",
     main: true,
-    address: "615 G Street SE, Washington, DC 20003",
+    address: "615 Thimbleberry Court SE, Washington, DC 20003",
     papers: [
       { payDate: "2026-11-30", period: { start: "2026-11-16", end: "2026-11-30" } },
       { payDate: "2026-12-15", period: { start: "2026-12-01", end: "2026-12-15" } },
@@ -403,7 +403,7 @@ const main: DocumentCase[] = [
     name: "Avery Brooks",
     story: "Net read as gross",
     main: true,
-    address: "3520 Georgia Avenue NW, Washington, DC 20010",
+    address: "3520 Marlowick Avenue NW, Washington, DC 20010",
     papers: [
       stub("0069", { employer: "Bramblewood Home Care", payDate: "2026-11-27", ...cleanStub }),
       stub("0069", {
@@ -427,7 +427,7 @@ const main: DocumentCase[] = [
     name: "Quinn Parker",
     story: "Two jobs, bad photo",
     main: true,
-    address: "5702 Kansas Avenue NW, Washington, DC 20011",
+    address: "5702 Pennywhistle Avenue NW, Washington, DC 20011",
     papers: [
       ...stubs("0107", {
         employer: "Thistledown Grocers",
@@ -462,7 +462,7 @@ const main: DocumentCase[] = [
     name: "Morgan Kim",
     story: "Name differs",
     main: true,
-    address: "1124 6th Street NW, Washington, DC 20001",
+    address: "1124 Larkmoor Street NW, Washington, DC 20001",
     papers: stubs("0219", {
       employer: "Fennimore Dental Group",
       payDates: twoBiweekly,
@@ -497,7 +497,7 @@ const main: DocumentCase[] = [
     name: "Jamie Hayes",
     story: "SNAP letter only",
     main: true,
-    address: "1310 E Street SE, Washington, DC 20003",
+    address: "1310 Candlewick Row SE, Washington, DC 20003",
     papers: [
       letter("0167", {
         issuer: "District Benefits Office (sample)",
@@ -516,7 +516,7 @@ const main: DocumentCase[] = [
     name: "Cameron Kim",
     story: "Nothing given",
     main: true,
-    address: "6017 3rd Street NW, Washington, DC 20011",
+    address: "6017 Brambledown Street NW, Washington, DC 20011",
     expected: request("X/X/X/X"),
   }),
 ];

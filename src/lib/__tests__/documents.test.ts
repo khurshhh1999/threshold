@@ -646,7 +646,7 @@ describe("people and earners", () => {
     expect(name.state).toBe("failed");
     expect(name.differences!.map((d) => [d.label, d.onPaper, d.onRecord])).toEqual([
       ["Name", "Morgan Kim-Holt", "Morgan Kim"],
-      ["Address", "731 Wren Street NE, Washington, DC 20002", "1124 6th Street NW, Washington, DC 20001"],
+      ["Address", "731 Wren Street NE, Washington, DC 20002", "1124 Larkmoor Street NW, Washington, DC 20001"],
     ]);
     const settled = run("0219", true).papers[0].checks.find((c) => c.id === "name")!;
     expect(settled.state).toBe("settled");

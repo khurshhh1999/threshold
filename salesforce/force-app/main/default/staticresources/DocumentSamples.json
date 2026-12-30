@@ -7,7 +7,7 @@
       "ref": "0027",
       "householdRef": "HH-0027",
       "story": "Clean",
-      "recordAddress": "1418 Alabama Avenue SE, Washington, DC 20020",
+      "recordAddress": "1418 Quillwort Lane SE, Washington, DC 20020",
       "members": [
         {
           "key": "m1",
@@ -38,8 +38,8 @@
             },
             {
               "field": "address",
-              "value": "1418 Alabama Avenue SE, Washington, DC 20020",
-              "evidence": "1418 Alabama Avenue SE, Washington, DC 20020",
+              "value": "1418 Quillwort Lane SE, Washington, DC 20020",
+              "evidence": "1418 Quillwort Lane SE, Washington, DC 20020",
               "confidence": "0.97",
               "issue": null
             },
@@ -117,8 +117,8 @@
             },
             {
               "field": "address",
-              "value": "1418 Alabama Avenue SE, Washington, DC 20020",
-              "evidence": "1418 Alabama Avenue SE, Washington, DC 20020",
+              "value": "1418 Quillwort Lane SE, Washington, DC 20020",
+              "evidence": "1418 Quillwort Lane SE, Washington, DC 20020",
               "confidence": "0.97",
               "issue": null
             },
@@ -336,7 +336,7 @@
       "ref": "0058",
       "householdRef": "HH-0058",
       "story": "Old papers",
-      "recordAddress": "2907 Naylor Road SE, Washington, DC 20020",
+      "recordAddress": "2907 Fernhollow Road SE, Washington, DC 20020",
       "members": [
         {
           "key": "m1",
@@ -367,8 +367,8 @@
             },
             {
               "field": "address",
-              "value": "2907 Naylor Road SE, Washington, DC 20020",
-              "evidence": "2907 Naylor Road SE, Washington, DC 20020",
+              "value": "2907 Fernhollow Road SE, Washington, DC 20020",
+              "evidence": "2907 Fernhollow Road SE, Washington, DC 20020",
               "confidence": "0.97",
               "issue": null
             },
@@ -411,8 +411,8 @@
             },
             {
               "field": "address",
-              "value": "2907 Naylor Road SE, Washington, DC 20020",
-              "evidence": "2907 Naylor Road SE, Washington, DC 20020",
+              "value": "2907 Fernhollow Road SE, Washington, DC 20020",
+              "evidence": "2907 Fernhollow Road SE, Washington, DC 20020",
               "confidence": "0.97",
               "issue": null
             },
@@ -657,7 +657,7 @@
       "ref": "0073",
       "householdRef": "HH-0073",
       "story": "Frequency trap",
-      "recordAddress": "615 G Street SE, Washington, DC 20003",
+      "recordAddress": "615 Thimbleberry Court SE, Washington, DC 20003",
       "members": [
         {
           "key": "m1",
@@ -688,8 +688,8 @@
             },
             {
               "field": "address",
-              "value": "615 G Street SE, Washington, DC 20003",
-              "evidence": "615 G Street SE, Washington, DC 20003",
+              "value": "615 Thimbleberry Court SE, Washington, DC 20003",
+              "evidence": "615 Thimbleberry Court SE, Washington, DC 20003",
               "confidence": "0.97",
               "issue": null
             },
@@ -767,8 +767,8 @@
             },
             {
               "field": "address",
-              "value": "615 G Street SE, Washington, DC 20003",
-              "evidence": "615 G Street SE, Washington, DC 20003",
+              "value": "615 Thimbleberry Court SE, Washington, DC 20003",
+              "evidence": "615 Thimbleberry Court SE, Washington, DC 20003",
               "confidence": "0.97",
               "issue": null
             },
@@ -1014,7 +1014,7 @@
       "ref": "0069",
       "householdRef": "HH-0069",
       "story": "Net read as gross",
-      "recordAddress": "3520 Georgia Avenue NW, Washington, DC 20010",
+      "recordAddress": "3520 Marlowick Avenue NW, Washington, DC 20010",
       "members": [
         {
           "key": "m1",
@@ -1045,8 +1045,8 @@
             },
             {
               "field": "address",
-              "value": "3520 Georgia Avenue NW, Washington, DC 20010",
-              "evidence": "3520 Georgia Avenue NW, Washington, DC 20010",
+              "value": "3520 Marlowick Avenue NW, Washington, DC 20010",
+              "evidence": "3520 Marlowick Avenue NW, Washington, DC 20010",
               "confidence": "0.97",
               "issue": null
             },
@@ -1124,8 +1124,8 @@
             },
             {
               "field": "address",
-              "value": "3520 Georgia Avenue NW, Washington, DC 20010",
-              "evidence": "3520 Georgia Avenue NW, Washington, DC 20010",
+              "value": "3520 Marlowick Avenue NW, Washington, DC 20010",
+              "evidence": "3520 Marlowick Avenue NW, Washington, DC 20010",
               "confidence": "0.97",
               "issue": null
             },
@@ -1286,7 +1286,7 @@
       "ref": "0107",
       "householdRef": "HH-0107",
       "story": "Two jobs, bad photo",
-      "recordAddress": "5702 Kansas Avenue NW, Washington, DC 20011",
+      "recordAddress": "5702 Pennywhistle Avenue NW, Washington, DC 20011",
       "members": [
         {
           "key": "m1",
@@ -1317,8 +1317,8 @@
             },
             {
               "field": "address",
-              "value": "5702 Kansas Avenue NW, Washington, DC 20011",
-              "evidence": "5702 Kansas Avenue NW, Washington, DC 20011",
+              "value": "5702 Pennywhistle Avenue NW, Washington, DC 20011",
+              "evidence": "5702 Pennywhistle Avenue NW, Washington, DC 20011",
               "confidence": "0.97",
               "issue": null
             },
@@ -1396,8 +1396,8 @@
             },
             {
               "field": "address",
-              "value": "5702 Kansas Avenue NW, Washington, DC 20011",
-              "evidence": "5702 Kansas Avenue NW, Washington, DC 20011",
+              "value": "5702 Pennywhistle Avenue NW, Washington, DC 20011",
+              "evidence": "5702 Pennywhistle Avenue NW, Washington, DC 20011",
               "confidence": "0.97",
               "issue": null
             },
@@ -1475,8 +1475,8 @@
             },
             {
               "field": "address",
-              "value": "5702 Kansas Avenue NW, Washington, DC 20011",
-              "evidence": "5702 Kansas Avenue NW, Washington, DC 20011",
+              "value": "5702 Pennywhistle Avenue NW, Washington, DC 20011",
+              "evidence": "5702 Pennywhistle Avenue NW, Washington, DC 20011",
               "confidence": "0.97",
               "issue": null
             },
@@ -1821,7 +1821,7 @@
       "ref": "0219",
       "householdRef": "HH-0219",
       "story": "Name differs",
-      "recordAddress": "1124 6th Street NW, Washington, DC 20001",
+      "recordAddress": "1124 Larkmoor Street NW, Washington, DC 20001",
       "members": [
         {
           "key": "m1",
@@ -2100,7 +2100,7 @@
       "ref": "0167",
       "householdRef": "HH-0167",
       "story": "SNAP letter only",
-      "recordAddress": "1310 E Street SE, Washington, DC 20003",
+      "recordAddress": "1310 Candlewick Row SE, Washington, DC 20003",
       "members": [
         {
           "key": "m1",
@@ -2124,8 +2124,8 @@
             },
             {
               "field": "address",
-              "value": "1310 E Street SE, Washington, DC 20003",
-              "evidence": "1310 E Street SE, Washington, DC 20003",
+              "value": "1310 Candlewick Row SE, Washington, DC 20003",
+              "evidence": "1310 Candlewick Row SE, Washington, DC 20003",
               "confidence": "0.97",
               "issue": null
             },
@@ -2297,7 +2297,7 @@
       "ref": "0081",
       "householdRef": "HH-0081",
       "story": "Nothing given",
-      "recordAddress": "6017 3rd Street NW, Washington, DC 20011",
+      "recordAddress": "6017 Brambledown Street NW, Washington, DC 20011",
       "members": [
         {
           "key": "m1",
