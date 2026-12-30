@@ -71,6 +71,13 @@ private class DocumentRewriteCheckTest {
             + DocumentRewrites.SEND_ES;
     }
 
+    private static String affidavitSpanish() {
+        return incomeOrNoneSpanish().replace('2026 o después, para ayuda con la factura de energía.', '2026 o después. Esto es para ayuda con la factura de energía, mejoras de energía del hogar y energía solar comunitaria.').replace(DocumentRewrites.SEND_ES, '')
+            + '[income-or-zero#3] Si nadie tiene ingresos, envíe una declaración jurada de ingresos. DOEE debe aprobarla. Esto es para mejoras de energía del hogar.\n'
+            + '[income-or-zero#4] Si nadie tiene ingresos, no hay formulario. Avise a la persona que le ayuda. Esto es para energía solar comunitaria.\n'
+            + DocumentRewrites.SEND_ES;
+    }
+
     private static void accepts(DocumentRewrites.Content content, String text) {
         Assert.areEqual(null, DocumentRewrites.validate(content, text), 'This should pass: ' + text);
     }
@@ -243,6 +250,8 @@ private class DocumentRewriteCheckTest {
         refusesChange(income, incomeOrNone(), 'signed, notarized', 'unsigned, notarized', 'signed turned into unsigned');
         refusesChange(income, incomeOrNone(), 'signed, notarized', 'signed', 'notarized');
         refusesChange(income, incomeOrNone(), 'DOEE\'s', 'the', 'whose form it is');
+        // Also written by the template in a live run: DOEE does not sign or notarize it.
+        refusesChange(facts('0167', 'spanish'), incomeOrNoneSpanish(), 'de DOEE, firmado y notariado', 'firmado y notariado por DOEE', 'who notarizes the form');
         refusesChange(income, incomeOrNone(), 'If no one has income', 'If someone has income', 'the form asked of the wrong household');
     }
 
@@ -257,6 +266,7 @@ private class DocumentRewriteCheckTest {
         refusesChange(content, text, ', which DOEE must approve,', '', 'DOEE must approve');
         refusesChange(content, text, 'there is no form to send for community solar', 'please ask about community solar', 'no form for community solar');
         refusesChange(content, text, ' Please tell the person helping you.\n', '\n', 'tell the person helping you');
+        accepts(facts('0081', 'spanish'), affidavitSpanish());
         refusesChange(content, text, 'which DOEE must approve', 'which DOEE must approve and has approved', 'an approval added beside the locked one');
     }
 
