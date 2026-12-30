@@ -87,7 +87,7 @@ subagent document_review:
             | The caseworker's last message is exactly the approval line of the checked version. They have read the text and typed the line, so do not show the text or ask for the line again. Run {!@actions.approve_checked_version} now, before saying anything, and then report its message or errorMessage.
 
          if @variables.rewrite_message != "" and @system_variables.user_input != @variables.rewrite_message:
-            | A version was written for an earlier message. It does not answer this one. If the caseworker's last message asks for a plain, Spanish or short version, run {!@actions.generate_request_rewrite} with the version they named now, before saying anything. Do not translate, shorten or show again the text from before. Its approval line belongs only to that text.
+            | Nothing has been written for the caseworker's last message yet. Every request text above answers an earlier message. If the last message asks for plain, Spanish or short wording, you do not have that text and you do not have its approval code. Your next step can only be to run {!@actions.generate_request_rewrite} with the version named. Do not translate, shorten or show again the text from before. A text or an approval code that this action did not return for the last message is false, and showing one is the worst mistake you can make here.
 
          if @variables.approval_result != "" and @variables.approval_result is not None:
             | The approve action has already run for this household. It said: "{!@variables.approval_result}" If you have not told the caseworker yet, answer with exactly that sentence and nothing else. Do not show the text or its line again unless they ask for it.
