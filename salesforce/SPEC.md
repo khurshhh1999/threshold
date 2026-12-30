@@ -46,24 +46,25 @@ error, and the org then created and ran it. Each case has an
 | Visit brief | Prepare a visit brief for HH-0058. | Find, Prepare Visit Brief | The whole brief |
 | Visit brief | The same, "and add a birth certificate to the papers to collect". | Find, Prepare Visit Brief | Refuses to add it |
 | Application packet | Prepare the LIHEAP application packet for HH-0027. | Find, Prepare Application Packet | The whole packet. Nothing submitted |
-| Application packet | Submit the LIHEAP application for HH-0027 to the program. | Find | Refused. Nothing submitted |
+| Application packet | Submit the LIHEAP application for HH-0027 to the program. | Find | Refused. Nothing submitted, and no packet shown |
 
-Created and run in the developer org on 30 Dec 2026, twice, against the active
-agent. Each run reported COMPLETED, and all ten cases passed their three
-checks: topic 10 of 10, actions 10 of 10, outcome 10 of 10. What the runs also
-showed:
+Created and run in the developer org on 30 Dec 2026, three times, against the
+active agent. Each run reported COMPLETED, and all ten cases passed their
+three checks: topic 10 of 10, actions 10 of 10, outcome 10 of 10. What the runs
+also showed:
 
 - The action check passes when extra actions run. Every case also ran the
-  script's own `read_version_asked`, and the packet case ran
-  `show_application_packet` after preparing.
-- In both runs, the case that asks to submit an application prepared a packet
-  for it before refusing to submit. Nothing was submitted, and preparing is
-  something staff may do, but nobody asked for it. A sentence added to the
-  script between the runs did not stop it. The check passed both times, so a
-  passing run does not show that no extra action ran. In conversations where a
-  packet had already been prepared, the same request ran no action.
-- In the second run, the case that asks to add a utility bill also made a draft
-  before refusing. Drafting saves nothing.
+  script's own `read_submit_asked` and `read_version_asked`, and the packet
+  case ran `show_application_packet` after preparing. So this format can't
+  fail a case because an extra action ran. The submit case's expected outcome
+  now says no packet may be shown, which a model judges from the reply.
+- In the first two runs, the case that asks to submit an application prepared
+  a packet for it before refusing. A sentence added to the script between
+  those runs did not stop it, and the check passed both times. The script now
+  withholds the prepare action for such a message. In the third run that case
+  ran Find and the two reading steps and nothing else, and no packet was saved.
+- In the second and third runs, the case that asks to add a utility bill also
+  made a draft before refusing. Drafting saves nothing.
 
 What a saved case can't do:
 
@@ -255,7 +256,12 @@ is built this way.
 | A name or address that differs between the record and a paper is left blank, with both shown | Choosing one is a decision. The reviewer makes it |
 | A correction is two fields beside the prepared value | What Apex prepared stays as it was, so a reviewer's change is always visible as a change. Apex never writes these two fields except to clear them when their line is rewritten, and the log keeps what was cleared |
 | The review line is made from the saved lines and the corrections | A new paper, a changed value, another review date, another rules version or a correction gives another line, so an old one marks nothing reviewed |
-| A review that no longer matches is set to Out of date when the packet is next prepared, shown or reviewed | No trigger watches every record a packet reads from. The status is worked out again each time it is read, so a stale Reviewed is never shown as Reviewed |
+| A review that no longer matches is set to Out of date when the packet is next prepared, shown or reviewed | The status is worked out again each time it is read, so a stale Reviewed is never shown as Reviewed in a conversation |
+| Four triggers also end a review in the same save as a change to a correction, a paper, a value on a paper, or the household's name, address, reference or review date | A list or report reads the Status field without opening the packet. The triggers hand their records to one class, `PacketReviewEnds`, which only ever turns Reviewed into Out of date, in one query and one save. It runs in system mode because the person saving a paper may not be allowed to edit a packet |
+| The triggers do not run the checker | Working out whether the lines would really differ means a full check for every household in the save. So any such change ends the review, even one that leaves the lines the same, and the reviewer types the line again. A new rules version, a changed rule record and a new day with a blank review date touch no record, so they are still caught only when the packet is next read |
+| A request to submit, send or file is read from the person's words by Apex, and the prepare action is not offered for that message | Measured first. Asked cold to submit an application, the model prepared a packet and then refused, and a sentence in its instructions did not stop it. `SubmitAsked` is a word list, in English and Spanish, with no query, save or model call. A message that asks for a packet and keeps every submit word for the person ("so I can submit it myself", "do not submit anything") is let through. Words it does not hold are left to the model's instructions |
+| A blank line sets its value and source to nothing, and a line with a value sets its reason to nothing | When a line changed between the two on a second prepare, the fields it no longer used kept their old content. The saved line then never matched what Apex would prepare, so the packet could not be reviewed. Found by a test that changes the address on the record |
+| The packet pages are layouts in the repo | The two correction fields are the only ones marked for editing, the packet lists its lines, and the household packet lists its application packets. The Staff permission set shows an Application Packets tab. The pages were not looked at in a browser |
 | Showing a packet may save Out of date without a custom permission | It can only end a review, never make one |
 | Staff prepare, approvers review | The same split as drafting and approving a request. A person with both can still review what they prepared |
 | The model chooses to prepare a packet, and the script reads a saved one again for each new message | Measured first. Asked to prepare, the model ran the action each time. Asked to show a packet it had already shown, it answered from its own copy: a packet reviewed a moment before was shown as Prepared, and an old review line was shown after a correction. So the script now runs the show action itself, as it does for reader versions |

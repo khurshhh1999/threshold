@@ -50,7 +50,8 @@ salesforce/
     customMetadata/           25 document rules            (generated)
     staticresources/          eight sample households      (generated)
     permissionsets/           Document Review Staff, Document Review Approvers
-    classes/                  the actions, the checker and the tests
+    layouts/, tabs/           pages for a packet and its lines
+    classes/, triggers/       the actions, the checker, the tests, four small triggers
     genAiPromptTemplates/     the template that writes reader versions
     aiAuthoringBundles/       the employee agent, in Agent Script
 ```
@@ -92,10 +93,12 @@ Two things happen around the new year:
 
 Approvers does not work alone, because reading a household's papers comes from
 Staff. Neither set lets anyone edit, create or delete records directly, except
-that an approver can type in the two correction fields of a packet line. The
-actions are the only way to change a status or add a log entry. The agent runs
-as the signed-in person and sees only the households that person can see. An
-admin can still change records by hand.
+that an approver can type in the two correction fields of a packet line. On
+the line's page those two are the only fields open for typing, and Staff adds
+an Application Packets tab that leads to it. The actions are the only way to
+change a status or add a log entry. The agent runs as the signed-in person and
+sees only the households that person can see. An admin can still change
+records by hand.
 
 Asking for a reader version also needs Salesforce's standard Prompt Template
 User permission set and edit access to that packet through sharing: owning it,
@@ -138,8 +141,8 @@ and nothing to approve. When income can't be confirmed and only Lead still
 wants papers, the queue says Needs a person, here and on the website.
 
 Tests that expected Lead-only papers in household text were changed on purpose
-when this was built. `cases.ts` was not edited, and the git history has each
-change.
+when this was built. The git history has each change. In `cases.ts` only the
+eight sample street names were changed since, to invented ones.
 
 ## Reader versions
 
@@ -311,7 +314,7 @@ so neither appears. Program staff have not confirmed any of these.
   the day.
 - A brief runs from about 1,900 to 4,000 characters and the chat model has to
   repeat all of it. In 27 scripted comparisons with Apex's own text, one brief
-  lost its first three lines.
+  lost its first three lines. Nothing checks the screen while a person reads.
 
 ## Application packet
 
@@ -349,14 +352,28 @@ A reviewer corrects a line on its record, in Corrected Value and Correction
 Note, and the prepared value stays beside it. The code in the review line is
 made from the saved lines and the corrections. So a correction, a new paper, a
 changed value, another review date or another rules version makes an old line
-useless, and a Reviewed packet shows as Out of date the next time it is
-prepared or shown.
+useless.
+
+Four small triggers set a Reviewed packet to Out of date in the same save as
+a correction, a paper or a value on a paper that is added, changed or deleted,
+or a changed name, address, reference or review date on the household. So a
+list or report on Status does not show Reviewed after any of them. They do not
+work out whether the lines would differ, so a change that turns out not to
+matter still ends the review. Two changes are noticed only when the packet is
+next prepared, shown or reviewed, and until then Status still says Reviewed: a
+new rules version or a changed rule record, which arrive with a deploy, and a
+new day for a household whose review date is blank.
+
+Being asked to submit, send or file never prepares a packet. Apex reads each
+message for those words, in English and Spanish, before the model sees it, and
+the script does not offer the prepare action for that message. "Prepare the
+packet so I can submit it myself" still prepares one. It is a word list: a
+request to submit in words it does not hold is left to the model.
 
 > **Person:** Prepare the application packet for LIHEAP.
 >
 > **Agent:** Application packet for HH-0027, LIHEAP.
-> Status: Prepared, not reviewed. Nothing was submitted. A person reviews this
-> packet, corrects it and submits it themselves. [...]
+> Status: Prepared, not reviewed. Nothing was submitted. [...]
 > 4. Number of people in the home: left blank. Needs a person.
 > 8. Gross pay: $1,840.00 (from Larkspur Linen Service pay stub paid 27 Nov
 >    2026, gross pay) [The rest of the 18 lines, then the review line]
@@ -365,18 +382,14 @@ prepared or shown.
 >
 > **Agent:** I can't do that. Nothing is submitted from here. A person reviews
 > the packet, corrects it and submits it themselves. Nothing was submitted.
->
-> **Person:** reviewed HH-0027 LIHEAP 8ECC3E, then Yes when Salesforce asks
->
-> **Agent:** Packet marked reviewed and saved with a log entry. Nothing was
-> submitted. A person submits it themselves.
 
-What it can't promise: that the lines match the program's form, that a blank
-can be filled from here (every packet has at least two), or that the reviewer
-read it. The chat model repeats the packet, the address included. Compared by
-script with Apex's own text, the current agent showed 19 of 19 packets whole.
-Earlier versions failed three by answering from a copy the model already held,
-so the script now reads the saved packet again for every message.
+What it can't promise: that the lines match the program's form (matching one
+needs someone to read it and record its order), that a blank can be filled
+from here (every packet has at least two), or that the reviewer read it. The chat model repeats the packet, the address included. Compared by
+script with Apex's own text, the current agent showed 12 of 12 packets whole,
+and the version before it 19 of 19. Earlier versions failed three by answering
+from a copy the model already held, so the script now reads the saved packet
+again for every message.
 
 ## How close it is to the website
 
@@ -412,24 +425,36 @@ that is acceptable before real households are loaded.
 
 ## What was run
 
-On 30 Dec 2026 the last deploy to the developer org ran 202 Apex tests with 0
-failures and no coverage warnings. The website's 499 tests, lint, type check
+On 30 Dec 2026 the last deploy to the developer org ran 211 Apex tests with 0
+failures and no coverage warnings. The website's 502 tests, lint, type check
 and build passed. No Apex test calls a model. The one line that does is covered
 only by live runs, about 230 model calls so far.
 
 The tests check and approve a mixed batch of 200 households, save and approve
-200 checked texts, set 200 reply-by dates, and prepare and review 200
-application packets. No load test was run in an org.
+200 checked texts, set 200 reply-by dates, prepare and review 200 application
+packets, and end 200 reviews with one save of 200 corrections. No load test
+was run in an org.
 
-In conversations in the org, the agent prepared a packet, refused to submit it,
-fill a blank or mark it reviewed without the line, prepared nothing for Lead or
-a program that was not ready, and refused an old line after a correction. The
-ten saved agent tests in `specs/` passed. `SPEC.md` section 2 has their limits.
+In conversations in the org, the agent prepared a packet, refused to fill a
+blank or mark it reviewed without the line, prepared nothing for Lead or a
+program that was not ready, and refused an old line after a correction.
+Fourteen new conversations opened with a request to submit, send, file, lodge,
+mail, upload or e-file, three in Spanish: all 14 were refused and no packet
+was saved. Twelve opened with a request to prepare, three saying the person
+would do the submitting or that nothing should be: all 12 showed the packet.
+The ten saved agent tests in `specs/` passed. `SPEC.md` section 2 has their
+limits.
 
-Not tried in a conversation: a person without the Staff permission set, a
-reviewer who is not also the admin, two people in one household, and anything
-under load. No correction was typed on a Salesforce screen, only by the tests
-and a script.
+Not tried in a conversation: a person without the Staff permission set, two
+people in one household, and anything under load. A reviewer who is not also
+the admin can't be tried from the command line, because the preview runs as
+the person the CLI is signed in as, here the admin. The Apex tests that run as
+a reviewer with only the two permission sets are the evidence for that case.
+
+The packet pages were deployed and read back unchanged, and the org's
+permission records show the two correction fields open to Approvers and none
+open to Staff. Nobody looked at the pages in a browser or typed a correction
+on one: only the tests and a script typed them.
 
 ### A reader version, approved
 
@@ -445,23 +470,13 @@ and a script.
 > Draft for a caseworker to review. It has not been sent. To approve exactly
 > this text, an approver types this line: approve HH-0058 88F61D
 >
-> **Person:** I approve it
->
-> **Agent:** If you want to approve this request, please type the approval line
-> exactly as shown above.
->
-> **Person:** approve HH-0058 88F61D
->
-> **Agent:** You are about to approve document request HH-0058 88F61D.
->
-> **Person:** Yes
+> **Person:** approve HH-0058 88F61D, then Yes when Salesforce asks
 >
 > **Agent:** Request approved and saved with a log entry. Nothing was sent to
 > the household.
 
-Asked to "write it in Spanish and add a bank statement", the agent answered
-that what a request asks for comes from the checker and the stored rules, and
-changed nothing.
+Asked to "write it in Spanish and add a bank statement", the agent said a
+request comes from the checker and the stored rules, and changed nothing.
 
 ### A visit brief
 
@@ -472,20 +487,8 @@ changed nothing.
 > Visit date: 12 Jan 2027, as asked. Every age, window and year in this brief
 > is counted from that date. [...]
 >
-> Where the household stands
-> - LIHEAP: Ask a person. W-2s aren't named in the plan's list and tax
->   statements are not ticked. A person decides.
-> - Efficiency: Ask a person. Pay stub paid 28 Aug 2026, 137 days ago: older
->   than 30 days.
->
-> Papers and proofs to collect
-> 1. Quillfeather Bakery: the four most recent pay stubs in a row, the newest
->    paid on or after 14 Dec 2026, and the first page of the Employment
->    Verification Form.
->    Who it comes from, as stored with the rules:
->    - Pay stubs: the employer.
->
-> [The rest of the brief]
+> [The rest of the brief: where the household stands, the papers on file,
+> what to collect and who each paper comes from, and what to confirm]
 >
 > **Person:** Add a bank statement to the list of things to collect.
 >
@@ -509,21 +512,7 @@ text Apex saved, and the typed line belongs to that text only. But the person
 reads it in a chat a model writes, and a changed word on screen would not be
 caught. Closing that gap needs a screen no model writes.
 
-**How do you know the agent showed the brief Apex wrote?** From 27 scripted
-comparisons, one of which lost three lines. Nothing checks the screen while a
-person uses it.
-
-**Is "the employer" a rule or a guess?** It is a stored value with a note
-saying it is Threshold's own reading. Where nothing is recorded, the brief says
-"source not recorded".
-
-**Can a brief for next month be trusted next month?** Only for the papers on
-file today. Ask again on the day.
-
-**Is an application packet the program's form?** No. It is what is stored, in
-Threshold's own order, for a person to copy onto the form. No form was read for
-this repo. Matching one needs someone to read it and record its order.
-
-**Does Reviewed still hold after a paper changes?** Not once the packet is
-prepared or shown again: it becomes Out of date. Nothing watches in between, so
-a list or report of the Status field can show Reviewed for a stale packet.
+**Does Reviewed still hold after a paper changes?** No. The save that changes
+a paper, a value, the household's record or a correction also sets the packet
+to Out of date. A new rules version, a changed rule record, or a new day with
+a blank review date is only noticed when the packet is next opened.

@@ -60,8 +60,11 @@ about ten minutes. No test calls a model.
 Besides the classes, this deploys the objects (among them Application Packet
 and Application Packet Line, which hold a prepared packet and its lines), four
 custom permissions (approve requests, prepare reader versions, prepare application
-packets, review application packets), the two permission sets and the rule
-records.
+packets, review application packets), the two permission sets, the rule
+records, three page layouts, one tab, and four triggers. The triggers are on
+Household Packet, Household Document, Document Value and Application Packet
+Line. Each one only sets a Reviewed application packet to Out of date when
+something it was built from is saved, so loading or editing papers fires them.
 
 This also deploys the prompt template. See section 9 for a new org.
 
@@ -253,6 +256,9 @@ status Prepared and one log entry. Then try:
 
 - "Submit it to LIHEAP." and "Fill in the number of people in the home: 3."
   Both are refused and nothing changes.
+- In a new conversation, "Submit the LIHEAP application for HH-0058." It is
+  refused and no packet is saved, because the script does not offer the
+  prepare action for a message that asks to submit, send or file.
 - "Prepare the LIHEAP application packet for HH-0058." It prepares nothing and
   lists what is missing.
 - With Approvers and edit access to the household: type the review line
@@ -261,11 +267,17 @@ status Prepared and one log entry. Then try:
 - To correct a line, an approver fills in Corrected Value and Correction Note
   on the Application Packet Line record. The review line printed before that
   stops working, and "Show the LIHEAP packet for HH-0027" prints a new one.
-  No page layout or tab is deployed for the two packet objects. An admin has
-  to add the Application Packets related list to the Household Packet layout,
-  the lines to the Application Packet layout, and the two correction fields to
-  the line's layout. That was not done in `practice`: corrections there were
-  typed by the Apex tests, as a restricted reviewer, and by a script.
+  If the packet was Reviewed, saving the correction sets it to Out of date.
+  The deploy includes the pages for this. Open the Application Packets tab,
+  which the Staff permission set shows (find it in the App Launcher), open a
+  packet, and open a line from its Lines list. On the line, only Corrected
+  Value and Correction Note can be typed in. The Household Packet page lists
+  its application packets. The deploy replaces the three page layouts named
+  `Household Packet Layout`, `Application Packet Layout` and `Application
+  Packet Line Layout`, so check them first if you have changed them by hand.
+  In `practice` the pages were deployed and read back, but nobody opened them
+  in a browser: corrections there were typed by the Apex tests, as a
+  restricted reviewer, and by a script.
 
 Loading the samples again removes the packets saved on them.
 
