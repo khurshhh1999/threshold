@@ -1,10 +1,7 @@
 # Deploying to a free Developer Edition org
 
-> **Status: deployed to a Developer Edition org and tried on 30 Dec 2026.**
-> The README has the test counts and the conversations. The three questions in
-> section 7 were run as a set on 27 December 2026, and parts of them again since.
-> Question 6 was run on 30 Dec 2026.
-> Nothing here has been used with real data or in production.
+These steps were followed in one Developer Edition org, last on 30 Dec 2026.
+A new org has not been tried from scratch. See section 8.
 
 Everything below runs from the `salesforce` folder unless it says otherwise.
 
@@ -21,7 +18,7 @@ Everything below runs from the `salesforce` folder unless it says otherwise.
 3. Sign in and make the org the default:
    ```sh
    cd salesforce
-   sf org login web --set-default --alias threshold-dev
+   sf org login web --set-default --alias practice
    ```
 
 ## 2. Turn on Agentforce
@@ -133,7 +130,7 @@ In Agentforce Studio, open Threshold Document Review, activate it and use
 the preview. It is an employee agent, so it runs as you and sees what your
 permission sets and sharing allow.
 
-## 7. Three questions to try
+## 7. Questions to try
 
 Each time, the agent should first say which household it found. The dates below
 are the samples' own, counted from their review date of 15 December 2026.
