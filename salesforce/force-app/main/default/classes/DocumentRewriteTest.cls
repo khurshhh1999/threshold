@@ -491,7 +491,7 @@ private class DocumentRewriteTest {
         User u = writerUser(id);
         FixedWriter writer = useFixedWriter();
         // Each fails in another way: a word on the lists, a missing fact, a made-up marker.
-        writer.failures.addAll(new List<String>{ plain() + ' Bring a passport.', plain().replace('three', 'two'), plain() + '\n[tell the person zebra] Hello.' });
+        writer.failures.addAll(new List<String>{ plain().replace('\n', ' Bring a passport.\n'), plain().replace('three', 'two'), plain() + '\n[tell the person zebra] Hello.' });
         System.runAs(u) {
             dmlAtStart = Limits.getDmlStatements();
             GenerateRequestRewrite.Output result = generate(id, 'plain');

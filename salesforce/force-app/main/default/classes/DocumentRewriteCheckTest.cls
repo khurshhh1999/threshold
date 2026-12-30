@@ -369,6 +369,7 @@ private class DocumentRewriteCheckTest {
         }) {
             refuses(content, plain() + ' ' + extra, 'added after the request');
             refuses(content, extra + '\n' + plain(), 'added before the first item');
+            refuses(content, plainWith(extra), 'added inside the item, where the lists of words apply');
         }
     }
 
@@ -386,6 +387,7 @@ private class DocumentRewriteCheckTest {
             'Pregunte por Alex Parker.'
         }) {
             refuses(content, spanish() + ' ' + extra, 'added after the request');
+            refuses(content, spanishWith(extra), 'added inside the item, where the lists of words apply');
         }
     }
 
@@ -608,6 +610,86 @@ private class DocumentRewriteCheckTest {
     }
 
     // ------------------------------------------------------------------
+    // Outside the items, only sentences on a fixed list
+
+    /** Refused by the list of allowed sentences, and by nothing else. */
+    private static void refusesOutside(DocumentRewrites.Content content, String text) {
+        Assert.areEqual(DocumentRewrites.NOT_ON_THE_LIST, DocumentRewrites.validate(content, text), text);
+    }
+
+    @IsTest
+    static void aSentenceThatIsNotAllowedIsRefusedOutsideTheItems() {
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        for (String extra : new List<String>{
+            'Also bring your identification and immigration papers.', 'Bring your tax papers and your id too.', 'Please bring them this weekend.',
+            'Bring them by the end of the year.', 'If you miss this, your case stops.', 'A small payment is needed.', 'You have been selected for help.',
+            'You are now auto-enrolled.', 'Or take a photo and send it by text message.', 'Bring sixty copies.', 'Please bring them by 3.',
+            'Dr. Lopez can help.', 'Or from larkspur linen service.',
+            // On no list of words, so only this rule can catch them.
+            'Bring your vaccination history.', 'You must hand them over in a sealed envelope.', 'Your papers look good to us.'
+        }) {
+            refusesOutside(content, extra + '\n' + plain());
+            refusesOutside(content, plain() + ' ' + extra);
+            refusesOutside(content, plain() + '\n' + extra);
+            refusesOutside(content, plain().replace('\n', '\n' + extra + '\n'));
+        }
+        DocumentRewrites.Content inSpanish = facts('0058', 'spanish');
+        for (String extra : new List<String>{
+            'Traiga también su identificación y sus papeles de inmigración.', 'Tráigalos esta noche.', 'Hay un cargo pequeño.', 'Usted ya fue seleccionado.',
+            'Vamos a darle la ayuda.', 'Tendrás la ayuda.', 'También puede mandar una foto por mensaje de texto.', 'O de larkspur linen.'
+        }) {
+            refusesOutside(inSpanish, extra + '\n' + spanish());
+            refusesOutside(inSpanish, spanish() + ' ' + extra);
+        }
+    }
+
+    @IsTest
+    static void eachAllowedSentencePassesOutsideTheItems() {
+        for (String sentence : DocumentGlossary.OUTSIDE) {
+            accepts(facts('0058', 'plain'), sentence + '\n' + plain());
+            accepts(facts('0058', 'plain'), plain() + '\n' + sentence);
+        }
+        for (String sentence : DocumentGlossary.OUTSIDE_ES) {
+            accepts(facts('0058', 'spanish'), sentence + '\n' + spanish());
+            accepts(facts('0058', 'spanish'), spanish() + ' ' + sentence);
+        }
+        accepts(facts('0058', 'plain'), 'HELLO,\n\nWe still  need a few papers from you:\n\n' + plain() + '\n\nThank you');
+        accepts(facts('0058', 'short'), shortText() + ' Thank you.');
+    }
+
+    @IsTest
+    static void anAllowedSentenceWithOneWordChangedIsRefused() {
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        refusesOutside(content, 'We still need a few answers from you.\n' + plain());
+        refusesOutside(content, 'We still need a few more papers from you.\n' + plain());
+        refusesOutside(content, plain() + '\nThank you for your patience.');
+        refusesOutside(content, 'Hello Jordan.\n' + plain());
+        refusesOutside(content, 'Hola.\n' + plain());
+        refusesOutside(facts('0058', 'spanish'), 'Todavía necesitamos algunos papeles suyos.\n' + spanish());
+        refusesOutside(facts('0058', 'spanish'), 'Hello.\n' + spanish());
+        // Part of an item moved to a line of its own is outside that item.
+        refusesOutside(content, plain().replace('\n', '\nThis is for energy bill help.\n'));
+    }
+
+    @IsTest
+    static void theReplyLineIsAFixedSentence() {
+        DocumentModel.HouseholdCheck c = sample('0058');
+        c.replyBy = Date.newInstance(2026, 12, 30);
+        DocumentRewrites.Content content = DocumentRewrites.locked(c, 'plain');
+        accepts(content, plain() + '\n[reply] Please reply by 30 Dec 2026.');
+        accepts(content, plain() + '\n[reply] Reply by 30 Dec 2026');
+        for (String line : new List<String>{ 'You can reply by 30 Dec 2026 if you like.', 'You can reply by 30 Dec 2026 if you like, but there is no rush.', 'Reply by 30 Dec 2026 or your case stops.', 'Reply by 30 Dec 2026. Jordan can explain.', 'Please do not reply by 30 Dec 2026.' }) {
+            refuses(content, plain() + '\n[reply] ' + line, 'more than the fixed reply sentence');
+        }
+        DocumentRewrites.Content inSpanish = DocumentRewrites.locked(c, 'spanish');
+        accepts(inSpanish, spanish() + '\n[reply] Por favor, responda a más tardar el 30 de diciembre de 2026.');
+        accepts(inSpanish, spanish() + '\n[reply] Responda a más tardar el 30 de diciembre de 2026.');
+        refuses(inSpanish, spanish() + '\n[reply] Si quiere, responda a más tardar el 30 de diciembre de 2026.', 'more than the fixed sentence in Spanish');
+        String sent = DocumentRewrites.promptFacts(content, null);
+        Assert.isTrue(sent.contains('Please reply by 30 Dec 2026.') && sent.contains('We still need a few papers from you.'), 'The template should be told exactly which sentences it may use.');
+    }
+
+    // ------------------------------------------------------------------
     // Not caught. These pass, so the limits are on record.
 
     @IsTest
@@ -621,8 +703,11 @@ private class DocumentRewriteCheckTest {
     static void softenedOrOddWordingIsNotDetected() {
         DocumentRewrites.Content content = facts('0058', 'plain');
         accepts(content, plain().replace('Please bring', 'Only if you feel like it, bring'));
-        accepts(content, plain() + ' Your papers look good to us.');
-        accepts(content, plain() + ' Jordan can explain.');
+        // These two are caught outside the items now, and still not inside one.
+        accepts(content, plainWith('Your papers look good to us.'));
+        accepts(content, plainWith('Jordan can explain.'));
+        refuses(content, plain() + ' Your papers look good to us.', 'not an allowed sentence');
+        refuses(content, plain() + ' Jordan can explain.', 'not an allowed sentence');
         // Every Spanish fact, in an order no one would write.
         accepts(facts('0058', 'spanish'), '[job-m1:a] Quillfeather Bakery consecutivos, tres recibos de sueldo, energía solar comunitaria, reciente, mejoras de energía del hogar, último, a partir del 16 de noviembre de 2026, pagado, ayuda con la factura de energía.\n' + DocumentRewrites.SEND_ES);
     }
@@ -634,11 +719,8 @@ private class DocumentRewriteCheckTest {
         accepts(content, plainWith('Bring your vaccination history.'));
         accepts(content, plainWith('You must hand them over in a sealed envelope.'));
         accepts(facts('0058', 'spanish'), spanishWith('O de larkspur linen.'));
-        // "Not" beside a locked word, and a request turned into an offer.
+        // "Not" beside a locked word.
         accepts(facts('0167', 'plain'), incomeOrNone().replace('please send DOEE\'s signed, notarized Income Statement form for energy bill help.', 'please send the Income Statement form from DOEE for energy bill help. It does not need to be signed or notarized.'));
-        DocumentModel.HouseholdCheck c = sample('0058');
-        c.replyBy = Date.newInstance(2026, 12, 30);
-        accepts(DocumentRewrites.locked(c, 'plain'), plain() + '\n[reply] You can reply by 30 Dec 2026 if you like.');
         // A few English words in a Spanish text, when the Spanish ones are more.
         accepts(facts('0058', 'spanish'), spanish().replace('entregue', 'please entregue'));
     }

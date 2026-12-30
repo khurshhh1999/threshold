@@ -198,6 +198,48 @@ public with sharing class DocumentGlossary {
     private static final String EVERYDAY_ENGLISH = 'please, bring, send, give, the, and, of, for, from, with, your, this, these, is, are, we, you, to, if, it';
     private static final String EVERYDAY_SPANISH = 'por favor, entregue, envíe, traiga, de, del, la, el, los, las, y, para, su, sus, esto, estos, es, son, con, si, un, una';
 
+    // ------------------------------------------------------------------
+    // The only sentences a rewrite may hold outside its items
+
+    /** Besides the fixed sending sentence. The first three are offered to the writing template. The rest are close variants of them. */
+    public static final List<String> OUTSIDE = new List<String>{
+        'Hello.', 'We still need a few papers from you.', 'Thank you.',
+        'Hi.', 'We need a few papers from you.', 'Thank you for your help.'
+    };
+    public static final List<String> OUTSIDE_ES = new List<String>{
+        'Hola.', 'Todavía necesitamos algunos documentos suyos.', 'Gracias.',
+        'Buenos días.', 'Necesitamos algunos documentos suyos.', 'Gracias por su ayuda.'
+    };
+    /** The only ways to ask for a reply by the locked date. The first is offered to the writing template. */
+    private static final List<String> REPLY = new List<String>{ 'Please reply by {date}.', 'Reply by {date}.' };
+    private static final List<String> REPLY_ES = new List<String>{ 'Por favor, responda a más tardar el {date}.', 'Responda a más tardar el {date}.' };
+
+    public static List<String> replySentences(String printedDate, Boolean inSpanish) {
+        List<String> sentences = new List<String>();
+        for (String sentence : inSpanish ? REPLY_ES : REPLY) {
+            sentences.add(sentence.replace('{date}', printedDate));
+        }
+        return sentences;
+    }
+
+    /** True when every sentence in the text is one of these. Only capitals, accents, spacing and the mark at the end may differ. */
+    public static Boolean holdsOnly(List<String> allowed, String text) {
+        Set<String> known = new Set<String>();
+        for (String sentence : allowed) {
+            known.add(plainForm(sentence));
+        }
+        for (String sentence : text.split('(?<=\\.)\\s+|\\r?\\n')) {
+            if (String.isNotBlank(sentence) && !known.contains(plainForm(sentence))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String plainForm(String sentence) {
+        return fold(sentence).toLowerCase().normalizeSpace().replaceAll('[ .,:;]+$', '');
+    }
+
     /** Built once and kept for the transaction, so checking many packets stays cheap. */
     private static Map<String, Pattern> wordPatterns = new Map<String, Pattern>();
     private static Map<String, String> expressions = new Map<String, String>();

@@ -5,7 +5,8 @@
  *
  * 1. locked() turns what the checker asks for into facts, one per thing asked.
  * 2. promptFacts() is all the writing template is given.
- * 3. validate() refuses text that drops, changes or adds a fact.
+ * 3. validate() refuses text that drops, changes or adds a fact. Outside the
+ *    items it accepts only a short list of fixed sentences.
  * 4. key() ties an approval line to the exact text and the exact facts.
  */
 public with sharing class DocumentRewrites {
@@ -17,6 +18,8 @@ public with sharing class DocumentRewrites {
     public static final Set<String> WRITTEN_VERSIONS = new Set<String>{ 'plain', 'spanish', 'short' };
     private static final String TEMPLATE = 'template';
     private static final String CANNOT_LOCK = 'This request asks for something the rewrite check does not know, so it can only be sent as the original template. Nothing was saved.';
+    public static final String NOT_ON_THE_LIST = 'a sentence outside the items is not one of the allowed ones. Keep each item on one line, and write nothing else except the sending sentence and the sentences you were given for use outside the items.';
+    private static final String REPLY_MARKER = '[reply]';
     /** Stands in for a phrase already checked, so what is left can be searched for additions. */
     private static final String DONE = ' _ ';
     private static final String NUMBER_WORDS = String.join(DocumentGlossary.NUMBERS, '|') + '|' + String.join(DocumentGlossary.NUMBERS_ES, '|');
@@ -76,7 +79,7 @@ public with sharing class DocumentRewrites {
         }
         if (!content.items.isEmpty() && check.replyBy != null) {
             Fact reply = new Fact();
-            reply.marker = '[reply]';
+            reply.marker = REPLY_MARKER;
             reply.wanted = 'reply by ' + DocumentDates.formatDate(check.replyBy);
             content.items.add(reply);
         }
@@ -291,6 +294,9 @@ public with sharing class DocumentRewrites {
             if (fact.employer != null) {
                 item.put('papersAreFromEmployer', fact.employer);
             }
+            if (fact.marker == REPLY_MARKER) {
+                item.put('writeExactlyThisSentence', replySentences(fact, inSpanish)[0]);
+            }
             if (!fact.programs.isEmpty()) {
                 item.put('lastSentenceOfThisItem', programSentence(fact, inSpanish));
             }
@@ -299,8 +305,15 @@ public with sharing class DocumentRewrites {
         Map<String, Object> data = new Map<String, Object>{
             'askForPapersWith' => inSpanish ? 'Por favor, entregue' : 'Please send',
             'items' => items,
+            'howToLayItOut' => 'Each item is one paragraph on one line, starting with its marker. Everything about an item stays on that line.',
             'sendingSentenceWrittenOnceAfterTheLastItem' => inSpanish ? SEND_ES : SEND
         };
+        // Short needs its characters for the items, so it is offered none of these.
+        List<String> outside = inSpanish ? DocumentGlossary.OUTSIDE_ES : DocumentGlossary.OUTSIDE;
+        data.put(
+            'onlyOtherSentencesAllowedOutsideTheItems',
+            content.version == 'short' ? new List<String>() : new List<String>{ outside[0], outside[1], outside[2] }
+        );
         if (failure != null) {
             data.put('failedCheckToCorrect', failure);
         }
@@ -366,7 +379,11 @@ public with sharing class DocumentRewrites {
     // ------------------------------------------------------------------
     // 3. The check
 
-    /** Null when every fact is there and nothing on the lists of words was added. Otherwise the first thing that is wrong. */
+    /**
+     * Null when every fact is there, no item holds a word from the lists, and
+     * every sentence outside the items is an allowed one. Otherwise the first
+     * thing that is wrong.
+     */
     public static String validate(Content content, String text) {
         if (content.items.isEmpty()) {
             return 'Nothing needs to be asked of the household. Lead is reference only. There is nothing to approve.';
@@ -392,17 +409,16 @@ public with sharing class DocumentRewrites {
         if (failure != null) {
             return failure;
         }
-        Map<String, String> blocks = blocksByMarker(text.replace(send, ''));
+        // The sending sentence ends an item, so words after it are outside.
+        Layout layout = new Layout(text.replace(send, '\n'));
         for (Fact fact : content.items) {
-            failure = blockFailure(fact, blocks.get(fact.marker), content.version);
+            failure = blockFailure(fact, layout.items.get(fact.marker), content.version);
             if (failure != null) {
                 return 'Item ' + fact.marker + ': ' + failure;
             }
         }
-        // Words before the first marker belong to no item, so they may hold no facts at all.
-        String opening = blocks.get('');
-        failure = opening == '' ? null : additionFailure(new List<String>(), DocumentGlossary.fold(opening), opening, content.version == 'spanish');
-        return failure == null ? null : 'Before the first item: ' + failure;
+        List<String> allowed = content.version == 'spanish' ? DocumentGlossary.OUTSIDE_ES : DocumentGlossary.OUTSIDE;
+        return DocumentGlossary.holdsOnly(allowed, String.join(layout.outside, '\n')) ? null : NOT_ON_THE_LIST;
     }
 
     /** The template sometimes writes "[ item]" for "[item]". Only spaces just inside a bracket are removed, never words. */
@@ -443,19 +459,21 @@ public with sharing class DocumentRewrites {
         return Pattern.compile('\\[[^\\]\\r\\n]+\\]');
     }
 
-    /** The text after each marker, up to the next one. Words before the first marker are under a blank key. */
-    private static Map<String, String> blocksByMarker(String text) {
-        Map<String, String> blocks = new Map<String, String>();
-        Matcher markers = markerPattern().matcher(text);
-        String current = '';
-        Integer start = 0;
-        while (markers.find()) {
-            blocks.put(current, text.substring(start, markers.start()).trim());
-            current = markers.group();
-            start = markers.end();
+    /** Sorts the lines of a text. An item is its marker and the rest of that line. Every other line is outside the items. */
+    private class Layout {
+        public Map<String, String> items = new Map<String, String>();
+        public List<String> outside = new List<String>();
+
+        public Layout(String text) {
+            for (String line : text.split('\\r?\\n')) {
+                Matcher marker = markerPattern().matcher(line);
+                if (marker.find()) {
+                    items.put(marker.group(), line.substring(marker.end()).trim());
+                } else if (String.isNotBlank(line)) {
+                    outside.add(line);
+                }
+            }
         }
-        blocks.put(current, text.substring(start).trim());
-        return blocks;
     }
 
     /** One block while it is being checked. Each fact found is crossed off `left`. The first problem is kept in `failure`. */
@@ -493,9 +511,17 @@ public with sharing class DocumentRewrites {
         if (reading.failure != null) {
             return reading.failure;
         }
+        if (fact.marker == REPLY_MARKER && !DocumentGlossary.holdsOnly(replySentences(fact, inSpanish), block)) {
+            return 'write only this sentence: "' + replySentences(fact, inSpanish)[0] + '"';
+        }
         return fact.choices.isEmpty()
             ? additionFailure(fact.terms, reading.left, block, inSpanish)
             : choiceFailure(fact, reading.left, block, inSpanish);
+    }
+
+    private static List<String> replySentences(Fact reply, Boolean inSpanish) {
+        LockedDate day = reply.dates[0];
+        return DocumentGlossary.replySentences(inSpanish ? day.spanish[0] : day.english[0], inSpanish);
     }
 
     private static void crossOffFacts(Reading reading, Fact fact, Boolean inSpanish) {
