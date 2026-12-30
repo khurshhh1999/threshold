@@ -106,7 +106,8 @@ private class ApplicationPacketTest {
         Map<String, String> values = new Map<String, String>{
             'employer' => 'Larkspur Linen Service',
             'name' => 'Alex Parker',
-            'address' => '1418 Alabama Avenue SE, Washington, DC 20020',
+            // The same address as the household record, so the new paper does not disagree with it.
+            'address' => (String) DocumentSampleLoader.sample('0027').get('recordAddress'),
             'payDate' => '2026-11-13',
             'period' => '2026-10-25/2026-11-07',
             'gross' => '184000',
