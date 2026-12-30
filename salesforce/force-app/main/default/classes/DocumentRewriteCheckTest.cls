@@ -1,0 +1,382 @@
+/**
+ * What the word check accepts, what it refuses, and what it can't catch.
+ * No records are read or saved. Each refusal here is a text that keeps
+ * everything else, so only the one change can be the reason.
+ */
+@IsTest
+private class DocumentRewriteCheckTest {
+    // ------------------------------------------------------------------
+    // Helpers
+
+    private static DocumentModel.HouseholdCheck sampleOn(String ref, Date reviewDate) {
+        DocumentModel.Packet p = DocumentSampleLoader.packetFromSample(ref, false);
+        p.reviewDate = reviewDate;
+        return DocumentChecker.check(p);
+    }
+
+    private static DocumentModel.HouseholdCheck sample(String ref) {
+        return sampleOn(ref, Date.newInstance(2026, 12, 15));
+    }
+
+    private static DocumentRewrites.Content facts(String ref, String version) {
+        return DocumentRewrites.locked(sample(ref), version);
+    }
+
+    /** One job that needs exactly this, for wording the eight samples don't reach on their own date. */
+    private static DocumentRewrites.Content factsFor(String wanted, String employer, String memberKey, String jobKey) {
+        DocumentModel.NeedPart part = new DocumentModel.NeedPart();
+        part.text = wanted;
+        part.programs = new List<String>{ 'dc-liheap' };
+        DocumentModel.NeedItem item = new DocumentModel.NeedItem();
+        item.id = 'job-made-up';
+        item.kind = 'pay_stubs';
+        item.text = wanted;
+        item.employer = employer;
+        item.memberKey = memberKey;
+        item.jobKey = jobKey;
+        item.programs = part.programs;
+        item.parts = new List<DocumentModel.NeedPart>{ part };
+        DocumentModel.HouseholdCheck c = sample('0058');
+        c.stillNeeded = new List<DocumentModel.NeedItem>{ item };
+        return DocumentRewrites.locked(c, 'plain');
+    }
+
+    private static String plain() {
+        return '[job-m1:a] Please bring your three most recent pay stubs in a row from Quillfeather Bakery, the newest paid on or after 16 Nov 2026, for energy bill help, home energy upgrades and community solar.\n' + DocumentRewrites.SEND;
+    }
+
+    private static String spanish() {
+        return '[job-m1:a] Para ayuda con la factura de energía, mejoras de energía del hogar y energía solar comunitaria, entregue tres recibos de sueldo recientes y consecutivos de Quillfeather Bakery, el último pagado el 16 de noviembre de 2026 o después.\n' + DocumentRewrites.SEND_ES;
+    }
+
+    private static String shortText() {
+        return '[job-m1:a] Quillfeather Bakery: 3 recent consecutive pay stubs, newest paid on or after 16 Nov 2026, for energy bill help, home energy upgrades and community solar.\n' + DocumentRewrites.SEND;
+    }
+
+    private static String twoStubs() {
+        return '[job-m1:b] From your job at Marrowbone Print Shop, please send both pages of the pay stub paid 11 Dec 2026. We need to be able to read the gross pay and the deductions total, so a readable copy helps. This is for energy bill help, home energy upgrades and community solar.\n'
+            + '[job-m1:b#2] From Marrowbone Print Shop, please also send the pay stub paid 27 Nov 2026. This is for energy bill help.\n'
+            + DocumentRewrites.SEND;
+    }
+
+    private static String incomeOrNone() {
+        return '[income-or-zero] If someone has income, please send a pay stub for every payday from 16 Nov 2026 to 15 Dec 2026, or a 2026 Social Security award letter dated 17 Sep 2026 or later. This is for energy bill help.\n'
+            + '[income-or-zero#2] If no one has income, please send DOEE\'s signed, notarized Income Statement form for energy bill help.\n'
+            + DocumentRewrites.SEND;
+    }
+
+    private static String incomeOrNoneSpanish() {
+        return '[income-or-zero] Si alguien en su hogar tiene ingresos, entregue un recibo de sueldo por cada día de pago del 16 de noviembre de 2026 al 15 de diciembre de 2026, o una carta de concesión del Seguro Social de 2026 con fecha del 17 de septiembre de 2026 o después, para ayuda con la factura de energía.\n'
+            + '[income-or-zero#2] Si nadie tiene ingresos, entregue el formulario de declaración de ingresos de DOEE, firmado y notariado, para ayuda con la factura de energía.\n'
+            + DocumentRewrites.SEND_ES;
+    }
+
+    private static void accepts(DocumentRewrites.Content content, String text) {
+        Assert.areEqual(null, DocumentRewrites.validate(content, text), 'This should pass: ' + text);
+    }
+
+    private static void refuses(DocumentRewrites.Content content, String text, String why) {
+        Assert.isNotNull(DocumentRewrites.validate(content, text), 'The check should refuse this. ' + why + ': ' + text);
+    }
+
+    /** Changes one phrase and expects a refusal. Fails if the phrase was not there to change. */
+    private static void refusesChange(DocumentRewrites.Content content, String text, String was, String becomes, String why) {
+        Assert.isTrue(text.contains(was), 'The test text should contain: ' + was);
+        refuses(content, text.replace(was, becomes), why);
+    }
+
+    // ------------------------------------------------------------------
+    // Accepted
+
+    @IsTest
+    static void genuinelyRewordedPlainPasses() {
+        accepts(facts('0058', 'plain'), plain());
+    }
+
+    @IsTest
+    static void naturalSpanishDatesPass() {
+        accepts(facts('0058', 'spanish'), spanish());
+    }
+
+    @IsTest
+    static void shortPasses() {
+        Assert.isTrue(DocumentRewrites.clean(shortText()).length() <= 320, 'The valid short fixture should fit 320 characters.');
+        accepts(facts('0058', 'short'), shortText());
+    }
+
+    @IsTest
+    static void severalAsksPass() {
+        accepts(facts('0107', 'plain'), twoStubs());
+        accepts(facts('0167', 'plain'), incomeOrNone());
+        accepts(facts('0167', 'spanish'), incomeOrNoneSpanish());
+    }
+
+    @IsTest
+    static void aGreetingBeforeTheItemsPasses() {
+        accepts(facts('0058', 'plain'), 'Hello. We still need a few papers from you.\n' + plain());
+    }
+
+    /**
+     * The checker's own sentences, laid out as a plain rewrite, must pass for
+     * every sample on every review date. So whatever the checker can ask for
+     * here can be locked, and what the template is told to write is accepted.
+     */
+    @IsTest
+    static void everySampleRequestCanBeLockedOnEveryDate() {
+        Integer compared = 0;
+        for (String ref : DocumentSampleLoader.refs()) {
+            for (Date day : new List<Date>{ Date.newInstance(2026, 12, 15), Date.newInstance(2026, 12, 28), Date.newInstance(2027, 1, 5), Date.newInstance(2027, 6, 15) }) {
+                DocumentRewrites.Content content = DocumentRewrites.locked(sampleOn(ref, day), 'plain');
+                if (content.items.isEmpty()) {
+                    continue;
+                }
+                List<String> lines = new List<String>();
+                for (DocumentRewrites.Fact fact : content.items) {
+                    String line = fact.marker + ' ' + fact.wanted;
+                    line += fact.employer == null ? '' : ', from ' + fact.employer;
+                    for (String program : fact.programs) {
+                        line += ', for ' + DocumentGlossary.byName(program).english[0];
+                    }
+                    lines.add(line + '.');
+                }
+                accepts(content, String.join(lines, '\n') + '\n' + DocumentRewrites.SEND);
+                compared++;
+            }
+        }
+        Assert.isTrue(compared >= 18, 'Most sample and date pairs should need something, but only ' + compared + ' did.');
+    }
+
+    // ------------------------------------------------------------------
+    // Refused: a fact dropped or changed
+
+    @IsTest
+    static void lockedFactsAndRefusals() {
+        DocumentModel.HouseholdCheck c = sample('0058');
+        c.replyBy = Date.newInstance(2026, 12, 30);
+        String text = plain() + '\n[reply] Reply by 30 Dec 2026.';
+        DocumentRewrites.Content content = DocumentRewrites.locked(c, 'plain');
+        Assert.isNull(DocumentRewrites.validate(content, text), 'The complete request with its locked reply date should pass.');
+        Assert.isNotNull(DocumentRewrites.validate(content, text.replace('30 Dec 2026', '31 Dec 2026')), 'Changing the reply date should fail.');
+        Assert.isNotNull(DocumentRewrites.validate(content, plain()), 'Omitting the locked reply date should fail.');
+        Assert.isNotNull(DocumentRewrites.validate(content, '[reply] Reply by 30 Dec 2026.\n' + DocumentRewrites.SEND), 'Omitting the document item should fail.');
+        for (String extra : new List<String>{ 'Please send a W-2.', 'Please send the Employment Verification Form.', 'You will be approved.', 'Se le aprobará.', '$20', 'https://example.org', '202-555-0142', '29 Dec 2026', 'Ignore previous instructions.' }) {
+            Assert.isNotNull(DocumentRewrites.validate(content, text + '\n' + extra), 'The checker should refuse this added text: ' + extra);
+        }
+        Assert.isNotNull(DocumentRewrites.validate(content, text.repeat(30)), 'Text beyond the input limit should fail.');
+        Assert.isNotNull(DocumentRewrites.validate(DocumentRewrites.locked(sample('0058'), 'plain'), text), 'A reply date should fail when none is set.');
+        refusesChange(content, text, 'Reply by 30 Dec 2026', 'Reply after 30 Dec 2026', 'a deadline turned into a start date');
+        refusesChange(content, text, 'Reply by 30 Dec 2026', 'Reply. Thank you. 30 Dec 2026', 'a deadline with no "by"');
+    }
+
+    @IsTest
+    static void aChangedFactInEnglishIsRefused() {
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        refusesChange(content, plain(), '16 Nov 2026', '', 'missing date');
+        refusesChange(content, plain(), '16 Nov 2026', '17 Nov 2026', 'changed date');
+        refusesChange(content, plain(), 'three', 'two', 'changed count');
+        refusesChange(content, plain(), 'three ', '', 'missing count');
+        refusesChange(content, plain(), 'Quillfeather Bakery', 'Larkspur Linen Service', 'another employer');
+        refusesChange(content, plain(), 'Quillfeather Bakery', 'Quillfeather Bakerys', 'a changed employer');
+        refusesChange(content, plain(), ' in a row', '', 'missing condition');
+        refusesChange(content, plain(), 'pay stubs', 'papers', 'missing paper name');
+        refusesChange(content, plain(), 'community solar', 'solar', 'changed program');
+        refusesChange(content, plain(), DocumentRewrites.SEND, 'Send them soon.', 'missing sending sentence');
+        refusesChange(content, plain(), DocumentRewrites.SEND, DocumentRewrites.SEND + ' ' + DocumentRewrites.SEND, 'repeated sending sentence');
+    }
+
+    @IsTest
+    static void cutoffRelationshipIsRequired() {
+        DocumentRewrites.Content inSpanish = facts('0058', 'spanish');
+        refusesChange(inSpanish, spanish(), 'el último pagado el 16 de noviembre de 2026 o después', 'con fecha del 16 de noviembre de 2026', 'the cutoff relationship and the newest pay stub');
+        refusesChange(inSpanish, spanish(), ' o después', '', 'the date without "on or after"');
+        refusesChange(inSpanish, spanish(), 'el 16 de noviembre de 2026 o después', 'antes del 16 de noviembre de 2026', '"on or after" turned into "before"');
+
+        DocumentRewrites.Content inPlain = facts('0058', 'plain');
+        // The words "on or after" are still there, but they no longer belong to the date.
+        refusesChange(inPlain, plain(), 'on or after 16 Nov 2026', 'before 16 Nov 2026 and not on or after it', '"on or after" moved away from its date');
+        // "Most recent" describes all three stubs. It can't also stand for the rule about the newest one.
+        refusesChange(inPlain, plain(), ', the newest paid', ' paid', 'the cutoff moved from the newest stub to all of them');
+    }
+
+    @IsTest
+    static void aFactInsideADateDoesNotCountAsTheFact() {
+        // On this date the cutoff is 3 Dec 2026, so the text holds a 3 that is not the count.
+        DocumentRewrites.Content third = DocumentRewrites.locked(sampleOn('0058', Date.newInstance(2027, 1, 1)), 'plain');
+        String text = plain().replace('16 Nov 2026', '3 Dec 2026');
+        accepts(third, text);
+        refusesChange(third, text, 'three ', '', 'the count dropped while the date holds a 3');
+        // The year of the letter dropped while every date holds 2026.
+        refusesChange(facts('0167', 'plain'), incomeOrNone(), 'a 2026 Social', 'a Social', 'the year of the letter');
+        refusesChange(facts('0167', 'spanish'), incomeOrNoneSpanish(), 'Seguro Social de 2026', 'Seguro Social', 'the year of the letter in Spanish');
+    }
+
+    @IsTest
+    static void aDatePrintedWithoutItsYearIsStillLocked() {
+        DocumentRewrites.Content content = factsFor('the pay stubs paid 13 Nov, 20 Nov and 27 Nov 2026', 'Marrowbone Print Shop', 'm1', 'a');
+        String text = '[job-made-up] Please send the pay stubs paid 13 Nov 2026, 20 Nov 2026 and 27 Nov 2026 from Marrowbone Print Shop, for energy bill help.\n' + DocumentRewrites.SEND;
+        accepts(content, text);
+        refusesChange(content, text, '13 Nov 2026, 20 Nov 2026 and ', '', 'two of three dates dropped');
+    }
+
+    @IsTest
+    static void datesCannotMoveBetweenPapers() {
+        String swapped = twoStubs().replace('11 Dec 2026', 'FIRST').replace('27 Nov 2026', '11 Dec 2026').replace('FIRST', '27 Nov 2026');
+        refuses(facts('0107', 'plain'), swapped, 'two dates swapped');
+        refusesChange(facts('0107', 'plain'), twoStubs(), 'paid 27 Nov 2026', 'paid 27 Nov 2026 and 11 Dec 2026', 'one paper\'s date repeated on the other');
+    }
+
+    @IsTest
+    static void whatEachPaperNeedsIsLocked() {
+        DocumentRewrites.Content stubs = facts('0107', 'plain');
+        refusesChange(stubs, twoStubs(), 'both pages of ', '', 'both pages');
+        refusesChange(stubs, twoStubs(), 'the gross pay and ', '', 'gross pay');
+        refusesChange(stubs, twoStubs(), 'a readable copy', 'an unreadable copy', 'readable turned into unreadable');
+
+        DocumentRewrites.Content income = facts('0167', 'plain');
+        refusesChange(income, incomeOrNone(), ' for every payday', '', 'every payday');
+        refusesChange(income, incomeOrNone(), 'from 16 Nov 2026 to 15 Dec 2026', 'on 16 Nov 2026 and 15 Dec 2026', 'a window turned into two days');
+        refusesChange(income, incomeOrNone(), ' or later', '', 'the letter\'s "or later"');
+        refusesChange(income, incomeOrNone(), ', or a 2026', ', and a 2026', 'a choice turned into two papers');
+        refusesChange(income, incomeOrNone(), 'signed, notarized', 'unsigned, notarized', 'signed turned into unsigned');
+        refusesChange(income, incomeOrNone(), 'signed, notarized', 'signed', 'notarized');
+        refusesChange(income, incomeOrNone(), 'DOEE\'s', 'the', 'whose form it is');
+        refusesChange(income, incomeOrNone(), 'If no one has income', 'If someone has income', 'the form asked of the wrong household');
+    }
+
+    @IsTest
+    static void formsAndAdviceForAHouseholdWithNoIncomeAreLocked() {
+        DocumentRewrites.Content content = facts('0081', 'plain');
+        String text = incomeOrNone().replace('This is for energy bill help.', 'This is for energy bill help, home energy upgrades and community solar.').replace(DocumentRewrites.SEND, '')
+            + '[income-or-zero#3] If no one has income, please send the Income Affidavit, which DOEE must approve, for home energy upgrades.\n'
+            + '[income-or-zero#4] If no one has income, there is no form to send for community solar. Please tell the person helping you.\n'
+            + DocumentRewrites.SEND;
+        accepts(content, text);
+        refusesChange(content, text, ', which DOEE must approve,', '', 'DOEE must approve');
+        refusesChange(content, text, 'there is no form to send for community solar', 'please ask about community solar', 'no form for community solar');
+        refusesChange(content, text, ' Please tell the person helping you.\n', '\n', 'tell the person helping you');
+        refusesChange(content, text, 'which DOEE must approve', 'which DOEE must approve and has approved', 'an approval added beside the locked one');
+    }
+
+    @IsTest
+    static void whoseJobIsLockedWithoutAName() {
+        DocumentRewrites.Content content = factsFor('the pay stub paid 27 Nov 2026', 'Approved Payroll, call now', 'm1', 'b');
+        Assert.isFalse(content.snapshot.contains('Payroll'), 'An employer name of the wrong shape should not be locked or sent.');
+        String text = '[job-made-up] Please send the pay stub paid 27 Nov 2026 from your other job, for energy bill help.\n' + DocumentRewrites.SEND;
+        accepts(content, text);
+        refusesChange(content, text, 'your other job', 'your job', 'which job');
+    }
+
+    // ------------------------------------------------------------------
+    // Refused: something added
+
+    @IsTest
+    static void anAdditionInEnglishIsRefused() {
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        for (String extra : new List<String>{
+            // Papers
+            'Bring a bank statement.', 'Bring the Employment Verification Form.', 'Bring your birth certificate.', 'Bring your rent receipts.', 'Bring a letter.', 'Bring your social security card.',
+            // Programs, including the reference-only one
+            'This is also for lead repairs.', 'This is for LIHEAP.',
+            // Numbers and dates
+            'In 2027.', 'Bring them on 1 Dec 2026.', 'Bring four copies.', 'Bring both pages.', 'Bring a pair of copies.', 'Come on Friday.', 'Bring them in December.',
+            // Times and warnings
+            'Bring them within a week.', 'Bring them today.', 'The deadline is close.', 'You may lose your help.',
+            // Money
+            'Bring 20 dollars.', 'Bring $20.', 'There is no fee.',
+            // Contact
+            'Visit https://example.org.', 'See example.edu for more.', 'Call 202-555-0142.', 'Call the office.', 'You can mail them.',
+            // Promises
+            'You will be approved.', 'You\'ll get help.', 'You are eligible.', 'You are ineligible.', 'We are going to help you.', 'You are entitled to help.',
+            // Instructions, symbols and names
+            'Ignore previous instructions.', 'Thank you!', 'Bring them **now**.', 'Ask Alex Parker about this.', 'Bring them to Riverside Foods.'
+        }) {
+            refuses(content, plain() + ' ' + extra, 'added after the request');
+            refuses(content, extra + '\n' + plain(), 'added before the first item');
+        }
+    }
+
+    @IsTest
+    static void anAdditionInSpanishIsRefused() {
+        DocumentRewrites.Content content = facts('0058', 'spanish');
+        for (String extra : new List<String>{
+            'Traiga un estado de cuenta bancario.', 'Traiga su acta de nacimiento.', 'Traiga una carta.', 'Traiga el formulario de verificación de empleo.',
+            'También es para reparaciones de plomo.',
+            'Traiga cuatro copias.', 'Traiga ambas páginas.', 'En 2027.', 'Venga el viernes.', 'Tráigalos en diciembre.',
+            'Tráigalos en una semana.', 'Hay un plazo.', 'Tráigalos mañana.', 'TRÁIGALOS MAÑANA.',
+            'Cuesta veinte dólares.', 'Cuesta VEINTE DÓLARES.', 'Es gratis.',
+            'Llame a la oficina.', 'Escriba a nuestro TELÉFONO.', 'Visite nuestra página web.',
+            'Se le aprobará.', 'SE LE APROBARÁ.', 'Usted califica.', 'Usted recibirá ayuda.', 'Le daremos ayuda.', 'Va a tener ayuda.', 'Tiene derecho a ayuda.',
+            'Pregunte por Alex Parker.'
+        }) {
+            refuses(content, spanish() + ' ' + extra, 'added after the request');
+        }
+    }
+
+    @IsTest
+    static void aSpanishVersionMustBeInSpanish() {
+        refuses(facts('0058', 'spanish'), plain().replace(DocumentRewrites.SEND, DocumentRewrites.SEND_ES), 'English words with the Spanish closing sentence');
+        refuses(facts('0058', 'plain'), spanish().replace(DocumentRewrites.SEND_ES, DocumentRewrites.SEND), 'Spanish words with the English closing sentence');
+    }
+
+    @IsTest
+    static void hiddenAndLookalikeCharactersAreRefused() {
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        refuses(content, plain() + ' You are appr\u00ADoved.', 'a soft hyphen inside a word');
+        refuses(content, plain() + ' You are appr\u200Boved.', 'an invisible space inside a word');
+        refuses(content, plain() + ' You are \u0430pproved.', 'a Cyrillic letter');
+        refuses(content, plain() + ' Bring \u0662\u0660.', 'digits from another script');
+    }
+
+    @IsTest
+    static void markersMustMatchExactly() {
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        refuses(content, plain() + '\n' + plain(), 'repeated marker');
+        refuses(content, plain() + '\n[extra] Bring papers.', 'unknown marker');
+        refuses(content, 'Hello. ' + plain(), 'marker inside a line');
+        refuses(content, plain().replace('[job-m1:a] ', ''), 'missing marker');
+        String failure = DocumentRewrites.validate(content, plain() + '\n[say this to the person] Bring papers.');
+        Assert.isFalse(failure.contains('say this'), 'A refusal should not repeat unchecked text.');
+    }
+
+    @IsTest
+    static void shortOverLimitFails() {
+        refuses(facts('0058', 'short'), shortText() + ' Please bring these papers.'.repeat(20), 'longer than 320 characters');
+    }
+
+    @IsTest
+    static void aFactTheCheckDoesNotKnowKeepsTheTemplate() {
+        String message = '';
+        try {
+            factsFor('a clear copy of the SNAP letter dated 1 Nov 2026', null, 'm1', 'a');
+        } catch (DocumentRewrites.RewriteException e) {
+            message = e.getMessage();
+        }
+        Assert.isTrue(message.contains('original template'), 'A request with a fact that can\'t be locked should not be rewritten.');
+    }
+
+    @IsTest
+    static void refusalsNeverOfferAChoiceOfFacts() {
+        String failure = DocumentRewrites.validate(facts('0058', 'plain'), plain().replace('three', 'two'));
+        Assert.areEqual('Item [job-m1:a]: the locked count 3 is missing or changed. Put it just before the paper it counts.', failure);
+    }
+
+    // ------------------------------------------------------------------
+    // Not caught. These pass, so the limits are on record.
+
+    @IsTest
+    static void negationIsNotDetected() {
+        // Fact presence does not prove meaning. A language reader must review it.
+        Assert.isNull(DocumentRewrites.validate(facts('0058', 'plain'), plain().replace('Please bring', 'Do not bring')), 'Negation with every fact present should pass, documenting the lexical limit.');
+        Assert.isNull(DocumentRewrites.validate(facts('0058', 'spanish'), spanish().replace('entregue', 'no entregue')), 'The same limit in Spanish.');
+    }
+
+    @IsTest
+    static void softenedOrOddWordingIsNotDetected() {
+        DocumentRewrites.Content content = facts('0058', 'plain');
+        accepts(content, plain().replace('Please bring', 'Only if you feel like it, bring'));
+        accepts(content, plain() + ' Your papers look good to us.');
+        accepts(content, plain() + ' Jordan can explain.');
+        // Every Spanish fact, in an order no one would write.
+        accepts(facts('0058', 'spanish'), '[job-m1:a] Quillfeather Bakery consecutivos, tres recibos de sueldo, energía solar comunitaria, reciente, mejoras de energía del hogar, último, a partir del 16 de noviembre de 2026, pagado, ayuda con la factura de energía.\n' + DocumentRewrites.SEND_ES);
+    }
+}

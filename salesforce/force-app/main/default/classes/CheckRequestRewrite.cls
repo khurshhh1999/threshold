@@ -1,84 +1,110 @@
-/** Checks model-written text as data and saves only a complete, accepted version. */
+/**
+ * Checks written text against today's facts and saves it only when it passes.
+ * Called by GenerateRequestRewrite after every model call has finished. It is
+ * not an agent action, so an agent can't hand in wording of its own.
+ * One result per input, in the same size and order. Never approves or sends.
+ */
 public with sharing class CheckRequestRewrite {
+    public static final String PERMISSION = 'Prepare_Document_Rewrites';
+
     public class Input {
-        @InvocableVariable(required=true label='Packet Id') public String packetId;
-        @InvocableVariable(required=true label='Version' description='plain, spanish or short') public String version;
-        @InvocableVariable(required=true label='Rewritten text' description='Untrusted marked text from the prompt template. At most 4000 characters.') public String rewrittenText;
+        public String packetId;
+        /** plain, spanish or short. */
+        public String version;
+        /** Untrusted text from the prompt template, with its item markers. */
+        public String rewrittenText;
     }
+
     public class Output {
-        @InvocableVariable public Boolean ok;
-        @InvocableVariable public String errorMessage;
-        @InvocableVariable public String reviewText;
-        @InvocableVariable public String requestKey;
-        @InvocableVariable public String approvalLine;
+        public Boolean ok = false;
+        public String errorMessage;
+        public String reviewText;
+        public String requestKey = '';
+        public String approvalLine = '';
     }
-    @InvocableMethod(label='Check Request Rewrite' description='Checks every locked fact and refuses any other text. Saves the checked version, never approval. Sends nothing.' category='Threshold Documents')
+
     public static List<Output> check(List<Input> requests) {
-        List<Output> out = new List<Output>();
+        List<Output> results = new List<Output>();
         List<String> ids = new List<String>();
-        for (Input r : requests) {
-            ids.add(r == null ? null : r.packetId);
-            Output o = new Output();
-            o.ok = false;
-            o.requestKey = '';
-            o.approvalLine = '';
-            out.add(o);
+        for (Input request : requests) {
+            ids.add(request == null ? null : request.packetId);
+            results.add(new Output());
         }
-        if (!FeatureManagement.checkPermission('Prepare_Document_Rewrites')) {
-            for (Output o : out) {
-                o.errorMessage = 'You do not have permission to save a checked rewrite. Nothing was saved.';
+        if (!FeatureManagement.checkPermission(PERMISSION)) {
+            for (Output result : results) {
+                result.errorMessage = 'You do not have permission to save a checked rewrite. Nothing was saved.';
             }
-            return out;
+            return results;
         }
+
+        // Holds the packets, then reads them again: the facts may have changed while the text was being written.
         List<DocumentService.Row> rows = DocumentService.checkRows(ids, new SampleDocumentReader(), true);
         List<Household_Packet__c> updates = new List<Household_Packet__c>();
-        List<Integer> positions = new List<Integer>();
+        List<Integer> updateRows = new List<Integer>();
         Set<Id> seen = new Set<Id>();
         for (Integer i = 0; i < rows.size(); i++) {
-            DocumentService.Row row = rows[i];
-            Output o = out[i];
-            if (row.error != null) {
-                o.errorMessage = row.error;
+            if (rows[i].error != null) {
+                results[i].errorMessage = rows[i].error;
                 continue;
             }
-            if (seen.contains(row.packetId)) {
-                o.errorMessage = 'This packet occurs more than once. Check one version per packet in a call.';
+            if (!seen.add(rows[i].packetId)) {
+                results[i].errorMessage = 'This packet occurs more than once. Check one version per packet in a call.';
                 continue;
             }
-            seen.add(row.packetId);
-            try {
-                if (requests[i].version == 'template') {
-                    throw new DocumentRewrites.RewriteException('Use Draft Document Request for the template.');
-                }
-                DocumentRewrites.Content c = DocumentRewrites.locked(row.result, requests[i].version);
-                o.errorMessage = DocumentRewrites.validate(c, requests[i].rewrittenText);
-                if (o.errorMessage != null) {
-                    continue;
-                }
-                String cleanText = DocumentRewrites.clean(requests[i].rewrittenText);
-                String snapshot = DocumentRewrites.stored(c, requests[i].rewrittenText);
-                String key = DocumentRewrites.key(row.packetId, row.result, c, cleanText);
-                updates.add(new Household_Packet__c(Id=row.packetId, Checked_Rewrite__c=cleanText, Checked_Locks__c=snapshot, Checked_Version__c=c.version, Checked_Key__c=key));
-                positions.add(i);
-            } catch (DocumentRewrites.RewriteException e) {
-                o.errorMessage = e.getMessage();
+            Household_Packet__c passed = checkedPacket(rows[i], requests[i], results[i]);
+            if (passed != null) {
+                updates.add(passed);
+                updateRows.add(i);
             }
         }
         if (!updates.isEmpty()) {
-            List<Database.SaveResult> saved = Database.update(updates, false, AccessLevel.SYSTEM_MODE);
-            for (Integer j = 0; j < saved.size(); j++) {
-                Integer i = positions[j];
-                Output o = out[i];
-                if (!saved[j].isSuccess()) {
-                    o.errorMessage = 'The checked rewrite could not be saved. Nothing can be approved from this check.';
-                    continue;
-                }
-                o.ok = true;
-                o.requestKey = updates[j].Checked_Key__c;
-                o.approvalLine = DocumentDrafts.approvalLine(rows[i].result.householdRef, o.requestKey);
-                o.reviewText = DocumentRewrites.review(rows[i].result, updates[j].Checked_Version__c, updates[j].Checked_Rewrite__c, o.requestKey);
-            }
+            save(rows, results, updates, updateRows);
         }
-        return out;
+        return results;
+    }
+
+    /** The packet fields to save, or null with the reason on the result. */
+    private static Household_Packet__c checkedPacket(DocumentService.Row row, Input request, Output result) {
+        try {
+            if (!DocumentRewrites.WRITTEN_VERSIONS.contains(request.version)) {
+                throw new DocumentRewrites.RewriteException('Use Draft Document Request for the template.');
+            }
+            DocumentRewrites.Content content = DocumentRewrites.locked(row.result, request.version);
+            result.errorMessage = DocumentRewrites.validate(content, request.rewrittenText);
+            if (result.errorMessage != null) {
+                return null;
+            }
+            String cleanText = DocumentRewrites.clean(request.rewrittenText);
+            return new Household_Packet__c(
+                Id = row.packetId,
+                Checked_Version__c = content.version,
+                Checked_Rewrite__c = cleanText,
+                Checked_Locks__c = DocumentRewrites.stored(content, request.rewrittenText),
+                Checked_Key__c = DocumentRewrites.key(row.packetId, row.result, content, cleanText)
+            );
+        } catch (DocumentRewrites.RewriteException e) {
+            result.errorMessage = e.getMessage();
+            return null;
+        }
+    }
+
+    /**
+     * Nobody is given edit on these fields, so this save skips field access.
+     * It runs after the permission check, and sharing still applies.
+     */
+    private static void save(List<DocumentService.Row> rows, List<Output> results, List<Household_Packet__c> updates, List<Integer> updateRows) {
+        List<Database.SaveResult> saved = Database.update(updates, false, AccessLevel.SYSTEM_MODE);
+        for (Integer j = 0; j < saved.size(); j++) {
+            Integer i = updateRows[j];
+            if (!saved[j].isSuccess()) {
+                results[i].errorMessage = 'The checked rewrite could not be saved. Nothing can be approved from this check.';
+                continue;
+            }
+            DocumentModel.HouseholdCheck check = rows[i].result;
+            results[i].ok = true;
+            results[i].requestKey = updates[j].Checked_Key__c;
+            results[i].approvalLine = DocumentDrafts.approvalLine(check.householdRef, results[i].requestKey);
+            results[i].reviewText = DocumentRewrites.review(check, updates[j].Checked_Version__c, updates[j].Checked_Rewrite__c, results[i].requestKey);
+        }
     }
 }

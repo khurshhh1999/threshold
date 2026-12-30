@@ -1,10 +1,12 @@
 /**
  * Agent action: approve the drafted request for a household's papers.
  *
- * Checks the Approve_Document_Requests custom permission, then that the draft
- * is still what is needed, then that the person's own message is the approval
- * line printed under that draft, then saves the packet's request status and
- * one Document_Check__c log entry. It sends nothing.
+ * Checks the Approve_Document_Requests custom permission, then that the words
+ * the person reviewed are still current, then that the person's own message is
+ * the approval line printed under them, then saves the packet's request status
+ * and one Document_Check__c log entry. It sends nothing.
+ * The words are either the template, which Apex writes again here, or the one
+ * checked rewrite saved on the packet, which is checked again here.
  * Approving the same request again, or the same packet twice in one call,
  * changes nothing. One result per Id, same size and order.
  */
@@ -65,11 +67,8 @@ public with sharing class ApproveDocumentRequest {
         List<DocumentService.Row> rows = DocumentService.checkRows(rawIds, new SampleDocumentReader(), true);
         List<Household_Packet__c> updates = new List<Household_Packet__c>();
         List<Integer> updateRows = new List<Integer>();
+        Map<Integer, Reviewed> reviewedByRow = new Map<Integer, Reviewed>();
         Map<Id, Integer> approvedRow = new Map<Id, Integer>();
-        Map<Id, String> draftKeys = new Map<Id, String>();
-        Map<Integer, String> texts = new Map<Integer, String>();
-        Map<Integer, String> versions = new Map<Integer, String>();
-        Map<Integer, String> locks = new Map<Integer, String>();
         List<Integer> repeats = new List<Integer>();
         Datetime now = System.now();
 
@@ -85,38 +84,29 @@ public with sharing class ApproveDocumentRequest {
                 fail(out, NOTHING_TO_APPROVE);
                 continue;
             }
-            String reviewed = requests[i].requestKey;
-            if (String.isBlank(reviewed)) { fail(out, NO_DRAFT); continue; }
-            String expectedKey = DocumentDrafts.draftKey(row.packetId, row.result);
-            String text = DocumentDrafts.draftText(row.result);
-            String version = 'template';
-            DocumentRewrites.Content content;
+            if (String.isBlank(requests[i].requestKey)) {
+                fail(out, NO_DRAFT);
+                continue;
+            }
+            Reviewed reviewed;
             try {
-                content = DocumentRewrites.locked(row.result, version);
-                if (!reviewed.equals(expectedKey)) {
-                    if (String.isBlank(row.packet.checkedKey) || !reviewed.equals(row.packet.checkedKey)) {
-                        fail(out, CHANGED_SINCE); continue;
-                    }
-                    version = row.packet.checkedVersion;
-                    content = DocumentRewrites.locked(row.result, version);
-                    text = row.packet.checkedRewrite;
-                    if (!DocumentRewrites.validStored(content, text, row.packet.checkedLocks)) {
-                        fail(out, CHANGED_SINCE); continue;
-                    }
-                    expectedKey = DocumentRewrites.key(row.packetId, row.result, content, text);
-                    if (!reviewed.equals(expectedKey)) { fail(out, CHANGED_SINCE); continue; }
-                }
-            } catch (DocumentRewrites.RewriteException e) { fail(out, e.getMessage()); continue; }
-            draftKeys.put(row.packetId, expectedKey);
-            texts.put(i, text); versions.put(i, version); locks.put(i, content.snapshot);
-            if (row.result.approval == 'current' && expectedKey.equals(row.packet.approvedTextKey)) {
+                reviewed = findReviewed(row, requests[i].requestKey);
+            } catch (DocumentRewrites.RewriteException e) {
+                fail(out, e.getMessage());
+                continue;
+            }
+            if (reviewed == null) {
+                fail(out, CHANGED_SINCE);
+                continue;
+            }
+            if (row.result.approval == 'current' && reviewed.key.equals(row.packet.approvedTextKey)) {
                 out.ok = true;
                 out.changed = false;
                 out.status = 'Approved';
                 out.message = 'This request was already approved. Nothing changed. ' + DocumentDrafts.NOT_SENT;
                 continue;
             }
-            if (!DocumentDrafts.isApprovalLine(requests[i].personWords, DocumentDrafts.approvalLine(row.result.householdRef, draftKeys.get(row.packetId)))) {
+            if (!DocumentDrafts.isApprovalLine(requests[i].personWords, DocumentDrafts.approvalLine(row.result.householdRef, reviewed.key))) {
                 fail(out, NOT_THE_LINE);
                 continue;
             }
@@ -126,18 +116,19 @@ public with sharing class ApproveDocumentRequest {
                 continue;
             }
             approvedRow.put(row.packetId, i);
+            reviewedByRow.put(i, reviewed);
             updates.add(new Household_Packet__c(
                 Id = row.packetId,
                 Request_Status__c = 'Approved',
                 Approved_Request_Key__c = DocumentChecker.requestSignature(row.result.stillNeeded),
-                Approved_Text_Key__c = expectedKey,
+                Approved_Text_Key__c = reviewed.key,
                 Request_Approved_At__c = now
             ));
             updateRows.add(i);
         }
 
         if (!updates.isEmpty()) {
-            saveApprovals(rows, results, updates, updateRows, texts, versions, locks);
+            saveApprovals(rows, results, updates, updateRows, reviewedByRow);
         }
 
         // A packet approved twice in one call: the first decides, the rest change nothing.
@@ -153,6 +144,45 @@ public with sharing class ApproveDocumentRequest {
         return results;
     }
 
+    /** The exact words a request key stands for. */
+    private class Reviewed {
+        public String key;
+        /** template, plain, spanish or short. */
+        public String version;
+        public String text;
+        /** The facts the words were checked against, kept in the log. */
+        public String facts;
+    }
+
+    /**
+     * Works the key out again from the record, never from what the agent says.
+     * Null when it matches neither today's template nor the saved rewrite.
+     */
+    private static Reviewed findReviewed(DocumentService.Row row, String requestKey) {
+        Reviewed reviewed = new Reviewed();
+        reviewed.version = 'template';
+        reviewed.key = DocumentDrafts.draftKey(row.packetId, row.result);
+        reviewed.text = DocumentDrafts.draftText(row.result);
+        reviewed.facts = DocumentRewrites.locked(row.result, reviewed.version).snapshot;
+        if (requestKey.equals(reviewed.key)) {
+            return reviewed;
+        }
+
+        DocumentModel.Packet saved = row.packet;
+        if (String.isBlank(saved.checkedKey) || !requestKey.equals(saved.checkedKey)) {
+            return null;
+        }
+        DocumentRewrites.Content content = DocumentRewrites.locked(row.result, saved.checkedVersion);
+        if (!DocumentRewrites.validStored(content, saved.checkedRewrite, saved.checkedLocks)) {
+            return null;
+        }
+        reviewed.version = saved.checkedVersion;
+        reviewed.key = DocumentRewrites.key(row.packetId, row.result, content, saved.checkedRewrite);
+        reviewed.text = saved.checkedRewrite;
+        reviewed.facts = content.snapshot;
+        return requestKey.equals(reviewed.key) ? reviewed : null;
+    }
+
     /**
      * Saves status, then one log entry per saved packet. If the log can't be
      * saved, nothing is kept. Nobody is given edit on these fields or create on
@@ -160,7 +190,7 @@ public with sharing class ApproveDocumentRequest {
      * runs after the permission check, and sharing still applies: a packet the
      * person can't edit is not saved.
      */
-    private static void saveApprovals(List<DocumentService.Row> rows, List<Output> results, List<Household_Packet__c> updates, List<Integer> updateRows, Map<Integer, String> texts, Map<Integer, String> versions, Map<Integer, String> locks) {
+    private static void saveApprovals(List<DocumentService.Row> rows, List<Output> results, List<Household_Packet__c> updates, List<Integer> updateRows, Map<Integer, Reviewed> reviewedByRow) {
         Savepoint sp = Database.setSavepoint();
         List<Document_Check__c> logs = new List<Document_Check__c>();
         List<Integer> loggedRows = new List<Integer>();
@@ -177,6 +207,7 @@ public with sharing class ApproveDocumentRequest {
                     continue;
                 }
                 DocumentModel.HouseholdCheck c = rows[i].result;
+                Reviewed reviewed = reviewedByRow.get(i);
                 logs.add(new Document_Check__c(
                     Packet__c = rows[i].packetId,
                     Action__c = 'Request approved',
@@ -184,10 +215,10 @@ public with sharing class ApproveDocumentRequest {
                     Rules_Version__c = c.rulesVersion,
                     Review_Date__c = c.reviewDate,
                     Request_Key__c = updates[j].Approved_Request_Key__c,
-                    Request_Text__c = texts.get(i),
-                    Request_Version__c = versions.get(i),
-                    Rewrite_Used__c = versions.get(i) != 'template',
-                    Locked_Content__c = locks.get(i),
+                    Request_Text__c = reviewed.text,
+                    Request_Version__c = reviewed.version,
+                    Rewrite_Used__c = reviewed.version != 'template',
+                    Locked_Content__c = reviewed.facts,
                     Note__c = 'Approved by a person. ' + DocumentDrafts.NOT_SENT
                 ));
                 loggedRows.add(i);

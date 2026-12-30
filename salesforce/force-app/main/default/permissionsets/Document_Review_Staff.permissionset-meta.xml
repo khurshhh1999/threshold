@@ -21,10 +21,6 @@
         <enabled>true</enabled>
     </classAccesses>
     <classAccesses>
-        <apexClass>CheckRequestRewrite</apexClass>
-        <enabled>true</enabled>
-    </classAccesses>
-    <classAccesses>
         <apexClass>SetReplyBy</apexClass>
         <enabled>true</enabled>
     </classAccesses>
@@ -32,7 +28,10 @@
         <enabled>true</enabled>
         <name>Document_Rule__mdt</name>
     </customMetadataTypeAccesses>
-    <customPermissions><enabled>true</enabled><name>Prepare_Document_Rewrites</name></customPermissions>
+    <customPermissions>
+        <enabled>true</enabled>
+        <name>Prepare_Document_Rewrites</name>
+    </customPermissions>
     <description>Staff can read household papers and save rewrites through the checked action. They cannot approve or edit records directly.</description>
     <fieldPermissions>
         <editable>false</editable>

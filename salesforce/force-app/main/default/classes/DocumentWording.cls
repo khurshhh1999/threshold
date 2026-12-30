@@ -185,36 +185,65 @@ public with sharing class DocumentWording {
         return heading + '\n- ' + String.join(lines, '\n- ');
     }
 
-    /** Copies for household wording. The checker keeps its full staff list. */
+    /**
+     * What a household is asked for: the checker's list without the parts only
+     * a reference-only program (Lead) wants. These are copies, so the
+     * checker's full list for staff is not changed.
+     */
     public static List<DocumentModel.NeedItem> householdItems(List<DocumentModel.NeedItem> items) {
         List<DocumentModel.NeedItem> out = new List<DocumentModel.NeedItem>();
         for (DocumentModel.NeedItem original : items) {
-            DocumentModel.NeedItem item = new DocumentModel.NeedItem();
-            item.id = original.id; item.kind = original.kind; item.text = original.text;
-            item.memberKey = original.memberKey; item.jobKey = original.jobKey;
-            item.person = original.person; item.employer = original.employer;
-            item.stubsWanted = original.householdStubsWanted;
-            for (String program : original.programs) {
-                if (!DocumentPolicy.REFERENCE_ONLY.contains(program)) {
-                    item.programs.add(program);
-                    if (original.zeroIncomeForms.containsKey(program)) item.zeroIncomeForms.put(program, original.zeroIncomeForms.get(program));
-                }
+            DocumentModel.NeedItem item = householdItem(original);
+            if (!item.parts.isEmpty()) {
+                out.add(item);
             }
-            for (Integer i = 0; i < original.parts.size(); i++) {
-                DocumentModel.NeedPart p = original.parts[i];
-                DocumentModel.NeedPart part = new DocumentModel.NeedPart();
-                part.text = p.text; part.dates = p.dates;
-                for (String program : p.programs) if (!DocumentPolicy.REFERENCE_ONLY.contains(program)) part.programs.add(program);
-                if (!part.programs.isEmpty()) {
-                    item.parts.add(part);
-                    if (i < original.stubParts) item.stubParts++;
-                }
-            }
-            if (!item.parts.isEmpty()) out.add(item);
         }
         return out;
     }
 
+    private static DocumentModel.NeedItem householdItem(DocumentModel.NeedItem original) {
+        DocumentModel.NeedItem item = new DocumentModel.NeedItem();
+        item.id = original.id;
+        item.kind = original.kind;
+        item.text = original.text;
+        item.memberKey = original.memberKey;
+        item.jobKey = original.jobKey;
+        item.person = original.person;
+        item.employer = original.employer;
+        item.stubsWanted = original.householdStubsWanted;
+        item.programs = withoutReferenceOnly(original.programs);
+        for (String program : item.programs) {
+            if (original.zeroIncomeForms.containsKey(program)) {
+                item.zeroIncomeForms.put(program, original.zeroIncomeForms.get(program));
+            }
+        }
+        for (Integer i = 0; i < original.parts.size(); i++) {
+            DocumentModel.NeedPart part = new DocumentModel.NeedPart();
+            part.text = original.parts[i].text;
+            part.dates = original.parts[i].dates;
+            part.programs = withoutReferenceOnly(original.parts[i].programs);
+            if (part.programs.isEmpty()) {
+                continue;
+            }
+            item.parts.add(part);
+            if (i < original.stubParts) {
+                item.stubParts++;
+            }
+        }
+        return item;
+    }
+
+    private static List<String> withoutReferenceOnly(List<String> programs) {
+        List<String> kept = new List<String>();
+        for (String program : programs) {
+            if (!DocumentPolicy.REFERENCE_ONLY.contains(program)) {
+                kept.add(program);
+            }
+        }
+        return kept;
+    }
+
+    /** False when nothing is needed, or when only a reference-only program wants something. */
     public static Boolean hasHouseholdRequest(DocumentModel.HouseholdCheck check) {
         return !householdItems(check.stillNeeded).isEmpty();
     }
