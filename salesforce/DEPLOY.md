@@ -1,12 +1,9 @@
 # Deploying to a free Developer Edition org
 
-> **Replacement status, 29 Dec 2026: local work only, not deployed.**
-> Deployment attempt 3 reached the agreed cap and failed: 105 Apex tests ran,
-> with 2 failures, and DocumentPromptWriter had 0% coverage. The two failures
-> were null assertion messages in the new tests. Agent version 5 remains
-> active. No replacement-agent transcript, activation or sample reload was run.
-> Sections describing the new flow below describe local code, not a verified
-> deployment. Earlier verification statements refer to the previous implementation.
+> **Replacement verification in progress, 30 Dec 2026.**
+> The owner lifted the template-proof deployment cap. The replacement is being
+> checked with dry-run deployments before a real deploy. The results below
+> distinguish the earlier proof from the completed live verification.
 
 
 > **Status: deployed to a Developer Edition org and tried on 29 Dec 2026.**
@@ -47,22 +44,24 @@ In the org, open Setup:
 To check first without saving anything:
 
 ```sh
-sf project deploy start --source-dir force-app --dry-run --test-level RunLocalTests --wait 30
+sf project deploy start --source-dir force-app --dry-run \
+  --test-level RunSpecifiedTests --tests DocumentCheckerTest \
+  --tests DocumentActionsTest --tests DocumentRewriteTest -o practice --wait 20
 ```
 
-Then deploy for real and run the tests:
+Run the real deployment only after that trial reports zero failures:
 
 ```sh
-sf project deploy start --source-dir force-app
-sf apex run test --class-names DocumentCheckerTest --class-names DocumentActionsTest \
-  --result-format human --code-coverage --wait 20
+sf project deploy start --source-dir force-app \
+  --test-level RunSpecifiedTests --tests DocumentCheckerTest \
+  --tests DocumentActionsTest --tests DocumentRewriteTest -o practice --wait 20
 ```
 
-The tests compare the eight sample households with the website's answers and
-run every action as made-up staff users. Nothing they create is kept.
-
-The deploy counts 77 tests. The `sf apex run test` summary printed 78 for the
-same two classes, most likely because it also counts their one setup method.
+The tests compare the eight sample households with the website answers and
+run actions as restricted staff users. Their records are not kept. Use the
+three specified classes so the separate project in practice is not tested
+or deployed. Trial runs are unlimited; stop after two failed real deploys.
+The README records the counts from the completed run.
 
 ## 4. Give yourself access
 

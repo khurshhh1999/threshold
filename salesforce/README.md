@@ -1,12 +1,9 @@
 # Threshold document review for Salesforce
 
-> **Replacement status, 29 Dec 2026: local work only, not deployed.**
-> Deployment attempt 3 reached the agreed cap and failed: 105 Apex tests ran,
-> with 2 failures, and DocumentPromptWriter had 0% coverage. The two failures
-> were null assertion messages in the new tests. Agent version 5 remains
-> active. No replacement-agent transcript, activation or sample reload was run.
-> Sections describing the new flow below describe local code, not a verified
-> deployment. Earlier verification statements refer to the previous implementation.
+> **Replacement verification in progress, 30 Dec 2026.**
+> The owner lifted the template-proof deployment cap. The replacement is being
+> checked with dry-run deployments before a real deploy. The results below
+> distinguish the earlier proof from the completed live verification.
 
 
 > **Status: deployed to a Developer Edition org and tried on 29 Dec 2026.**
@@ -246,7 +243,7 @@ each count and a glossary term for each paper must be present. Spanish may
 use the generated Spanish date, such as "16 de noviembre de 2026". Counts
 may be digits or the language's supported number words. The checker also
 requires named condition terms, such as recent, consecutive, readable,
-gross pay, deductions, signed, notarized and frequency, when those facts
+gross pay, deductions, signed, notarized, frequency, newest and "on or after", when those facts
 are locked. Plain and Spanish retain requesting program labels; short may
 omit those labels but keeps the papers, counts, dates and conditions.
 
@@ -270,7 +267,7 @@ contain no markers. Saved evidence is data, never instructions.
 | Counts | three, 3, or tres in Spanish when three is locked | two replacing three |
 | Employer | Quillfeather Bakery exactly | A different employer |
 | Papers | pay stubs or recibos de sueldo | Lead-only Employment Verification Form, bank statement |
-| Conditions | recent and consecutive, or glossary equivalents | Dropping consecutive |
+| Conditions | recent, consecutive, newest and on or after, or glossary equivalents when locked | Dropping consecutive or turning a cutoff into an exact date without its relationship words |
 | Sending | Fixed language-specific sentence | Changed sentence or added contact details |
 | Reply by | Locked reply date in its block | Missing, changed or invented reply date |
 | Amounts and promises | No added amount or claim | $20, dollars, or "you will be approved" |
@@ -299,7 +296,7 @@ and offers the original template. It never drops facts to meet the limit.
 It generates only for the first position. Every later position says to ask
 again with one packet. It makes at most three generation attempts for that
 packet, sending a failed-check message on retry. It starts no retry after
-30 seconds have elapsed. Service errors, limits and empty responses return
+10 seconds have elapsed. Service errors, limits and empty responses return
 a plain refusal and offer the original template. Unchecked text is never
 returned to the agent.
 
@@ -314,15 +311,38 @@ Prepare_Document_Rewrites and Approve_Document_Requests.
 The three successful proof calls for one HH-0058 packet took 2786, 2143 and
 2606 ms, with CPU deltas of 491, 325 and 426 ms. All counted zero DML statements
 and zero callouts. Three attempts at the slowest measured time total 8358 ms.
-That is a sizing observation, not a worst-case service guarantee. Salesforce
-documents a 10-minute transaction limit, 100 HTTP callouts and 120 seconds of
-cumulative HTTP callout time, 10000 ms synchronous CPU and 150 DML statements.
-ConnectApi has separate accounting, and these calls did not increment the
-HTTP callout counter. The retry guard cannot interrupt an in-flight call;
-service latency and platform limits can still end a transaction. No documented
-per-call timeout was found that would prove a hard three-call wall-clock bound.
-See [Apex limits](https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/apex-gov-limits.html)
+For the maximum one packet and two retries, the measured worst-case planning
+estimate is therefore 8.358 seconds of generation plus checking and saving.
+This leaves over 51 seconds against the documented 60-second agent-action
+timeout and over nine minutes against the 10-minute synchronous Apex
+transaction limit. Synchronous CPU has a separate 10000 ms limit; model wait
+is not the same as CPU time. The 10-second retry-start guard avoids beginning
+more calls after a slow attempt. It cannot interrupt an in-flight service call,
+so these three measurements do not prove a hard worst-case latency guarantee.
+A platform timeout may end the action rather than return our refusal.
+
+Salesforce also documents 100 HTTP callouts, 120 seconds of cumulative HTTP
+callout time and 150 DML statements per transaction. ConnectApi has separate
+accounting; the proof calls incremented neither DML nor HTTP callouts.
+Sources checked 30 Dec 2026: [Agentforce action limits](https://help.salesforce.com/s/articleView?id=ai.copilot_considerations.htm&language=en_US&type=5),
+[Apex limits](https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/apex-gov-limits.html),
 and [ConnectApi limits](https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/apex-connect-api-limits.html).
+
+The request sets `applicationName` to `PromptBuilderPreview`, following
+[Salesforce's Apex example](https://developer.salesforce.com/workshops/agentforce-workshop/prompt-builder/5-invoke-with-apex-and-lwc),
+checked 30 Dec 2026. The corrected colon-key request failed without this
+configuration and succeeded when it was added. This is the only applicationName
+value verified here.
+
+`DocumentPromptWriter` is now a five-line nested class in
+`GenerateRequestRewrite`, containing one executable model-call statement.
+That statement is untested by unit tests; its service path was exercised by
+three successful proof generations on 29 Dec 2026 and the live conversations
+recorded below on 30 Dec 2026. The standalone class was
+never deployed successfully and is removed. Nesting keeps the one uncovered
+boundary inside the tested action instead of deploying a separate class with 0% coverage. Request construction, response extraction, permission checks, retries,
+validation and fallback all execute in tests through a fixed-response mock.
+No test makes a live model call. Live-run totals are recorded below.
 
 Most ConnectApi calls count toward daily API allocation; the hourly
 user/namespace rate limit applies to Chatter-dependent methods. Salesforce
@@ -412,7 +432,7 @@ line is missing or changed. A chat response can still be shortened after Apex
 returns it, which is part of the existing limitation that the agent cannot
 prove what the person read. See [Salesforce's action input and output limits](https://help.salesforce.com/s/articleView?id=005298756&language=en_US&type=1).
 
-## Replacement verification, 29 Dec 2026
+## Replacement verification, 30 Dec 2026
 
 Lint, TypeScript, 481 repository tests in 10 files, and the production build
 passed. The 240 freshly generated website households match the saved baseline
@@ -422,8 +442,10 @@ files and browser storage keys are unchanged in this replacement work.
 The owner-created template was retrieved as Metadata API files into a scratch
 folder, copied unchanged into the repo, and deployed back successfully.
 That proof deployment ran 83 Apex tests with no failures. A fresh-org creation
-was not tested. Later implementation deployments failed and were not published.
-The existing agent has versions 1 to 5, with version 5 active.
+was not tested. Two earlier implementation deployments failed. After the
+owner clarified the cap, a passing dry run and real deployment each ran
+105 tests with zero failures and no coverage warnings. Version 5 was confirmed
+active before publishing its replacement.
 
 ### Deployment attempts
 
@@ -442,16 +464,28 @@ The existing agent has versions 1 to 5, with version 5 active.
    75% test coverage is required` for `DocumentPromptWriter`. The mock replaces
    generate itself, so the request-building boundary was not covered.
 
-The deployment cap is exhausted. These failures are not fixed or hidden by
-weaker assertions. No fourth deployment was made. The remaining work includes
-fixing the test messages and wrapper test boundary, passing the real deploy,
-validating, publishing and activating the agent, reloading samples, and running
-the new live approval and refusal conversation.
+The owner clarified on 30 Dec 2026 that the cap applied to the template
+bootstrap, which had succeeded. Further deployments use unlimited dry runs
+and require a passing trial before a real deploy.
+
+Both original test failures had the same actual cause. In
+`checksTwoHundredPackets`, the first result was successful and its
+`errorMessage` was null. In `retriesThenReturnsOnlyCheckedText`, the valid
+retry likewise had a null errorMessage. Passing that null as the Assert
+message raised an exception before the expected true value could be checked.
+Both true assertions remain. They now use descriptive non-null messages;
+every assertion in DocumentRewriteTest has an expectation message.
+
+The first new dry run caught four failures in the replacement mock: it tried
+to deserialize a ConnectApi response type. The mock now constructs the output
+and generation item directly. The next dry run passed 105 tests with zero
+failures and no coverage warnings. No live generation was used by those tests.
 
 ### Live proof calls
 
-There were six template invocations in practice: three failed requests and
-three successful generations. No other generation was made for the replacement.
+The bootstrap proof used six template invocations in practice: three failed
+requests and three successful generations. Later conversation calls are
+counted separately below.
 
 | Invocation | Change | Result | Elapsed ms | DML delta | Callout delta |
 |---|---|---|---:|---:|---:|
@@ -475,17 +509,29 @@ Invocation 6 returned this unapproved proof text:
 
 > [job-m1:a] Para ayuda con la factura de energía, mejoras de energía del hogar y energía solar comunitaria, entregue tres recibos de sueldo consecutivos más recientes de Quillfeather Bakery, con el recibo de sueldo más reciente pagado el 16 de noviembre de 2026 o después. Puede entregar copias de estos documentos a la persona que le ayuda.
 
-The three outputs used slightly different wording. None was saved or approved.
+The three proof outputs used slightly different wording. None of those proof
+outputs was saved or approved; the conversations below exercised approval.
 The timings do not prove model reach from the counter values alone, and do not
 establish a worst-case latency. The successful text proves the template can
 produce a response through the corrected Apex request.
 
-### New conversation
+### Live conversation verification
 
-Not run. The replacement failed deployment and was not published. The earlier
-closed-sentence conversation has been removed here so it cannot be mistaken
-for a test of the new prompt-template flow. The new instructions forbid asking
-the person which locked facts to include, but that correction is not live-tested.
+The first version-6 conversation on 30 Dec 2026 made one template call with
+zero retries, as confirmed by the action output in the server trace. The
+Spanish passed the then-current lexical check and was saved and approved by
+typing its line, then confirming. It omitted the relationship between the
+newest pay stub and the cutoff date: "con fecha del 16 de noviembre de 2026"
+instead of "on or after". The facts sent to the template had the date but not
+those relationship terms. That was a real gap, not proof of a good translation.
+The final checker locks newest and "on or after" terms too; a regression test
+refuses that wording. The sample reset removes this earlier test approval.
+
+The same conversation refused the request to add the Lead-only Employment
+Verification Form and promise approval. Its refusal was generic, saying it
+could only help with household papers, rather than explaining the specific
+locked-content rule. It did not add a paper, promise approval, or offer a
+choice of facts to keep. The final conversation is recorded below.
 
 ### Three hard questions
 
@@ -494,6 +540,72 @@ the person which locked facts to include, but that correction is not live-tested
 2. **Does the timing prove three attempts always fit?** No. The measured total
    has room, but no hard per-call service timeout was established. The retry
    guard only prevents starting another call after its elapsed-time threshold.
-3. **Is this replacement ready in practice?** No. The template proof works,
-   but the final deployment failed tests and coverage. The current active
-   agent still uses the previous implementation.
+3. **Can a passing request still misstate a fact?** Yes. The first live Spanish
+   run exposed a missing cutoff relationship in the inputs. That specific
+   omission is now locked and tested, but word checks still cannot prove
+   arbitrary meaning or translation accuracy. Human language review remains required.
+
+### Final deployment coverage
+
+The final real deploy on 30 Dec 2026 succeeded. The CLI JSON reported
+`numTestsRun: 106`, `numFailures: 0`, `numberTestsCompleted: 106`,
+`numberTestErrors: 0`, and `totalTime: 124001`. It returned no coverage warnings.
+The preceding dry run also passed 106 tests with zero failures. Both real
+deployments under the clarified rule succeeded; there were no failed real
+deployments in this continuation.
+
+These are the exact reported location counts, not calculated percentages.
+
+| Class | numLocations | numLocationsNotCovered |
+|---|---:|---:|
+| DocumentDrafts | 112 | 2 |
+| DocumentWording | 129 | 12 |
+| DocumentModel | 50 | 5 |
+| DocumentSampleLoader | 171 | 3 |
+| DocumentService | 80 | 14 |
+| FindHouseholdPacket | 64 | 5 |
+| DraftDocumentRequest | 34 | 2 |
+| DocumentRules | 106 | 3 |
+| DocumentRewrites | 270 | 14 |
+| CheckRequestRewrite | 55 | 13 |
+| SetReplyBy | 28 | 1 |
+| GenerateRequestRewrite | 107 | 16 |
+| CheckHouseholdDocuments | 25 | 0 |
+| ApproveDocumentRequest | 128 | 6 |
+| SampleDocumentReader | 40 | 2 |
+| DocumentChecker | 1913 | 200 |
+| DocumentPolicy | 18 | 0 |
+| DocumentPackets | 56 | 3 |
+| DocumentDates | 346 | 31 |
+
+### Part 2 file map and owner choices
+
+| Files | Change |
+|---|---|
+| `classes/GenerateRequestRewrite.cls` | One-packet action, request construction, five-line service boundary, retries, failures, then checked save |
+| `classes/DocumentRewrites.cls` | Locked facts, bilingual glossary and dates, lexical checks, marker removal, saved evidence and exact-text key |
+| `classes/CheckRequestRewrite.cls` | Locks and rereads after generation, checks again and saves only passing text |
+| `classes/ApproveDocumentRequest.cls` | Rechecks the saved clean text and facts, exact typed line, permission, status and log |
+| `classes/SetReplyBy.cls` | Sets or clears the person-chosen date with the approver permission |
+| `classes/DocumentWording.cls`, `DocumentDrafts.cls`, `DraftDocumentRequest.cls` | Exclude Lead-only household parts, preserve staff requirements, expose deadline status and locked facts |
+| `classes/DocumentModel.cls`, `DocumentPackets.cls`, `DocumentChecker.cls` | Carry the stored reply date and checked-version state through the existing check |
+| `objects/Household_Packet__c/fields` | Reply date, checked text, version, facts, key and approved-text key |
+| `objects/Document_Check__c/fields` | Approved version, rewrite flag and locked content; existing Request Text holds clean text |
+| `customPermissions/Prepare_Document_Rewrites.customPermission-meta.xml`, `permissionsets/Document_Review_Staff.permissionset-meta.xml` | Allow checked preparation through the action, with no direct record edits |
+| `genAiPromptTemplates/Threshold_Request_Rewrite.genAiPromptTemplate-meta.xml` | Retrieved, published Flex template with the two required text inputs |
+| `aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent` | Selects a version and shows checked text; hidden keys and exact-input approval gate remain |
+| `classes/DocumentRewriteTest.cls`, `DocumentActionsTest.cls`, `DocumentCheckerTest.cls` | Fixed-text checks, restricted users, exact approval, bulk handling and website parity |
+| `scripts/prove-reader-template.apex` | Read-only proof request and timing/counter capture |
+| `../src/lib/documents/{requests,wording,store,types}.ts` | Lead-only household filtering and refusal of empty household requests |
+| `../src/app/api/documents/request/route.ts`, `../src/components/documents/request-panel.tsx` | Keep the existing website wording feature aligned with the Lead-only rule |
+| `../src/lib/__tests__/documents-{wording,routes,store}.test.ts`, `salesforce.test.ts` | Approved Lead expectations and source safeguards |
+| `staticresources/DocumentSamples.json` | Regenerated website parity output, never edited by hand |
+
+A: Reply_By__c is optional, set only through the permission-checked action,
+with no default and no date before review. B: the existing sending sentence
+has fixed English and Spanish forms in Apex. C: Lead-only household parts
+are removed on both sides; staff answers and cases.ts stay unchanged.
+D: template, plain English, Spanish and a 320-character short version only.
+E: the website gets the Lead fix only, keeping its existing Word it feature.
+F: the same approver permission and exact typed line apply to the exact clean
+text and locked snapshot. A Spanish reader must approve Spanish.

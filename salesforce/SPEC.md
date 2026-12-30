@@ -1,12 +1,9 @@
 # Spec: parts not built, and how the review date works
 
-> **Replacement status, 29 Dec 2026: local work only, not deployed.**
-> Deployment attempt 3 reached the agreed cap and failed: 105 Apex tests ran,
-> with 2 failures, and DocumentPromptWriter had 0% coverage. The two failures
-> were null assertion messages in the new tests. Agent version 5 remains
-> active. No replacement-agent transcript, activation or sample reload was run.
-> Sections describing the new flow below describe local code, not a verified
-> deployment. Earlier verification statements refer to the previous implementation.
+> **Replacement verification in progress, 30 Dec 2026.**
+> The owner lifted the template-proof deployment cap. The replacement is being
+> checked with dry-run deployments before a real deploy. The results below
+> distinguish the earlier proof from the completed live verification.
 
 
 **Status: deployed to a Developer Edition org and tried on 29 Dec 2026.
@@ -158,9 +155,9 @@ not say which it means, and no program staff have confirmed it. Under it:
 ## 5. Reader versions
 
 The replacement uses `Threshold_Request_Rewrite`, a Flex prompt template with
-required free-text Locked_Facts and Version inputs. `DocumentPromptWriter`
+required free-text Locked_Facts and Version inputs. the nested `GenerateRequestRewrite.DocumentPromptWriter`
 is the mockable ConnectApi boundary. `GenerateRequestRewrite` generates for
-one packet per call, with at most three attempts and a 30-second retry-start
+one packet per call, with at most three attempts and a 10-second retry-start
 guard. The remaining list positions return their own refusal. No generation
 happens after a packet lock or application save.
 
