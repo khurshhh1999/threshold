@@ -425,7 +425,7 @@ that is acceptable before real households are loaded.
 
 ## What was run
 
-On 30 Dec 2026 the last deploy to the developer org ran 211 Apex tests with 0
+On 30 Dec 2026 the last deploy to the developer org ran 212 Apex tests with 0
 failures and no coverage warnings. The website's 502 tests, lint, type check
 and build passed. No Apex test calls a model. The one line that does is covered
 only by live runs, about 230 model calls so far.

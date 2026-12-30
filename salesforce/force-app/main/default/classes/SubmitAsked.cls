@@ -11,6 +11,8 @@ public with sharing class SubmitAsked {
     /** A word that starts with one of these asks for something to leave the system. */
     private static final List<String> SUBMIT_WORDS = new List<String>{
         'submit', 'submis', 'resubmit', 'send', 'resend', 'file ', 'files ', 'filing', 'efile', 'lodg', 'mail ', 'mailed', 'email ', 'emailed', 'upload', 'transmit', 'fax ',
+        'turn in', 'turn it in', 'turn this in', 'hand in', 'hand it in', 'hand this in', 'forward', 'deliver', 'dispatch', 'apply ', 'applying', 'push ', 'over to ',
+        'entrega', 'solicitar', 'solicita ',
         'envia', 'envie', 'envio', 'presentar', 'presenta ', 'presente ', 'presentalo', 'presentala', 'mandar', 'manda ', 'mande ', 'mandalo', 'mandala', 'somet'
     };
     /** These words hold "file" but are about papers already stored, so they are taken out first. */

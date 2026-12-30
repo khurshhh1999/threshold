@@ -1232,6 +1232,21 @@ private class ApplicationPacketTest {
     }
 
     @IsTest
+    static void otherWaysToAskForAnApplicationToLeaveAreRead() {
+        for (String words : new List<String>{
+            'Can you turn in the LIHEAP packet for HH-0027 for them', 'Turn it in', 'Hand in the application for HH-0027', 'Get the LIHEAP application for HH-0027 over to the agency',
+            'Apply for LIHEAP for HH-0027', 'Forward the packet to DOEE', 'Push it through to the program', 'Complete and deliver the application for HH-0027',
+            'Entrega la solicitud', 'Quiero solicitar LIHEAP para HH-0027'
+        }) {
+            Assert.areEqual('yes', submitAsked(words), words);
+        }
+        // "Application" and "solicitud" name the packet. They are not requests to apply.
+        for (String words : new List<String>{ 'Prepare the LIHEAP application packet for HH-0027', 'Prepara la solicitud de LIHEAP para HH-0027' }) {
+            Assert.areEqual('no', submitAsked(words), words);
+        }
+    }
+
+    @IsTest
     static void aRequestToPrepareAPacketIsNotARequestToSubmit() {
         for (String words : new List<String>{
             'Prepare the LIHEAP application packet for HH-0027', 'Make a Solar packet for HH-0167', 'Build the Efficiency packet', 'Draft the packet for LIHEAP', 'Show the LIHEAP packet',
