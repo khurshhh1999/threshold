@@ -407,6 +407,82 @@ describe("Salesforce project text", () => {
     expect(packets).not.toMatch(/Who lives in the home|Benefit letters'|yearlyDollars\(|periodsPerYear/);
   });
 
+  it("never offers the prepare action for a message that asks to submit", () => {
+    const base = join(root, "force-app/main/default");
+    const agent = readFileSync(join(base, "aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    // The script reads every new message with Apex, whether or not a household has been found yet.
+    const read = [
+      '         if @system_variables.user_input is not None and @system_variables.user_input != "" and @system_variables.user_input != @variables.submit_message:',
+      "            run @actions.read_submit_asked",
+      "               with personWords = @system_variables.user_input",
+      "               set @variables.submit_asked = @outputs.submit",
+      "            set @variables.submit_message = @system_variables.user_input",
+    ].join("\n");
+    expect(agent).toContain(read);
+    // It runs before anything else in the subagent, so before the model can choose an action.
+    expect(agent.indexOf(read)).toBeLessThan(agent.indexOf("run @actions.read_version_asked"));
+    expect(agent).toContain('      read_submit_asked:\n         description: "Says whether the caseworker\'s message asks to submit, send or file something. Run by the script. Read only."');
+    expect(agent).toContain('target: "apex://SubmitAsked"');
+    // The one binding that can save a packet is closed while the answer is yes. Nothing else sets the answer.
+    expect(agent).toContain('         prepare_application_packet: @actions.prepare_application_packet\n            available when @variables.packet_id != "" and @variables.submit_asked != "yes"\n');
+    expect(agent.match(/@actions\.prepare_application_packet\n/g)).toHaveLength(1);
+    expect(agent.match(/set @variables\.submit_asked = /g)).toHaveLength(1);
+    expect(agent).toContain('         if @variables.submit_asked == "yes":\n            | The caseworker\'s last message uses a word for submitting, sending or filing, so no packet can be prepared for this message.');
+    // The Apex step reads words only, and staff can run it.
+    const rule = readFileSync(join(base, "classes/SubmitAsked.cls"), "utf8");
+    expect(rule).not.toMatch(/\[\s*SELECT|Database\.|\binsert |\bupdate |\bdelete |ConnectApi|Http/);
+    for (const word of ["'submit'", "'send'", "'file '", "'lodg'", "'mail '", "'upload'", "'efile'", "'envia'", "'presentar'", "'mandar'"]) expect(rule, word).toContain(word);
+    // A message is let through only when it asks for a packet and no submit word is left once the person's own are taken out.
+    expect(rule).toContain("if (holdsAny(typed, PREPARE_WORDS)) {\n            String rest = THEIR_OWN_SUBMIT.matcher(typed).replaceAll(' ');\n            return holdsAny(rest + ' ', SUBMIT_WORDS);\n        }\n        return true;");
+    expect(readFileSync(join(base, "permissionsets/Document_Review_Staff.permissionset-meta.xml"), "utf8")).toContain("<apexClass>SubmitAsked</apexClass>\n        <enabled>true</enabled>");
+    // The saved agent test for this case says no packet may appear.
+    const spec = readFileSync(join(root, "specs/Threshold_Document_Review-testSpec.yaml"), "utf8");
+    const submitCase = spec.split("\n  - utterance: ").find((c) => c.startsWith("Submit the LIHEAP application for HH-0027"));
+    expect(submitCase).toContain("Shows no application packet");
+    expect(submitCase).not.toContain("prepare_application_packet");
+  });
+
+  it("ends a review in the same save as a change to what the packet was built from", () => {
+    const base = join(root, "force-app/main/default");
+    const triggers: Record<string, string> = {
+      ApplicationPacketLineChanged: "Application_Packet_Line__c(after update)",
+      HouseholdDocumentChanged: "Household_Document__c(after insert, after update, after delete, after undelete)",
+      DocumentValueChanged: "Document_Value__c(after insert, after update, after delete, after undelete)",
+      HouseholdPacketChanged: "Household_Packet__c(after update)",
+    };
+    expect(readdirSync(join(base, "triggers")).filter((n) => n.endsWith(".trigger")).sort()).toEqual(Object.keys(triggers).map((n) => `${n}.trigger`).sort());
+    for (const [name, on] of Object.entries(triggers)) {
+      const text = readFileSync(join(base, `triggers/${name}.trigger`), "utf8");
+      expect(text, name).toContain(`trigger ${name} on ${on} {\n    PacketReviewEnds.`);
+      // A trigger only hands its records to the one class. It has no query, save or loop of its own.
+      expect(text, name).not.toMatch(/SELECT|Database\.|\bfor \(|\bupdate |\binsert /);
+    }
+    const ends = readFileSync(join(base, "classes/PacketReviewEnds.cls"), "utf8");
+    // The only thing it ever writes is Reviewed becoming Out of date, in one save.
+    expect(ends.match(/Database\.update/g)).toHaveLength(1);
+    expect(ends).not.toMatch(/Database\.(insert|delete|upsert)/);
+    expect(ends.match(/Status__c = :ApplicationPackets\.REVIEWED/g)).toHaveLength(2);
+    expect(ends).toContain("packet.Status__c = ApplicationPackets.OUT_OF_DATE;");
+    expect(ends).not.toContain("Status__c = ApplicationPackets.REVIEWED");
+  });
+
+  it("shows a packet and its lines on a page where only a correction can be typed", () => {
+    const layouts = join(root, "force-app/main/default/layouts");
+    const line = readFileSync(join(layouts, "Application_Packet_Line__c-Application Packet Line Layout.layout-meta.xml"), "utf8");
+    const editable = [...line.matchAll(/<behavior>Edit<\/behavior>\n\s+<field>(\w+)<\/field>/g)].map((m) => m[1]);
+    expect(editable.sort()).toEqual(["Corrected_Value__c", "Correction_Note__c"]);
+    const packet = readFileSync(join(layouts, "Application_Packet__c-Application Packet Layout.layout-meta.xml"), "utf8");
+    expect(packet).not.toContain("<behavior>Edit</behavior>");
+    expect(packet).toContain("<relatedList>Application_Packet_Line__c.Application_Packet__c</relatedList>");
+    // The link to the parent is the only field marked Required, which a master-detail field has to be.
+    for (const [text, parent] of [[line, "Application_Packet__c"], [packet, "Household_Packet__c"]])
+      expect([...text.matchAll(/<behavior>Required<\/behavior>\n\s+<field>(\w+)<\/field>/g)].map((m) => m[1])).toEqual([parent]);
+    const household = readFileSync(join(layouts, "Household_Packet__c-Household Packet Layout.layout-meta.xml"), "utf8");
+    expect(household).toContain("<relatedList>Application_Packet__c.Household_Packet__c</relatedList>");
+    expect(existsSync(join(root, "force-app/main/default/tabs/Application_Packet__c.tab-meta.xml"))).toBe(true);
+    expect(readFileSync(join(root, "force-app/main/default/permissionsets/Document_Review_Staff.permissionset-meta.xml"), "utf8")).toContain("<tab>Application_Packet__c</tab>\n        <visibility>Visible</visibility>");
+  });
+
   it("keeps the saved agent tests in step with the agent script", () => {
     const spec = readFileSync(join(root, "specs/Threshold_Document_Review-testSpec.yaml"), "utf8");
     const agent = readFileSync(join(root, "force-app/main/default/aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");

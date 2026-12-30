@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomTab xmlns="http://soap.sforce.com/2006/04/metadata">
+    <customObject>true</customObject>
+    <description>Application packets prepared for a person to review. Open one to see its lines and type a correction.</description>
+    <motif>Custom18: Form</motif>
+</CustomTab>

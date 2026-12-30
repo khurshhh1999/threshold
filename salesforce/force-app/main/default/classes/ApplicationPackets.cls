@@ -125,6 +125,8 @@ public with sharing class ApplicationPackets {
             line.Source_Field__c = sourceField;
             line.Source__c = clip(source);
             line.Needs_A_Person__c = false;
+            // Set to nothing on purpose. When this line is saved over a blank one, the old reason must not stay.
+            line.Needs_A_Person_Reason__c = null;
             lines.add(line);
         }
 
@@ -134,6 +136,11 @@ public with sharing class ApplicationPackets {
             line.Order__c = lines.size() + 1;
             line.Section__c = section;
             line.Label__c = clip(label);
+            // Set to nothing on purpose. When this line is saved over one that had a value, the old value and source must not stay.
+            line.Value__c = null;
+            line.Source_Document__c = null;
+            line.Source_Field__c = null;
+            line.Source__c = null;
             line.Source_Type__c = FROM_NOTHING;
             line.Needs_A_Person__c = true;
             line.Needs_A_Person_Reason__c = masked(reason).trim();

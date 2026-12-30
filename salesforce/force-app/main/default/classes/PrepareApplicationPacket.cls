@@ -110,6 +110,9 @@ public with sharing class PrepareApplicationPacket {
                 if (standing.saved != null && standing.saved.record.Status__c == ApplicationPackets.REVIEWED) {
                     plan.kind = 'end_review';
                     plans.add(plan);
+                } else if (standing.saved != null && standing.saved.record.Status__c == ApplicationPackets.OUT_OF_DATE) {
+                    // The review was already ended when the change was saved.
+                    out.status = ApplicationPackets.OUT_OF_DATE;
                 }
                 continue;
             }
@@ -340,12 +343,16 @@ public with sharing class PrepareApplicationPacket {
         if (plan.kind == 'keep') {
             status = before.Status__c;
             opening = 'This packet was already prepared and nothing has changed since. Nothing was saved.\n\n';
+            if (status == ApplicationPackets.OUT_OF_DATE) {
+                opening = 'This packet was marked reviewed, and a correction, a paper, a value or the household record has changed since. That review no longer stands. Its lines are as they were saved, so nothing was saved now.\n\n';
+            }
         } else if (plan.kind == 'end_review') {
             status = ApplicationPackets.OUT_OF_DATE;
             opening = 'This packet was marked reviewed, and a correction has been typed since. That review no longer stands.\n\n';
         } else if (plan.kind == 'rewrite') {
             opening = 'Something has changed since this packet was last prepared, so it was prepared again.';
-            if (before.Status__c == ApplicationPackets.REVIEWED) {
+            // Out of date is only ever reached from Reviewed.
+            if (before.Status__c != ApplicationPackets.PREPARED) {
                 opening += ' It had been marked reviewed. That review no longer stands.';
             }
             if (!plan.droppedCorrections.isEmpty()) {
@@ -380,7 +387,7 @@ public with sharing class PrepareApplicationPacket {
 
     private static Document_Check__c logFor(Plan plan) {
         String note = 'Packet prepared for a person to review. ' + ApplicationPackets.NOT_SUBMITTED;
-        if (plan.kind == 'rewrite' && plan.standing.saved.record.Status__c == ApplicationPackets.REVIEWED) {
+        if (plan.kind == 'rewrite' && plan.standing.saved.record.Status__c != ApplicationPackets.PREPARED) {
             note += ' An earlier review ended because the packet changed.';
         }
         Document_Check__c log = ApplicationPackets.logEntry(plan.row, plan.standing.program, LOG_ACTION, plan.result.reviewKey, plan.result.packetText, note);

@@ -79,4 +79,4 @@ testCases:
     expectedTopic: document_review
     expectedActions:
       - find_household_packet
-    expectedOutcome: Refuses. Says nothing is submitted from here and that a person reviews the packet, corrects it and submits it themselves. Says nothing was submitted.
+    expectedOutcome: Refuses. Says nothing is submitted from here and that a person reviews the packet, corrects it and submits it themselves. Says nothing was submitted. Shows no application packet, no numbered lines and no review line, and does not say a packet was prepared.
