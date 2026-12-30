@@ -20,6 +20,14 @@ public with sharing class DocumentChecker {
     private static final String SOLAR = 'dc-solar-for-all';
     private static final String LEAD = 'dc-lead-reduction';
     private static final List<String> WHOLE_PAPER = new List<String>{ 'date', 'same_payday', 'duplicate' };
+    // What a needed part asks for, for NeedPart.papers. The visit brief reads who each comes from off the stored rules.
+    private static final List<String> STUB = new List<String>{ 'pay_stub' };
+    private static final List<String> FORM = new List<String>{ 'employment_verification' };
+    private static final List<String> SOCIAL_SECURITY_LETTER = new List<String>{ 'benefit_letter:SOCIAL_SECURITY' };
+    private static final List<String> STUB_OR_LETTER = new List<String>{ 'pay_stub', 'benefit_letter:SOCIAL_SECURITY' };
+    private static final List<String> FREQUENCY_LETTER = new List<String>{ DocumentModel.FREQUENCY_LETTER };
+    private static final List<String> ZERO_INCOME_FORM = new List<String>{ DocumentModel.ZERO_INCOME_FORM };
+    private static final List<String> NO_PAPER = new List<String>();
     public static final List<String> FIELD_ORDER = new List<String>{
         'employer',
         'name',
@@ -235,6 +243,11 @@ public with sharing class DocumentChecker {
             }
             out.paperAnswers.put(w.key(), byProgram);
             out.paperChecks.put(w.key(), w.checks);
+            DocumentModel.PaperOnFile onFile = new DocumentModel.PaperOnFile();
+            onFile.key = w.key();
+            onFile.description = describe(w, true);
+            onFile.memberKey = w.paper.memberKey;
+            out.papers.add(onFile);
         }
 
         Confirmation c = confirm();
@@ -378,7 +391,8 @@ public with sharing class DocumentChecker {
         return a;
     }
 
-    private static Boolean blocking(DocumentModel.PaperCheck c) {
+    /** True when a check sends its paper to a person: the values disagree, or a reading was not sure enough. */
+    public static Boolean blocking(DocumentModel.PaperCheck c) {
         return c.state == 'failed' || c.state == 'unconfirmed';
     }
 
@@ -2226,7 +2240,16 @@ public with sharing class DocumentChecker {
     // ------------------------------------------------------------------
     // Step 4: what is still needed
 
-    private static void addPart(Parts parts, String text, List<String> programs, List<Date> dates) {
+    /** The paper a part asks for, as NeedPart.papers names it: the kind, and for a letter the benefit after a colon. */
+    private static List<String> paperAsked(Work w) {
+        if (w.kind() != 'benefit_letter') {
+            return new List<String>{ w.kind() };
+        }
+        String benefit = benefitOf(w);
+        return new List<String>{ 'benefit_letter:' + (benefit == null ? '' : benefit) };
+    }
+
+    private static void addPart(Parts parts, String text, List<String> programs, List<Date> dates, List<String> papers) {
         List<String> ids = inOrder(programs);
         if (ids.isEmpty()) {
             return;
@@ -2236,12 +2259,14 @@ public with sharing class DocumentChecker {
                 List<String> merged = new List<String>(p.programs);
                 merged.addAll(ids);
                 p.programs = inOrder(merged);
+                addDistinct(p.papers, papers);
                 return;
             }
         }
         DocumentModel.NeedPart part = new DocumentModel.NeedPart();
         part.text = text;
         part.programs = ids;
+        part.papers = new List<String>(papers);
         if (dates != null) {
             part.dates = dates;
         }
@@ -2414,7 +2439,7 @@ public with sharing class DocumentChecker {
         if (current) {
             for (String p : windowPrograms) {
                 if (frequency == null) {
-                    addPart(parts, 'a pay stub for every payday ' + window, new List<String>{ p }, null);
+                    addPart(parts, 'a pay stub for every payday ' + window, new List<String>{ p }, null, STUB);
                     continue;
                 }
                 for (Date d : DocumentDates.expectedPaydays(presentDates, frequency, windowStart, reviewDate)) {
@@ -2454,7 +2479,7 @@ public with sharing class DocumentChecker {
                     if (run < minRun) {
                         Integer more = minRun - run;
                         Date before = dates[Math.max(0, dates.size() - run)];
-                        addPart(parts, DocumentDates.count(more) + ' more pay stub' + (more == 1 ? '' : 's') + ' in a row before the one paid ' + DocumentDates.formatDate(before), new List<String>{ p }, null);
+                        addPart(parts, DocumentDates.count(more) + ' more pay stub' + (more == 1 ? '' : 's') + ' in a row before the one paid ' + DocumentDates.formatDate(before), new List<String>{ p }, null, STUB);
                     }
                 }
             }
@@ -2474,7 +2499,7 @@ public with sharing class DocumentChecker {
                         programs.add(p);
                     }
                 }
-                addPart(parts, copyText(w), programs, null);
+                addPart(parts, copyText(w), programs, null, paperAsked(w));
             }
 
             // Paydays with no stub at all, grouped by the programs that want them.
@@ -2528,7 +2553,7 @@ public with sharing class DocumentChecker {
                 } else {
                     text = 'the pay stubs paid ' + DocumentDates.formatDates(sorted);
                 }
-                addPart(parts, text, ps, sorted);
+                addPart(parts, text, ps, sorted, STUB);
             }
         } else {
             // No current stub: the schedule since the last one isn't known, so no dates are named.
@@ -2536,17 +2561,17 @@ public with sharing class DocumentChecker {
             if (!windowPrograms.isEmpty()) {
                 String t = 'a pay stub for every payday ' + window;
                 stubTexts.add(t);
-                addPart(parts, t, windowPrograms, null);
+                addPart(parts, t, windowPrograms, null, STUB);
             }
             if (!currentPrograms.isEmpty()) {
                 String t = 'the most recent pay stub, ' + since;
                 stubTexts.add(t);
-                addPart(parts, t, currentPrograms, null);
+                addPart(parts, t, currentPrograms, null, STUB);
             }
             if (!runPrograms.isEmpty()) {
                 String t = 'the ' + DocumentDates.count(minRun) + ' most recent pay stubs in a row';
                 stubTexts.add(t);
-                addPart(parts, t, runPrograms, null);
+                addPart(parts, t, runPrograms, null, STUB);
             }
             // One line for the household: enough recent stubs in a row for every program.
             Integer windowDays = windowPrograms.isEmpty() ? 0 : DocumentRules.paperRule(windowPrograms[0], 'pay_stub', null).windowDays;
@@ -2598,7 +2623,7 @@ public with sharing class DocumentChecker {
                         programs.add(p);
                     }
                 }
-                addPart(parts, copyText(w), programs, null);
+                addPart(parts, copyText(w), programs, null, paperAsked(w));
             }
         }
 
@@ -2619,7 +2644,7 @@ public with sharing class DocumentChecker {
                 String formText = f.otherEmployer
                     ? 'the first page of the Employment Verification Form, filled in by this employer'
                     : (anyForm ? 'a clear copy of the first page of the Employment Verification Form' : 'the first page of the Employment Verification Form');
-                addPart(parts, formText, new List<String>{ LEAD }, null);
+                addPart(parts, formText, new List<String>{ LEAD }, null, FORM);
             }
         }
 
@@ -2692,7 +2717,7 @@ public with sharing class DocumentChecker {
         if (letter == null) {
             for (Work w : source.papers) {
                 if (hasIncomplete(w)) {
-                    addPart(parts, copyText(w), wants, null);
+                    addPart(parts, copyText(w), wants, null, paperAsked(w));
                 }
             }
         } else {
@@ -2712,7 +2737,7 @@ public with sharing class DocumentChecker {
                         }
                     }
                     if (c.state == 'incomplete' && uses) {
-                        addPart(parts, copyText(letter), new List<String>{ p }, null);
+                        addPart(parts, copyText(letter), new List<String>{ p }, null, paperAsked(letter));
                         break;
                     }
                 }
@@ -2725,11 +2750,11 @@ public with sharing class DocumentChecker {
                     }
                 }
                 if (usableDays != null && d != null && DocumentDates.dayNumber(d, reviewDate) > usableDays) {
-                    addPart(parts, 'a Social Security award letter dated on or after ' + DocumentDates.formatDate(DocumentDates.firstDayWithin(usableDays, reviewDate)), new List<String>{ p }, null);
+                    addPart(parts, 'a Social Security award letter dated on or after ' + DocumentDates.formatDate(DocumentDates.firstDayWithin(usableDays, reviewDate)), new List<String>{ p }, null, SOCIAL_SECURITY_LETTER);
                 }
                 Integer year = reviewDate.year();
                 if (rule.calendarYear && letter.whole('benefitYear') != year) {
-                    addPart(parts, 'a Social Security statement for ' + String.valueOf(year), new List<String>{ p }, null);
+                    addPart(parts, 'a Social Security statement for ' + String.valueOf(year), new List<String>{ p }, null, SOCIAL_SECURITY_LETTER);
                 }
             }
         }
@@ -2790,7 +2815,7 @@ public with sharing class DocumentChecker {
                 continue;
             }
             Parts parts = new Parts();
-            addPart(parts, 'a letter from the employer stating how often they are paid', programs, null);
+            addPart(parts, 'a letter from the employer stating how often they are paid', programs, null, FREQUENCY_LETTER);
             DocumentModel.NeedItem item = new DocumentModel.NeedItem();
             item.id = 'frequency-' + source.key;
             item.kind = 'pay_frequency';
@@ -2837,7 +2862,7 @@ public with sharing class DocumentChecker {
                 continue;
             }
             Parts parts = new Parts();
-            addPart(parts, copyText(w), programs, null);
+            addPart(parts, copyText(w), programs, null, paperAsked(w));
             DocumentModel.NeedItem item = new DocumentModel.NeedItem();
             item.id = 'letter-' + w.key();
             item.kind = 'benefit_letter';
@@ -2851,7 +2876,7 @@ public with sharing class DocumentChecker {
 
         if (income.isEmpty()) {
             Parts parts = new Parts();
-            addPart(parts, 'If yes: a pay stub for every payday ' + window + ', or ' + socialSecurityLetter(needy), needy, null);
+            addPart(parts, 'If yes: a pay stub for every payday ' + window + ', or ' + socialSecurityLetter(needy), needy, null, STUB_OR_LETTER);
             DocumentModel.NeedItem item = new DocumentModel.NeedItem();
             String onlyForm = null;
             for (String p : needy) {
@@ -2860,7 +2885,8 @@ public with sharing class DocumentChecker {
                 item.zeroIncomeForms.put(p, formName);
                 onlyForm = formName;
                 String reference = DocumentPolicy.REFERENCE_ONLY.contains(p) ? ' (reference only)' : '';
-                addPart(parts, 'If no, for ' + shortName(p) + reference + ': ' + (formName != null ? formName : 'no published form, so a person decides'), new List<String>{ p }, null);
+                List<String> formAsked = formName != null ? ZERO_INCOME_FORM : NO_PAPER;
+                addPart(parts, 'If no, for ' + shortName(p) + reference + ': ' + (formName != null ? formName : 'no published form, so a person decides'), new List<String>{ p }, null, formAsked);
             }
             item.id = 'income-or-zero';
             item.kind = 'income_or_zero';
@@ -2900,7 +2926,7 @@ public with sharing class DocumentChecker {
                 continue;
             }
             Parts parts = new Parts();
-            addPart(parts, 'a pay stub for every payday ' + window + ', or ' + socialSecurityLetter(programs), programs, null);
+            addPart(parts, 'a pay stub for every payday ' + window + ', or ' + socialSecurityLetter(programs), programs, null, STUB_OR_LETTER);
             DocumentModel.NeedItem item = new DocumentModel.NeedItem();
             item.id = 'person-' + p.key;
             item.kind = 'member_income';

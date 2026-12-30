@@ -1,6 +1,6 @@
 # Spec: parts not built, and how the review date works
 
-**Status: sections 1 to 3 are described only and not built. Sections 4 and 5
+**Status: sections 1 to 3 are described only and not built. Sections 4 to 6
 are built, deployed to a Developer Edition org and tried on 30 Dec 2026. The
 README has the results.**
 
@@ -174,3 +174,32 @@ template returns, 16,000 for the saved facts and marked text.
 - Should the log record that the approver reads the language? Today it only
   keeps who approved, the version and the words.
 - Is the model the template uses acceptable? It is set in Prompt Builder.
+
+## 6. The visit brief
+
+What a brief holds and what it can't promise are in the README. This is why it
+is built this way.
+
+| Choice | Reason |
+|---|---|
+| The visit date is the checker's date for the brief | One date for every window, age and year. A second set of date rules would drift from the first |
+| Nothing is saved, not even the visit date | A brief is a look ahead. Saving the date would change the household's answers and end approvals |
+| A visit date before today is refused, a default in the past is not | A person who types a past date has probably mistyped. The saved review date is a fact, so it is used and the brief says it is in the past |
+| Who a paper comes from is a field on the rule | It is data a person can read, correct and cite. Left to the model it would be a guess |
+| One value for each rule, blank when the rule covers letters from several agencies | A wrong agency on a page a worker carries is worse than "source not recorded" |
+| The checker tags each needed part with the paper it asks for | The brief then looks the rule up. It never works out from the wording which paper a sentence means |
+| "What counts" is the rule's stored reason, and the dates are the checker's lines | Neither is model text |
+| Confirm in person reads the checker's own held checks | The same test, `DocumentChecker.blocking`, that sends a paper to a person. Nothing is worked out a second time |
+| Apex returns the brief as one text, and the script keeps it | In Part 2 the model skipped actions and made text up. A whole text shown word for word leaves it the least room, and follow-up questions are answered from the kept copy |
+| The model chooses to run the action, and passes the date | Measured first, as the README records. The script does not read dates out of a person's words |
+| Addresses are left out | The worker can see the record. The chat model does not need both addresses |
+
+### Open choices for the organisation
+
+- Should a rule hold a source for each benefit, so SNAP, TANF and LIHEAP letters
+  can name an agency once someone has confirmed it?
+- Should a brief be saved, or printed from a screen no model writes? Today it
+  exists only in the conversation.
+- Should "Ask a person" answers that are staff decisions be listed apart from
+  things to confirm with the household?
+- Is there a latest visit date that makes sense?

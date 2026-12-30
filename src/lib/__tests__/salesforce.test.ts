@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { documentCases } from "../documents/cases";
-import { documentRules, rulesVersion } from "../documents/rules";
+import { documentRules, frequencyLetter, paperSources, rulesVersion } from "../documents/rules";
 import { generateFiles, repoRoot, ruleDir, rulePrefix, samples } from "../../../scripts/salesforce/generate";
 
 const files = generateFiles();
@@ -45,6 +45,38 @@ describe("Salesforce files built from the website's rules and cases", () => {
       for (const [, value] of content.matchAll(/<value xsi:type="xsd:string">([^<]*)<\/value>/g))
         expect(value.length, `${path}: ${value.slice(0, 40)}`).toBeLessThanOrEqual(255);
     }
+  });
+});
+
+describe("Who each paper comes from", () => {
+  it("is one of the stored sources, with a note of where it was taken from", () => {
+    for (const rule of [...documentRules, { id: "frequency letter", ...frequencyLetter }]) {
+      expect(rule.comesFrom === undefined, `${rule.id}: source and note go together`).toBe(rule.comesFromNote === undefined);
+      if (rule.comesFrom) expect(Object.keys(paperSources), rule.id).toContain(rule.comesFrom);
+    }
+  });
+
+  it("is left blank where nothing recorded says, and for rules about no paper", () => {
+    const blank = documentRules.filter((r) => !r.comesFrom).map((r) => r.id);
+    expect(blank).toEqual([
+      "liheap-period",
+      "liheap-categorical",
+      "liheap-own-letter",
+      "dcseu-benefit-letter",
+      "solar-benefit-letter",
+      "lead-award-letter",
+      "lead-benefit-letter",
+    ]);
+  });
+
+  it("is the same for one kind of paper in every program", () => {
+    const byPaper = new Map<string, Set<string>>();
+    for (const rule of documentRules) {
+      if (rule.role !== "paper" || !rule.comesFrom) continue;
+      const key = rule.paper === "benefit_letter" ? `${rule.paper}:${rule.benefits?.join(",")}` : rule.paper;
+      byPaper.set(key, (byPaper.get(key) ?? new Set()).add(rule.comesFrom));
+    }
+    for (const [paper, from] of byPaper) expect([...from], paper).toHaveLength(1);
   });
 });
 
@@ -163,6 +195,32 @@ describe("Salesforce project text", () => {
     expect(instructions.indexOf("run @actions.generate_request_rewrite")).toBeLessThan(instructions.indexOf("| You work only"));
     expect(binding("generate_request_rewrite")).toContain('available when @variables.packet_id != "" and @variables.message_read != @variables.rewrite_message');
     expect(binding("find_household_packet")).toContain('set @variables.message_read = ""');
+  });
+
+  it("prepares a visit brief without saving anything, for the household the script found", () => {
+    const base = join(root, "force-app/main/default");
+    const agent = readFileSync(join(base, "aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    const binding = (name: string) => agent.slice(agent.indexOf(`\n         ${name}: @actions.`)).split("\n\n")[0];
+    // The model may give a date. It never gives the household: that comes from the lookup.
+    expect(binding("prepare_visit_brief")).toContain("with packetId = @variables.packet_id");
+    expect(binding("prepare_visit_brief")).toContain("with visitDate = ...");
+    // The brief is kept as Apex wrote it, so follow-up questions are answered from it, and dropped with the household.
+    expect(binding("prepare_visit_brief")).toContain("set @variables.visit_brief = @outputs.brief");
+    expect(binding("find_household_packet")).toContain('set @variables.visit_brief = ""');
+    expect(agent).toContain('label: "Prepare Visit Brief"\n         require_user_confirmation: False');
+    // Read only: neither class saves, deletes or holds a record, and the check is not asked to hold one.
+    for (const name of ["PrepareVisitBrief", "DocumentVisitBriefs"]) {
+      const code = readFileSync(join(base, `classes/${name}.cls`), "utf8");
+      expect(/\b(insert|update|upsert|delete|merge)\s|Database\.|FOR UPDATE/i.test(code), name).toBe(false);
+    }
+    expect(readFileSync(join(base, "classes/PrepareVisitBrief.cls"), "utf8")).toContain(
+      "DocumentService.checkRows(rawIds, new SampleDocumentReader(), false, visitDates)",
+    );
+    // Who a paper comes from is read from the rules, with one fixed fallback and no other wording.
+    const briefs = readFileSync(join(base, "classes/DocumentVisitBriefs.cls"), "utf8");
+    expect(briefs).toContain("DocumentPolicy.PAPER_SOURCES.get(key)");
+    expect(briefs).toContain("SOURCE_NOT_RECORDED = 'source not recorded'");
+    expect(briefs).not.toMatch(/'the (employer|landlord|utility|household itself|Social Security Administration)/);
   });
 
   it("asks the platform to confirm before a date or an approval is saved", () => {

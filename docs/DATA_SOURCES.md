@@ -35,6 +35,8 @@ Read again on December 28, 2026 for the January questions, from the text of the 
 | Lead income and asset documentation guide, page 1 | "W-2 forms for the past two years (only if with same employer)" | W-2s for Lead. It does not mention January |
 | [IRS General Instructions for Forms W-2 and W-3 (2026)](https://www.irs.gov/instructions/iw2w3), "Furnishing Copies B, C, and 2 to employees" | Employers generally must give employees the 2026 W-2 by February 1, 2027 | Why last year's W-2 may be missing in January. Only the part of the page with the deadline was read |
 
+Who each paper comes from (the employer, the Social Security Administration or the household itself) is kept beside each rule as `comesFrom`, with a note of where it was taken from. Most are Threshold's own reading of what the paper is, not a quote from a program. Letters for SNAP, TANF, SSI and LIHEAP are left blank. Only the Salesforce visit brief shows this.
+
 Where a program's documents do not mention a paper, the app says "Ask a person", not "refused". Threshold's own working assumptions, such as the sample households' review date, what happens to W-2s in January and how paydays are counted, are labelled as assumptions on the Programs & rules page.
 
 ## Income limits and benefits in the eligibility engine
