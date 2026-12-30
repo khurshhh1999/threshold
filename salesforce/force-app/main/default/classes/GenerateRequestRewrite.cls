@@ -2,6 +2,34 @@
 public with sharing class GenerateRequestRewrite {
     public static final Integer MAX_PACKETS = 1;
     public static final Integer MAX_ATTEMPTS = 3;
+    public static final Integer RETRY_WINDOW_MS = 10000;
+    // Only this service call is replaced in unit tests. All surrounding logic runs.
+    public virtual class DocumentPromptWriter {
+        public virtual ConnectApi.EinsteinPromptTemplateGenerationsRepresentation generate(ConnectApi.EinsteinPromptTemplateGenerationsInput request) {
+            return ConnectApi.EinsteinLLM.generateMessagesForPromptTemplate('Threshold_Request_Rewrite', request);
+        }
+    }
+    private static ConnectApi.EinsteinPromptTemplateGenerationsInput promptRequest(String facts, String version) {
+        ConnectApi.WrappedValue lockedInput = new ConnectApi.WrappedValue();
+        lockedInput.value = facts;
+        ConnectApi.WrappedValue versionInput = new ConnectApi.WrappedValue();
+        versionInput.value = version;
+        ConnectApi.EinsteinPromptTemplateGenerationsInput request = new ConnectApi.EinsteinPromptTemplateGenerationsInput();
+        request.inputParams = new Map<String, ConnectApi.WrappedValue>{
+            'Input:Locked_Facts' => lockedInput,
+            'Input:Version' => versionInput
+        };
+        request.isPreview = false;
+        request.additionalConfig = new ConnectApi.EinsteinLlmAdditionalConfigInput();
+        request.additionalConfig.applicationName = 'PromptBuilderPreview';
+        return request;
+    }
+    private static String firstText(ConnectApi.EinsteinPromptTemplateGenerationsRepresentation response) {
+        if (response == null || response.generations == null || response.generations.isEmpty()) {
+            return null;
+        }
+        return response.generations[0].text;
+    }
     public static final String TOO_MANY = 'Ask again with one packet at a time. No rewrite was made for this position.';
     public static final String NO_TEMPLATE_PERMISSION = 'You do not have permission to run prompt templates. Ask an administrator for Prompt Template User. Nothing was saved. You can use the original template.';
     @TestVisible private static DocumentPromptWriter writer = new DocumentPromptWriter();
@@ -16,12 +44,16 @@ public with sharing class GenerateRequestRewrite {
         @InvocableVariable public String reviewText;
         @InvocableVariable public String requestKey;
         @InvocableVariable public String approvalLine;
+        @InvocableVariable public Integer generationCount;
+        @InvocableVariable public String checkFailures;
     }
     private static Output empty() {
         Output output = new Output();
         output.ok = false;
         output.requestKey = '';
         output.approvalLine = '';
+        output.generationCount = 0;
+        output.checkFailures = '';
         return output;
     }
     private static Boolean canRunTemplate() {
@@ -86,11 +118,13 @@ public with sharing class GenerateRequestRewrite {
             Long started = DateTime.now().getTime();
             for (Integer attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
                 // Do not start another slow call. This is a retry guard, not a service timeout.
-                if (attempt > 0 && DateTime.now().getTime() - started > 30000) {
+                if (attempt > 0 && DateTime.now().getTime() - started > RETRY_WINDOW_MS) {
                     break;
                 }
                 try {
-                    candidate = writer.generate(DocumentRewrites.promptFacts(content, failure), input.version);
+                    ConnectApi.EinsteinPromptTemplateGenerationsInput request = promptRequest(DocumentRewrites.promptFacts(content, failure), input.version);
+                    output.generationCount++;
+                    candidate = firstText(writer.generate(request));
                 } catch (Exception e) {
                     output.errorMessage = 'The writing service is unavailable, over its limit, or refused access. Nothing was saved. You can use the original template.';
                     return outputs;
@@ -103,6 +137,7 @@ public with sharing class GenerateRequestRewrite {
                 if (failure == null) {
                     break;
                 }
+                output.checkFailures += 'Attempt ' + output.generationCount + ': ' + failure + '\n';
             }
             if (failure != null) {
                 output.errorMessage = 'No version passed the check. ' + failure + ' Nothing was saved. You can use the original template. Every locked fact is required.';

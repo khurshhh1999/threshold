@@ -230,6 +230,13 @@ subagent document_review:
             approvalLine: string
                description: "Line for the script to compare with the person's own input"
                filter_from_agent: True
+            generationCount: object
+               description: "Number of writing-template calls made by this action"
+               complex_data_type_name: "lightning__integerType"
+               filter_from_agent: True
+            checkFailures: string
+               description: "Check failures before a passing attempt, for verification only"
+               filter_from_agent: True
          target: "apex://GenerateRequestRewrite"
 
       set_reply_by:
