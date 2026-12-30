@@ -281,6 +281,69 @@ private class DocumentRewriteCheckTest {
     }
 
     // ------------------------------------------------------------------
+    // One change to the plain text, one test each
+
+    @IsTest
+    static void missingDateFails() {
+        refuses(facts('0058', 'plain'), plain().replace('16 Nov 2026', ''), 'missing date');
+    }
+
+    @IsTest
+    static void changedCountFails() {
+        refuses(facts('0058', 'plain'), plain().replace('three', 'two'), 'changed count');
+    }
+
+    @IsTest
+    static void swappedEmployerFails() {
+        refuses(facts('0058', 'plain'), plain().replace('Quillfeather Bakery', 'Larkspur Linen Service'), 'employer');
+    }
+
+    @IsTest
+    static void unlockedPaperFails() {
+        refuses(facts('0058', 'plain'), plain() + ' Bring a bank statement.', 'paper');
+    }
+
+    @IsTest
+    static void leadOnlyPaperFails() {
+        refuses(facts('0058', 'plain'), plain() + ' Bring the Employment Verification Form.', 'Lead');
+    }
+
+    @IsTest
+    static void addedYearFails() {
+        refuses(facts('0058', 'plain'), plain() + ' In 2027.', 'year');
+    }
+
+    @IsTest
+    static void addedAmountFails() {
+        refuses(facts('0058', 'plain'), plain() + ' Bring 20 dollars.', 'amount');
+    }
+
+    @IsTest
+    static void addedLinkFails() {
+        refuses(facts('0058', 'plain'), plain() + ' Visit https://example.org.', 'link');
+    }
+
+    @IsTest
+    static void addedPromiseFails() {
+        refuses(facts('0058', 'plain'), plain() + ' You will be approved.', 'promise');
+    }
+
+    @IsTest
+    static void addedPhoneFails() {
+        refuses(facts('0058', 'plain'), plain() + ' Call 202-555-0142.', 'phone');
+    }
+
+    @IsTest
+    static void repeatedMarkerFails() {
+        refuses(facts('0058', 'plain'), plain() + '\n' + plain(), 'repeated marker');
+    }
+
+    @IsTest
+    static void unknownMarkerFails() {
+        refuses(facts('0058', 'plain'), plain() + '\n[extra] Bring papers.', 'unknown marker');
+    }
+
+    // ------------------------------------------------------------------
     // Refused: something added
 
     @IsTest

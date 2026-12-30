@@ -419,8 +419,8 @@ the original template. Neither of our sets lets anyone edit these fields by hand
 
 ## What was run on 30 Dec 2026
 
-The last real deploy ran 121 Apex tests with 0 failures and no coverage
-warnings (`numTestsRun: 121`, `numFailures: 0`). Agent version 12 was validated,
+The last real deploy ran 133 Apex tests with 0 failures and no coverage
+warnings (`numTestsRun: 133`, `numFailures: 0`). Agent version 12 was validated,
 published and activated, and the samples were reloaded afterwards, so nothing
 is left approved. The website's 485 tests, lint, type check and build passed.
 `cases.ts` is unchanged, and the 240 made-up households are identical to `main`.
