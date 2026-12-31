@@ -75,7 +75,8 @@ org's own, and `.forceignore` keeps it out of a later retrieve as well. A
 deploy does not remove anything from it either. To list a household's
 application packets on its page, add the related list by hand: Setup, Object
 Manager, Household Packet, Page Layouts, open the layout your staff use,
-Related Lists, drag Application Packets onto the page and save. This step is
+Related Lists, drag Application Packets onto the page, choose Program Name
+and Status as its columns, and save. This step is
 optional. The Application Packets tab reaches the same records without it.
 In `practice` the related list is on the page from an earlier deploy and was
 left there.
@@ -288,15 +289,26 @@ status Prepared and one log entry. Then try:
   If the packet was Reviewed, saving the correction sets it to Out of date.
   The deploy includes the pages for this. Open the Application Packets tab,
   which the Staff permission set shows (find it in the App Launcher), open a
-  packet, and open a line from its Lines list. On the line, only Corrected
-  Value and Correction Note can be typed in. The deploy replaces the two page
+  packet, and open a line from its Lines list. For a reviewer who is not an
+  admin, only Corrected Value and Correction Note can be typed in, because
+  the Approvers permission set gives edit on those two fields and no others.
+  The page layout marks the rest read only, but that is not a control: a
+  System Administrator can edit every field on both pages. A line edited,
+  added or deleted by hand sets a Reviewed packet to Out of date in the same
+  save, and a status typed in as Reviewed is shown as Out of date. The packet
+  page shows Program Name, the plain name worked out from the program key.
+  The deploy replaces the two page
   layouts named `Application Packet Layout` and `Application Packet Line
   Layout`, so check them first if you have changed them by hand. It leaves
   the Household Packet page alone. Section 3 has the step that adds the list
   of application packets to it.
-  In `practice` the pages were deployed and read back, but nobody opened them
-  in a browser: corrections there were typed by the Apex tests, as a
-  restricted reviewer, and by a script.
+  In `practice` the pages were opened in a browser as the admin, and a
+  correction typed on a line of a Reviewed packet set it to Out of date.
+  They were not opened as a reviewer who is not an admin: the Apex tests,
+  which run as one, are the evidence there. The layouts also ask for fewer
+  buttons (only Edit in the header, and no New on the list of lines). That
+  and Program Name were deployed after the pages were opened and have not
+  been looked at.
 
 Loading the samples again removes the packets saved on them.
 

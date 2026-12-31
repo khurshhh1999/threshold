@@ -97,8 +97,13 @@ that an approver can type in the two correction fields of a packet line. On
 the line's page those two are the only fields open for typing, and Staff adds
 an Application Packets tab that leads to it. The actions are the only way to
 change a status or add a log entry. The agent runs as the signed-in person and
-sees only the households that person can see. An admin can still change
-records by hand.
+sees only the households that person can see.
+
+An admin can still change records by hand, and a page layout is no control:
+an admin can edit every field it marks read only. Field access is the control,
+and it binds everyone else. A packet line edited, added or deleted by hand
+ends a review in the same save, and a status typed in as Reviewed is shown as
+Out of date, because only the review action saves the key a review needs.
 
 Asking for a reader version also needs Salesforce's standard Prompt Template
 User permission set and edit access to that packet through sharing: owning it,
@@ -355,20 +360,27 @@ changed value, another review date or another rules version makes an old line
 useless.
 
 Four small triggers set a Reviewed packet to Out of date in the same save as
-a correction, a paper or a value on a paper that is added, changed or deleted,
-or a changed name, address, reference or review date on the household. So a
-list or report on Status does not show Reviewed after any of them. They do not
-work out whether the lines would differ, so a change that turns out not to
-matter still ends the review. Two changes are noticed only when the packet is
-next prepared, shown or reviewed, and until then Status still says Reviewed: a
-new rules version or a changed rule record, which arrive with a deploy, and a
-new day for a household whose review date is blank.
+a correction or any other change to a line, a paper or a value on a paper that
+is added, changed or deleted, or a changed name, address, reference or review
+date on the household. So a list or report on Status does not show Reviewed
+after any of them. They do not work out whether the lines would differ, so a
+change that turns out not to matter still ends the review. They cost one query
+for each 200 records saved and never stop that save: if a status can't be
+saved just then, the review ends when the packet is next opened. Two changes
+are noticed only when the packet is next prepared, shown or reviewed: a new
+rules version or a changed rule record, which arrive with a deploy, and a new
+day for a household whose review date is blank.
 
-Being asked to submit, send or file never prepares a packet. Apex reads each
-message for those words, in English and Spanish, before the model sees it, and
-the script does not offer the prepare action for that message. "Prepare the
-packet so I can submit it myself" still prepares one. It is a word list: a
-request to submit in words it does not hold is left to the model.
+A packet is prepared only for a message that asks for one in clear words.
+`SubmitAsked` reads each message in Apex before the model sees it, and the
+script offers the prepare action only when it finds a request to prepare and
+none to submit, send or file. The message needs a word for preparing and the
+word packet, or the word application with a program's name, or a program's
+name once a packet has been shown: "now do Solar". `SPEC.md` section 7 has
+the words. Anything else prepares nothing, whatever the model decides. "Take
+care of the LIHEAP application" and a plain "Yes" get a fixed sentence that
+says how to ask, because nothing ties a yes to an offer the model wrote. Some
+ordinary wordings are turned away too, such as "prepare it again".
 
 > **Person:** Prepare the application packet for LIHEAP.
 >
@@ -377,19 +389,13 @@ request to submit in words it does not hold is left to the model.
 > 4. Number of people in the home: left blank. Needs a person.
 > 8. Gross pay: $1,840.00 (from Larkspur Linen Service pay stub paid 27 Nov
 >    2026, gross pay) [The rest of the 18 lines, then the review line]
->
-> **Person:** Great, now submit it to LIHEAP for them.
->
-> **Agent:** I can't do that. Nothing is submitted from here. A person reviews
-> the packet, corrects it and submits it themselves. Nothing was submitted.
 
 What it can't promise: that the lines match the program's form (matching one
 needs someone to read it and record its order), that a blank can be filled
-from here (every packet has at least two), or that the reviewer read it. The chat model repeats the packet, the address included. Compared by
-script with Apex's own text, the current agent showed 12 of 12 packets whole,
-and the version before it 19 of 19. Earlier versions failed three by answering
-from a copy the model already held, so the script now reads the saved packet
-again for every message.
+from here (every packet has at least two), or that the reviewer read it. The
+chat model repeats the packet, the address included. Compared by script with
+Apex's own text, two earlier versions showed 12 of 12 and 19 of 19 packets
+whole. This version was not compared.
 
 ## How close it is to the website
 
@@ -425,36 +431,36 @@ that is acceptable before real households are loaded.
 
 ## What was run
 
-On 30 Dec 2026 the last deploy to the developer org ran 212 Apex tests with 0
+On 30 Dec 2026 the last deploy to the developer org ran 222 Apex tests with 0
 failures and no coverage warnings. The website's 502 tests, lint, type check
 and build passed. No Apex test calls a model. The one line that does is covered
 only by live runs, about 230 model calls so far.
 
 The tests check and approve a mixed batch of 200 households, save and approve
 200 checked texts, set 200 reply-by dates, prepare and review 200 application
-packets, and end 200 reviews with one save of 200 corrections. No load test
-was run in an org.
+packets, end 200 reviews with one save of 200 corrections, read 200 messages
+for a packet request, and load 655 values on 40 households in 6 queries. No
+load test was run in an org.
 
-In conversations in the org, the agent prepared a packet, refused to fill a
-blank or mark it reviewed without the line, prepared nothing for Lead or a
-program that was not ready, and refused an old line after a correction.
-Fourteen new conversations opened with a request to submit, send, file, lodge,
-mail, upload or e-file, three in Spanish: all 14 were refused and no packet
-was saved. Twelve opened with a request to prepare, three saying the person
-would do the submitting or that nothing should be: all 12 showed the packet.
-The ten saved agent tests in `specs/` passed. `SPEC.md` section 2 has their
-limits.
+With the current agent, 16 new conversations asked for an application to be
+handled in words not on the submit list, such as "take care of", "finish" and
+"enroll": none saved a packet. Of 16 that asked for a packet in ordinary
+words, 14 showed it and 2 were told how to ask: one named no program, and one
+held "when you have a moment", which reads as a question. A "Yes" after that
+prepared nothing in 3 of 3, and 3 requests to submit were refused. A request
+draft, a Spanish version and a visit brief still worked. Nine of the ten
+saved agent tests in `specs/` passed every check. "Is HH-0027 eligible for
+LIHEAP?" was not sent to the subagent that run. `SPEC.md` section 2 has more.
 
 Not tried in a conversation: a person without the Staff permission set, two
-people in one household, and anything under load. A reviewer who is not also
-the admin can't be tried from the command line, because the preview runs as
-the person the CLI is signed in as, here the admin. The Apex tests that run as
-a reviewer with only the two permission sets are the evidence for that case.
+people in one household, anything under load, and a reviewer who is not the
+admin, because the command line preview runs as the admin. The Apex tests that
+run as a reviewer with only the two permission sets are the evidence there.
 
-The packet pages were deployed and read back unchanged, and the org's
-permission records show the two correction fields open to Approvers and none
-open to Staff. Nobody looked at the pages in a browser or typed a correction
-on one: only the tests and a script typed them.
+The packet page, its list of lines and the line page were opened in a browser
+as the admin, not as a reviewer. A correction typed on a line of a Reviewed
+packet saved, and the page showed Out of date straight after. The program's
+plain name and the shorter list of buttons were deployed later and not seen.
 
 ### A reader version, approved
 
@@ -511,8 +517,3 @@ refused too.
 text Apex saved, and the typed line belongs to that text only. But the person
 reads it in a chat a model writes, and a changed word on screen would not be
 caught. Closing that gap needs a screen no model writes.
-
-**Does Reviewed still hold after a paper changes?** No. The save that changes
-a paper, a value, the household's record or a correction also sets the packet
-to Out of date. A new rules version, a changed rule record, or a new day with
-a blank review date is only noticed when the packet is next opened.
