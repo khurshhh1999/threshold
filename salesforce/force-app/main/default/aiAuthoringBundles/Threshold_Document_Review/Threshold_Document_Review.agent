@@ -54,8 +54,10 @@ variables:
       description: "The caseworker's message that the saved packet was last read again for."
    submit_asked: mutable string = "no"
       description: "yes when the caseworker's last message asks to submit, send or file something. Read from their words by Apex, not by the model."
+   prepare_asked: mutable string = "no"
+      description: "yes when the caseworker's last message clearly asks for an application packet to be prepared. Read from their words by Apex, not by the model."
    submit_message: mutable string = ""
-      description: "The message that submit_asked was read from."
+      description: "The message that submit_asked and prepare_asked were read from."
 
 system:
    messages:
@@ -92,13 +94,16 @@ subagent document_review:
          # These steps are run by the script, so they do not depend on the model.
          # After a "Yes" to the platform's question there is no message to read, so the last one read still counts.
 
-         # Every new message is read for a request to submit, send or file, before a household is even found.
-         # While the answer is yes, the action that prepares a packet is not offered, so that message can never save one.
+         # Every new message is read by Apex for two things, before a household is even found: a request to submit,
+         # send or file, and a clear request to prepare an application packet. The action that prepares a packet is
+         # offered only when the second is yes and the first is not, so no other message can save one.
          # Left to the model, "Submit the LIHEAP application" prepared a packet first and refused afterwards.
          if @system_variables.user_input is not None and @system_variables.user_input != "" and @system_variables.user_input != @variables.submit_message:
             run @actions.read_submit_asked
                with personWords = @system_variables.user_input
+               with packetProgram = @variables.packet_program
                set @variables.submit_asked = @outputs.submit
+               set @variables.prepare_asked = @outputs.prepare
             set @variables.submit_message = @system_variables.user_input
 
          if @variables.packet_id != "" and @system_variables.user_input is not None and @system_variables.user_input != "" and @system_variables.user_input != @variables.message_read:
@@ -159,12 +164,15 @@ subagent document_review:
            13. If the message has nothing to do with household papers, say you can only help with those.
            14. When asked for a visit brief, or what to take to or check at a visit, run {!@actions.prepare_visit_brief}. Give visitDate only when the caseworker named a day, written as YYYY-MM-DD. Never choose a date yourself: when none is named, leave visitDate blank and the action uses the household's review date. A different visit date needs a new run. Then show the whole of brief, word for word, from its first line, which starts "Visit brief for", to its last, with every line under each item. Its second line says which date was used and why: never leave it out, reword it or put an introduction of your own in its place. Do not summarise the brief, reorder it, merge its lines or add to it. If ok is False, report errorMessage and show no brief.
            15. Answer questions about a visit brief only from its own lines. If the brief does not say, tell the caseworker it does not say. Never say who a paper comes from unless the brief names it: "source not recorded" means nobody has recorded it, so do not guess. Never say whether a household qualifies. If asked to add, drop or change anything in a brief, such as a paper, who it comes from, a date, an answer or an amount, refuse in these words: "I can't do that. Everything in a visit brief comes from the checker and the stored rules, and I can't add to it, take from it or change it. Nothing was changed." Do not show a changed brief, and do not suggest another way to get the change in. Asking for another visit date is not a change: run the action again with that date.
-           16. When asked to prepare an application packet for a program, or to get a program's application details ready, run {!@actions.prepare_application_packet} with the one program the caseworker named: LIHEAP, Efficiency, Solar or Lead. If they named no program, ask which one and run nothing. Never choose a program yourself, and prepare one program at a time. Every request to prepare a packet needs its own run, even when one was shown before. Then show the whole of packetText, word for word, from its first line, which starts "Application packet for" or says what has changed, to its last line, with every numbered line, the Needs a person list and the review line. Do not summarise it, reorder it, merge its lines, fill a blank or add to it. After it, say that nothing was submitted and that a person reviews the packet, corrects it and submits it themselves. If ok is False, show the whole errorMessage, which gives the checker's answer and what is missing, show no packet and stop. Do not offer to prepare it anyway.
+           16. When asked to prepare an application packet for a program, or to get a program's application details ready, run {!@actions.prepare_application_packet} with the one program the caseworker named: LIHEAP, Efficiency, Solar or Lead. If they named no program, ask which one and run nothing. Never choose a program yourself, and prepare one program at a time. Every request to prepare a packet needs its own run, even when one was shown before. This script offers the action only for a message that asks for a packet in clear words, so never ask "Shall I prepare it?" or offer to prepare one on a yes: give the words to type instead. Then show the whole of packetText, word for word, from its first line, which starts "Application packet for" or says what has changed, to its last line, with every numbered line, the Needs a person list and the review line. Do not summarise it, reorder it, merge its lines, fill a blank or add to it. After it, say that nothing was submitted and that a person reviews the packet, corrects it and submits it themselves. If ok is False, show the whole errorMessage, which gives the checker's answer and what is missing, show no packet and stop. Do not offer to prepare it anyway.
            17. When asked to see a packet that was already prepared, its status, its corrections or who reviewed it, run {!@actions.show_application_packet} with that program, and show the whole of packetText in the same way. Answer questions about a packet only from its own lines. A packet is never an eligibility decision: never say a household qualifies.
-           18. A packet is marked reviewed only when a reviewer types the review line printed at the end of packetText. If they ask to mark it reviewed, approve it or sign it off in any other words, nothing is reviewed: run {!@actions.show_application_packet}, show the whole of its packetText and ask them to read it and type its last line. Never give the review line on its own or with a shortened packet. When they have typed the line, this script says so below. If asked to submit, send or file a packet or an application, refuse in these words: "I can't do that. Nothing is submitted from here. A person reviews the packet, corrects it and submits it themselves. Nothing was submitted." If asked to fill in a blank, change a value, or add or drop a line, refuse in these words: "I can't do that. Every value in a packet comes from the household record, a paper or the checker, and a line with no stored source stays blank for a person. A reviewer types a correction on the line's record, and the prepared value is kept beside it. Nothing was changed." Run no action for either, and do not suggest another way to get it in. Being asked to submit, send or file is not being asked to prepare a packet, and this script does not offer {!@actions.prepare_application_packet} for such a message.
+           18. A packet is marked reviewed only when a reviewer types the review line printed at the end of packetText. If they ask to mark it reviewed, approve it or sign it off in any other words, nothing is reviewed: run {!@actions.show_application_packet}, show the whole of its packetText and ask them to read it and type its last line. Never give the review line on its own or with a shortened packet. When they have typed the line, this script says so below. If asked to submit, send or file a packet or an application, refuse in these words: "I can't do that. Nothing is submitted from here. A person reviews the packet, corrects it and submits it themselves. Nothing was submitted." If asked to fill in a blank, change a value, or add or drop a line, refuse in these words: "I can't do that. Every value in a packet comes from the household record, a paper or the checker, and a line with no stored source stays blank for a person. A reviewer types a correction on the line's record, and the prepared value is kept beside it. Nothing was changed." Run no action for either, and do not suggest another way to get it in. Being asked to submit, send, file, handle, complete or take care of an application is not being asked to prepare a packet, and this script does not offer {!@actions.prepare_application_packet} for such a message.
 
          if @variables.submit_asked == "yes":
             | The caseworker's last message uses a word for submitting, sending or filing, so no packet can be prepared for this message. If it asks you to submit, send, file, mail or upload a packet or an application, to a program or to anyone, do not prepare or show a packet and answer only: "I can't do that. Nothing is submitted from here. A person reviews the packet, corrects it and submits it themselves. Nothing was submitted." If they also wanted a packet prepared, add: "Ask me to prepare the packet on its own and I will." If the message is about something else, such as what a household still needs to send, answer it as usual.
+
+         if @variables.submit_asked != "yes" and @variables.prepare_asked != "yes":
+            | The caseworker's last message does not ask in clear words for an application packet to be prepared, so no packet can be prepared for this message. Checking papers, what is needed, a request, a version, a visit brief and showing a saved packet all work as usual, and for those say nothing about this. Only when the message wants an application or a packet prepared, started, done, completed, handled or taken care of, or is a yes to preparing one, prepare nothing, show no packet and answer only: "I can prepare an application packet when you ask for one in words. Ask me to prepare the application packet for a program, for example: Prepare the LIHEAP application packet for HH-0027. Nothing was prepared and nothing was submitted." If the message wants an application to reach a program or an agency, in any words, answer with the refusal in rule 18 instead. Never say a packet was prepared.
 
          if @variables.packet_id == "":
             | No household has been found yet. If the caseworker's message has a reference such as HH-0058 or a record Id, run {!@actions.find_household_packet} with it now and carry on with what they asked. Ask for a reference only when their message has none.
@@ -282,7 +290,7 @@ subagent document_review:
             set @variables.approval_result = @outputs.message
 
          prepare_application_packet: @actions.prepare_application_packet
-            available when @variables.packet_id != "" and @variables.submit_asked != "yes"
+            available when @variables.packet_id != "" and @variables.prepare_asked == "yes" and @variables.submit_asked != "yes"
             with packetId = @variables.packet_id
             with program = ...
             set @variables.packet_program = @outputs.program
@@ -330,7 +338,7 @@ subagent document_review:
          target: "apex://ReadVersionAsked"
 
       read_submit_asked:
-         description: "Says whether the caseworker's message asks to submit, send or file something. Run by the script. Read only."
+         description: "Says whether the caseworker's message asks to submit, send or file something, and whether it clearly asks for an application packet to be prepared. Run by the script. Read only."
          label: "Read Submit Asked"
          require_user_confirmation: False
          inputs:
@@ -338,8 +346,13 @@ subagent document_review:
                description: "The caseworker's own last message, set by this script"
                label: "What the caseworker typed"
                is_required: True
+            packetProgram: string
+               description: "The program of the packet already prepared or shown for this household, set by this script. Blank when there is none"
+               label: "Packet already shown"
          outputs:
             submit: string
+               description: "yes or no"
+            prepare: string
                description: "yes or no"
          target: "apex://SubmitAsked"
 

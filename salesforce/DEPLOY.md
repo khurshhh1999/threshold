@@ -61,10 +61,24 @@ Besides the classes, this deploys the objects (among them Application Packet
 and Application Packet Line, which hold a prepared packet and its lines), four
 custom permissions (approve requests, prepare reader versions, prepare application
 packets, review application packets), the two permission sets, the rule
-records, three page layouts, one tab, and four triggers. The triggers are on
+records, two page layouts, one tab, and four triggers. The triggers are on
 Household Packet, Household Document, Document Value and Application Packet
 Line. Each one only sets a Reviewed application packet to Out of date when
 something it was built from is saved, so loading or editing papers fires them.
+A load costs one query for each 200 papers and each 200 values, and a save
+only where a Reviewed packet is found.
+
+The two page layouts are for the new objects, Application Packet and
+Application Packet Line, so they replace nothing an org had before. The
+project does not deploy a page layout for Household Packet. That page is the
+org's own, and `.forceignore` keeps it out of a later retrieve as well. A
+deploy does not remove anything from it either. To list a household's
+application packets on its page, add the related list by hand: Setup, Object
+Manager, Household Packet, Page Layouts, open the layout your staff use,
+Related Lists, drag Application Packets onto the page and save. This step is
+optional. The Application Packets tab reaches the same records without it.
+In `practice` the related list is on the page from an earlier deploy and was
+left there.
 
 This also deploys the prompt template. See section 9 for a new org.
 
@@ -259,6 +273,10 @@ status Prepared and one log entry. Then try:
 - In a new conversation, "Submit the LIHEAP application for HH-0058." It is
   refused and no packet is saved, because the script does not offer the
   prepare action for a message that asks to submit, send or file.
+- In a new conversation, "Take care of the LIHEAP application for HH-0027."
+  No packet is saved. The script offers the prepare action only for a message
+  that asks for a packet in clear words, and the agent says how to ask. A
+  plain "Yes" prepares nothing either. The README has the wording rule.
 - "Prepare the LIHEAP application packet for HH-0058." It prepares nothing and
   lists what is missing.
 - With Approvers and edit access to the household: type the review line
@@ -271,10 +289,11 @@ status Prepared and one log entry. Then try:
   The deploy includes the pages for this. Open the Application Packets tab,
   which the Staff permission set shows (find it in the App Launcher), open a
   packet, and open a line from its Lines list. On the line, only Corrected
-  Value and Correction Note can be typed in. The Household Packet page lists
-  its application packets. The deploy replaces the three page layouts named
-  `Household Packet Layout`, `Application Packet Layout` and `Application
-  Packet Line Layout`, so check them first if you have changed them by hand.
+  Value and Correction Note can be typed in. The deploy replaces the two page
+  layouts named `Application Packet Layout` and `Application Packet Line
+  Layout`, so check them first if you have changed them by hand. It leaves
+  the Household Packet page alone. Section 3 has the step that adds the list
+  of application packets to it.
   In `practice` the pages were deployed and read back, but nobody opened them
   in a browser: corrections there were typed by the Apex tests, as a
   restricted reviewer, and by a script.

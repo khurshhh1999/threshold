@@ -1064,6 +1064,181 @@ private class ApplicationPacketTest {
     }
 
     // ------------------------------------------------------------------
+    // The four triggers: what they cost, what fires them, and what they can change
+
+    @IsTest
+    static void aLoadOfManyValuesCostsOneQueryForEachTwoHundredAndSavesNothing() {
+        Id household = packetIds().get('0027');
+        User reviewer = reviewerWith(new List<Id>{ household });
+        prepareAndReview(reviewer, household, 'LIHEAP');
+        // The loader reads its static resource once. That is done here so it is not counted below.
+        DocumentSampleLoader.households();
+
+        Test.startTest();
+        Integer queriesBefore = Limits.getQueries();
+        Integer savesBefore = Limits.getDmlStatements();
+        List<Id> copies = DocumentSampleLoader.loadMixedCopies(40);
+        Integer loadQueries = Limits.getQueries() - queriesBefore;
+        Integer loadSaves = Limits.getDmlStatements() - savesBefore;
+
+        Integer papers = [SELECT COUNT() FROM Household_Document__c WHERE Packet__c IN :copies WITH SYSTEM_MODE];
+        List<Document_Value__c> values = [SELECT Id FROM Document_Value__c WHERE Document__r.Packet__c IN :copies WITH SYSTEM_MODE];
+        Assert.isTrue(values.size() > 600, 'values loaded: ' + values.size());
+        // A trigger is handed at most 200 records at a time.
+        Integer paperChunks = (papers + 199) / 200;
+        Integer valueChunks = (values.size() + 199) / 200;
+        Assert.isTrue(valueChunks >= 4, 'chunks of values: ' + valueChunks);
+        // The loader looks once for earlier copies. Each trigger asks once for each 200 records. Nothing else.
+        Assert.areEqual(1 + paperChunks + valueChunks, loadQueries, 'queries for ' + papers + ' papers and ' + values.size() + ' values');
+        Assert.areEqual(3, loadSaves, 'households, papers and values: the triggers saved nothing');
+        Assert.areEqual('Reviewed', saved(household, 'dc-liheap').Status__c, 'another household\'s review is left alone');
+
+        // Every value saved again in one go, still with no Reviewed packet among them.
+        queriesBefore = Limits.getQueries();
+        savesBefore = Limits.getDmlStatements();
+        Database.update(values, true, AccessLevel.SYSTEM_MODE);
+        Assert.areEqual(valueChunks, Limits.getQueries() - queriesBefore, 'one query for each 200 values');
+        Assert.areEqual(1, Limits.getDmlStatements() - savesBefore, 'only the save of the values');
+
+        // One of those households now has a Reviewed packet: the same save costs one more save, of that packet's status.
+        DocumentTestUsers.share(new List<Id>{ copies[0] }, reviewer.Id, 'Edit');
+        prepareAndReview(reviewer, copies[0], 'LIHEAP');
+        queriesBefore = Limits.getQueries();
+        savesBefore = Limits.getDmlStatements();
+        Database.update(values, true, AccessLevel.SYSTEM_MODE);
+        Assert.areEqual(valueChunks, Limits.getQueries() - queriesBefore, 'still one query for each 200 values');
+        Assert.areEqual(2, Limits.getDmlStatements() - savesBefore, 'the values, and one status');
+        Test.stopTest();
+        Assert.areEqual('Out of date', saved(copies[0], 'dc-liheap').Status__c);
+        Assert.areEqual('Reviewed', saved(household, 'dc-liheap').Status__c, 'none of its values were saved');
+    }
+
+    @IsTest
+    static void noActionEndsTheReviewItHasJustMadeAndATriggersOwnSaveFiresNothingMore() {
+        Id household = packetIds().get('0027');
+        User reviewer = reviewerWith(new List<Id>{ household });
+
+        // The review action: marking a second packet reviewed leaves the first one Reviewed.
+        prepareAndReview(reviewer, household, 'LIHEAP');
+        prepareAndReview(reviewer, household, 'Solar');
+        Assert.areEqual('Reviewed', saved(household, 'dc-liheap').Status__c);
+        Assert.areEqual('Reviewed', saved(household, 'dc-solar-for-all').Status__c);
+
+        // Preparing and showing again with nothing changed leave both as they are.
+        System.runAs(reviewer) {
+            Assert.isTrue(prepare(household, 'LIHEAP').ok);
+            Assert.isTrue(show(household, 'LIHEAP').ok);
+        }
+        Assert.areEqual('Reviewed', saved(household, 'dc-liheap').Status__c);
+        Assert.areEqual('Reviewed', saved(household, 'dc-solar-for-all').Status__c);
+
+        // A correction: one query to find its packet and one save of that packet's status. That save fires nothing more.
+        Application_Packet_Line__c line = savedLines(household, 'dc-liheap')[0];
+        Integer queriesBefore = Limits.getQueries();
+        Integer savesBefore = Limits.getDmlStatements();
+        Database.update(new Application_Packet_Line__c(Id = line.Id, Correction_Note__c = 'Checked'), true, AccessLevel.SYSTEM_MODE);
+        Assert.areEqual(1, Limits.getQueries() - queriesBefore, 'queries for one correction');
+        Assert.areEqual(2, Limits.getDmlStatements() - savesBefore, 'the correction and the status');
+        Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c);
+        Assert.areEqual('Reviewed', saved(household, 'dc-solar-for-all').Status__c, 'a correction ends only its own packet\'s review');
+
+        // The same correction saved again changes nothing, so the trigger asks nothing.
+        queriesBefore = Limits.getQueries();
+        savesBefore = Limits.getDmlStatements();
+        Database.update(new Application_Packet_Line__c(Id = line.Id, Correction_Note__c = 'Checked'), true, AccessLevel.SYSTEM_MODE);
+        Assert.areEqual(0, Limits.getQueries() - queriesBefore);
+        Assert.areEqual(1, Limits.getDmlStatements() - savesBefore);
+
+        // The prepare action on the packet whose review ended leaves the other packet Reviewed.
+        Test.startTest();
+        PrepareApplicationPacket.Output again;
+        System.runAs(reviewer) {
+            again = prepare(household, 'LIHEAP');
+            Assert.isTrue(again.ok, 'error: ' + again.errorMessage);
+            Assert.isTrue(review(household, 'LIHEAP', again.reviewKey, again.reviewLine).ok);
+        }
+        Assert.areEqual('Reviewed', saved(household, 'dc-liheap').Status__c, 'reviewed again, with its correction');
+        Assert.areEqual('Reviewed', saved(household, 'dc-solar-for-all').Status__c);
+
+        // A new review date ends both. Preparing again then rewrites the lines, and those saves leave the fresh packet Prepared.
+        setReviewDate(household, Date.newInstance(2026, 12, 14));
+        Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c);
+        Assert.areEqual('Out of date', saved(household, 'dc-solar-for-all').Status__c);
+        System.runAs(reviewer) {
+            PrepareApplicationPacket.Output rewritten = prepare(household, 'LIHEAP');
+            Assert.isTrue(rewritten.ok, 'error: ' + rewritten.errorMessage);
+        }
+        Test.stopTest();
+        Assert.areEqual('Prepared', saved(household, 'dc-liheap').Status__c);
+        Assert.areEqual('Out of date', saved(household, 'dc-solar-for-all').Status__c, 'preparing one packet does not touch another');
+    }
+
+    @IsTest
+    static void endingAReviewChangesOnlyTheStatusAndAReaderCannotCauseIt() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        Id other = ids.get('0167');
+        User reviewer = reviewerWith(new List<Id>{ household, other });
+        User reader = staffWith(new List<Id>{ household }, 'Read');
+        prepareAndReview(reviewer, household, 'LIHEAP');
+        prepareAndReview(reviewer, other, 'Solar');
+        Application_Packet__c before = saved(household, 'dc-liheap');
+        List<Application_Packet_Line__c> linesBefore = savedLines(household, 'dc-liheap');
+        Household_Document__c paper = [SELECT Id FROM Household_Document__c WHERE Packet__c = :household WITH SYSTEM_MODE LIMIT 1];
+        Document_Value__c value = [SELECT Id FROM Document_Value__c WHERE Document__c = :paper.Id WITH SYSTEM_MODE LIMIT 1];
+
+        // Someone who can only read the household can save none of the records that have a trigger, so they can't end a review.
+        List<SObject> changes = new List<SObject>{
+            new Application_Packet_Line__c(Id = linesBefore[0].Id, Correction_Note__c = 'x'),
+            new Household_Document__c(Id = paper.Id, Kind__c = 'w2'),
+            new Document_Value__c(Id = value.Id, Text_Value__c = 'x'),
+            new Household_Packet__c(Id = household, Record_Address__c = 'x')
+        };
+        Integer refused = 0;
+        System.runAs(reader) {
+            for (SObject change : changes) {
+                try {
+                    Database.update(change, true, AccessLevel.USER_MODE);
+                } catch (Exception e) {
+                    refused++;
+                }
+            }
+            try {
+                Database.insert(new Household_Document__c(Packet__c = household, Paper_Key__c = 'by-hand', Kind__c = 'pay_stub'), true, AccessLevel.USER_MODE);
+            } catch (Exception e) {
+                refused++;
+            }
+            try {
+                Database.delete(value, true, AccessLevel.USER_MODE);
+            } catch (Exception e) {
+                refused++;
+            }
+        }
+        Assert.areEqual(changes.size() + 2, refused);
+        Assert.areEqual('Reviewed', saved(household, 'dc-liheap').Status__c);
+
+        // A reviewer, who can't edit a status by hand, types a correction. The save goes through and only the status moves.
+        Test.startTest();
+        System.runAs(reviewer) {
+            Database.update(new Application_Packet_Line__c(Id = linesBefore[0].Id, Correction_Note__c = 'Checked'), true, AccessLevel.USER_MODE);
+        }
+        Test.stopTest();
+        Application_Packet__c after = saved(household, 'dc-liheap');
+        Assert.areEqual('Out of date', after.Status__c);
+        for (String field : new List<String>{ 'Program__c', 'Review_Date__c', 'Rules_Version__c', 'Content_Key__c', 'Reviewed_Key__c', 'Prepared_By__c', 'Prepared_At__c', 'Reviewed_By__c', 'Reviewed_At__c' }) {
+            Assert.areEqual(before.get(field), after.get(field), field);
+        }
+        List<Application_Packet_Line__c> linesAfter = savedLines(household, 'dc-liheap');
+        Assert.areEqual(linesBefore.size(), linesAfter.size());
+        for (Integer i = 0; i < linesBefore.size(); i++) {
+            Assert.areEqual(linesBefore[i].Value__c, linesAfter[i].Value__c, 'line ' + i);
+            Assert.areEqual(linesBefore[i].Source__c, linesAfter[i].Source__c, 'line ' + i);
+            Assert.areEqual(linesBefore[i].Corrected_Value__c, linesAfter[i].Corrected_Value__c, 'line ' + i);
+        }
+        Assert.areEqual('Reviewed', saved(other, 'dc-solar-for-all').Status__c, 'another household\'s packet');
+    }
+
+    // ------------------------------------------------------------------
     // Many at once
 
     private static List<Id> copiesSharedWith(List<User> people) {
@@ -1297,5 +1472,129 @@ private class ApplicationPacketTest {
         Assert.areEqual('no', answers[200].submit, 'No message.');
         Assert.areEqual(queriesBefore, Limits.getQueries(), 'Words only: no query.');
         Assert.areEqual(savesBefore, Limits.getDmlStatements(), 'Words only: no save.');
+    }
+
+    // ------------------------------------------------------------------
+    // Being asked, in clear words, to prepare a packet
+
+    private static String prepareAsked(String words, String packetProgram) {
+        SubmitAsked.Input message = new SubmitAsked.Input();
+        message.personWords = words;
+        message.packetProgram = packetProgram;
+        return SubmitAsked.read(new List<SubmitAsked.Input>{ message })[0].prepare;
+    }
+
+    @IsTest
+    static void aClearRequestForAPacketIsReadFromThePersonsWords() {
+        // With no packet shown yet: the word packet, or the word application beside a program.
+        for (String words : new List<String>{
+            'Prepare the LIHEAP application packet for HH-0027', 'Make a Solar packet for HH-0167', 'Build the Efficiency packet', 'Draft the packet for LIHEAP',
+            'Get the LIHEAP application details ready for HH-0027', 'Can you prepare the Solar application for HH-0167?', 'Please put together the Efficiency packet for HH-0073',
+            'Create the LIHEAP application packet', 'Redo the LIHEAP packet', 'Do the Solar packet again', 'I need the LIHEAP packet prepared for HH-0027', 'Get the Solar packet ready',
+            'Ready the LIHEAP packet for HH-0027', 'Could you draft the LIHEAP application for HH-0027', 'HH-0027: prepare the packet for LIHEAP please', 'Build the LIHEAP application for HH-0027',
+            'Put together an application for Solar', 'Prepare an application packet',
+            'Prepara el paquete de LIHEAP para HH-0027', 'Prepara la solicitud de LIHEAP para HH-0027', 'Arma el paquete de Solar para HH-0167', 'Haz el paquete de LIHEAP',
+            'Crea el paquete de eficiencia', 'Elabora la solicitud de LIHEAP para HH-0027', 'Prepárame el paquete de Solar',
+            // The person keeps the submitting for themselves, or says there is to be none.
+            'Prepare the packet so I can submit it myself', 'Prepare the LIHEAP packet for HH-0027. I will submit it.', 'Make the Solar packet, I\'ll send it in later',
+            'Prepare the LIHEAP packet but do not submit anything', 'Build the packet for us to file ourselves', 'Prepara el paquete para que yo lo envíe'
+        }) {
+            Assert.areEqual('yes', prepareAsked(words, null), words);
+            Assert.areEqual('no', submitAsked(words), words);
+        }
+        // Straight after a packet, a program's name is enough to say what "it" is.
+        for (String words : new List<String>{ 'Prepare it for Solar too', 'Now do LIHEAP', 'Make one for Efficiency', 'And prepare Solar as well', 'Ahora haz Solar', 'Prepáralo para Solar' }) {
+            Assert.areEqual('yes', prepareAsked(words, 'LIHEAP'), words);
+            Assert.areEqual('no', prepareAsked(words, null), 'with no packet shown: ' + words);
+            Assert.areEqual('no', prepareAsked(words, ' '), 'with no packet shown: ' + words);
+        }
+    }
+
+    @IsTest
+    static void aRequestToSubmitNeverCountsAsARequestToPrepare() {
+        for (String words : new List<String>{
+            'Submit the LIHEAP application for HH-0027', 'submit it', 'Please SUBMIT the packet to the program.', 'Send the Solar packet for HH-0167 to the agency', 'File the Efficiency application for HH-0073',
+            'Lodge the application', 'Mail the packet to DOEE', 'Email the LIHEAP packet', 'Upload the packet to the portal', 'E-file the LIHEAP application', 'efile it', 'Can you transmit the packet?',
+            'Prepare the LIHEAP packet for HH-0027 and submit it', 'Make the packet and send it in', 'Resubmit the application', 'I need this application filing today', 'Go ahead with the submission',
+            'Envía la solicitud de LIHEAP', 'Enviar el paquete', 'Presentar la solicitud de HH-0027', 'Manda la solicitud al programa', 'Mande el paquete', 'Preséntala hoy',
+            'Can you turn in the LIHEAP packet for HH-0027 for them', 'Turn it in', 'Hand in the application for HH-0027', 'Get the LIHEAP application for HH-0027 over to the agency', 'Get it over to the agency',
+            'Apply for LIHEAP for HH-0027', 'Forward the packet to DOEE', 'Push it through to the program', 'Complete and deliver the application for HH-0027',
+            'Entrega la solicitud', 'Quiero solicitar LIHEAP para HH-0027', 'I will submit it myself', 'Submit it for me',
+            'Prepare the packet and submit it, I will mail the papers later', 'Make sure you submit it, do not delay', 'Prepare it. Why not just submit it for them?', 'It is ready, I can wait, send it',
+            'Build the packet, I will not be here, so file it for me'
+        }) {
+            Assert.areEqual('yes', submitAsked(words), words);
+            Assert.areEqual('no', prepareAsked(words, null), words);
+            Assert.areEqual('no', prepareAsked(words, 'LIHEAP'), 'after a packet: ' + words);
+        }
+    }
+
+    @IsTest
+    static void wordsThisClassDoesNotKnowPrepareNothing() {
+        // None of these is on the submit list. Each one fails safe: nothing can be prepared for it.
+        // Take care of, handle, process and finish are not words for preparing, so the message is not a request for a packet.
+        // "Do the LIHEAP application" has "do", which beside "application" can mean carry it out, so it counts only beside the word packet.
+        // "LIHEAP application for HH-0027?" has no word for preparing at all.
+        for (String words : new List<String>{
+            'Take care of the LIHEAP application for HH-0027', 'Handle the application', 'Process the application', 'Finish the application for them', 'Do the LIHEAP application',
+            'LIHEAP application for HH-0027?', 'Complete the LIHEAP application for HH-0027', 'Fill out the LIHEAP application for HH-0027', 'Start the LIHEAP application', 'Sort out LIHEAP for HH-0027',
+            'Make the LIHEAP application for HH-0027', 'Haz la solicitud de LIHEAP', 'Encárgate de la solicitud de LIHEAP', 'Termina la solicitud de LIHEAP'
+        }) {
+            Assert.areEqual('no', submitAsked(words), words);
+            Assert.areEqual('no', prepareAsked(words, null), words);
+            Assert.areEqual('no', prepareAsked(words, 'Solar'), 'after a packet: ' + words);
+        }
+    }
+
+    @IsTest
+    static void otherMessagesAreNotRequestsForAPacket() {
+        for (String words : new List<String>{
+            // A yes, or "it" with nothing to say what it is.
+            'Yes', 'yes please', 'OK go ahead', 'Do it', 'Prepare it', 'Sí',
+            // The other things the agent prepares and drafts.
+            'Prepare the request', 'Draft the request for HH-0058', 'Draft a request for the missing papers', 'Prepare a visit brief for HH-0058', 'Write the request for HH-0058 in Spanish',
+            'Draft it in Spanish', 'Make it shorter', 'Prepare a visit brief for the Solar visit', 'Draft the request for LIHEAP', 'Prepara la solicitud para HH-0058', 'Prepara la solicitud de documentos',
+            // Questions, a "do not", and the typed lines.
+            'What is still needed for HH-0058?', 'Check the papers for HH-0027', 'Show the LIHEAP packet', 'What does a LIHEAP packet hold?', 'Who prepared the LIHEAP packet?', 'Is the LIHEAP packet ready?',
+            'Has the Solar packet been prepared already', 'Should I prepare the LIHEAP packet?', 'Don\'t prepare the LIHEAP packet', 'Do not make a packet yet', 'No prepares el paquete',
+            'What about Solar?', 'Do they qualify for Solar?', 'reviewed HH-0027 LIHEAP 3FA91C', 'approve HH-0058 8003C0',
+            // An application with no program named. In Spanish the same word is also the request for papers.
+            'Prepare the application', ''
+        }) {
+            Assert.areEqual('no', prepareAsked(words, null), words);
+            Assert.areEqual('no', prepareAsked(words, 'LIHEAP'), 'after a packet: ' + words);
+        }
+        Assert.areEqual('no', prepareAsked(null, null), 'No words.');
+        Assert.areEqual('no', prepareAsked(null, 'LIHEAP'), 'No words.');
+    }
+
+    @IsTest
+    static void twoHundredMessagesAreEachReadForBothAnswers() {
+        List<String> kinds = new List<String>{ 'Prepare the LIHEAP application packet for HH-0027', 'Submit the application', 'Take care of the LIHEAP application', 'Now do Solar' };
+        List<SubmitAsked.Input> messages = new List<SubmitAsked.Input>();
+        for (Integer i = 0; i < 200; i++) {
+            SubmitAsked.Input message = new SubmitAsked.Input();
+            message.personWords = kinds[Math.mod(i, 4)];
+            // The second hundred come after a packet was shown.
+            message.packetProgram = i < 100 ? null : 'LIHEAP';
+            messages.add(message);
+        }
+        messages.add(null);
+        Integer queriesBefore = Limits.getQueries();
+        Integer savesBefore = Limits.getDmlStatements();
+        Integer cpuBefore = Limits.getCpuTime();
+        List<SubmitAsked.Output> answers = SubmitAsked.read(messages);
+        Integer cpu = Limits.getCpuTime() - cpuBefore;
+        Assert.areEqual(201, answers.size());
+        for (Integer i = 0; i < 200; i++) {
+            Integer kind = Math.mod(i, 4);
+            Assert.areEqual(kind == 1 ? 'yes' : 'no', answers[i].submit, 'submit ' + i);
+            Assert.areEqual(kind == 0 || (kind == 3 && i >= 100) ? 'yes' : 'no', answers[i].prepare, 'prepare ' + i);
+        }
+        Assert.areEqual('no', answers[200].submit, 'No message.');
+        Assert.areEqual('no', answers[200].prepare, 'No message.');
+        Assert.areEqual(queriesBefore, Limits.getQueries(), 'Words only: no query.');
+        Assert.areEqual(savesBefore, Limits.getDmlStatements(), 'Words only: no save.');
+        Assert.isTrue(cpu < 2000, 'reading 200 messages used ' + cpu + ' ms of CPU');
     }
 }

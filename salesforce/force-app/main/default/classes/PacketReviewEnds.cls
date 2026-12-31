@@ -15,6 +15,14 @@
  * Called only from the four triggers. The person saving the change may have no
  * right to edit a packet's status, so the query and the save run in system mode,
  * and the only thing ever written is Reviewed becoming Out of date.
+ *
+ * What it costs: for each 200 records saved, at most one query, and one save
+ * only when a Reviewed packet is found. A household record or a packet line that
+ * changes in a field no packet reads costs no query at all.
+ *
+ * It never stops the save that fired it. If a packet's status can't be saved,
+ * for example because someone is marking it reviewed at that moment, the paper
+ * or value is saved anyway and the review ends when the packet is next opened.
  */
 public with sharing class PacketReviewEnds {
     /** The fields of a household record that a packet reads. Other fields, such as the reply-by date, are left alone. */
@@ -53,11 +61,13 @@ public with sharing class PacketReviewEnds {
         if (paperIds.isEmpty()) {
             return;
         }
-        Set<Id> householdIds = new Set<Id>();
-        for (Household_Document__c paper : [SELECT Packet__c FROM Household_Document__c WHERE Id IN :paperIds WITH SYSTEM_MODE]) {
-            householdIds.add(paper.Packet__c);
-        }
-        endForHouseholds(householdIds);
+        // One query finds the Reviewed packets of the households those papers belong to.
+        markOutOfDate([
+            SELECT Id
+            FROM Application_Packet__c
+            WHERE Status__c = :ApplicationPackets.REVIEWED AND Household_Packet__c IN (SELECT Packet__c FROM Household_Document__c WHERE Id IN :paperIds)
+            WITH SYSTEM_MODE
+        ]);
     }
 
     /** Packet lines were edited: only a changed correction counts. */
@@ -83,7 +93,10 @@ public with sharing class PacketReviewEnds {
         markOutOfDate([SELECT Id FROM Application_Packet__c WHERE Household_Packet__c IN :householdIds AND Status__c = :ApplicationPackets.REVIEWED WITH SYSTEM_MODE]);
     }
 
-    /** One save for all of them. The lines and the record of who reviewed, and when, are kept as they were. */
+    /**
+     * One save for all of them, and only the status is in it. The lines and the record of who reviewed, and when, are kept as they were.
+     * A packet that can't be saved is skipped and does not stop the others or the save that fired the trigger.
+     */
     private static void markOutOfDate(List<Application_Packet__c> reviewed) {
         if (reviewed.isEmpty()) {
             return;
@@ -91,6 +104,6 @@ public with sharing class PacketReviewEnds {
         for (Application_Packet__c packet : reviewed) {
             packet.Status__c = ApplicationPackets.OUT_OF_DATE;
         }
-        Database.update(reviewed, true, AccessLevel.SYSTEM_MODE);
+        Database.update(reviewed, false, AccessLevel.SYSTEM_MODE);
     }
 }
