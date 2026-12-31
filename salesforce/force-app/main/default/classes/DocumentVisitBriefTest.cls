@@ -123,7 +123,7 @@ private class DocumentVisitBriefTest {
         Assert.isTrue(toCollect.contains('   - a pay stub for every payday from 16 Nov 2026 to 15 Dec 2026, for LIHEAP'), toCollect);
         Assert.isTrue(toCollect.contains('   - the first page of the Employment Verification Form, for Lead (reference only)'), toCollect);
         Assert.isTrue(toCollect.contains('   - Pay stubs: the employer.'), toCollect);
-        Assert.isTrue(toCollect.contains('   - Employment Verification Form: the employer.'), toCollect);
+        Assert.isTrue(toCollect.contains('   - Employment Verification Form: the worker, who fills in and signs the first page; the employer completes the second.'), toCollect);
         // What counts is the stored rule's own reason, word for word.
         for (String ruleId : new List<String>{ 'liheap-pay-stub', 'dcseu-pay-stub', 'solar-pay-stub', 'lead-pay-stub', 'lead-employment-form' }) {
             Assert.isTrue(toCollect.contains(': ' + DocumentRules.byId(ruleId).reason), ruleId + ': ' + toCollect);
@@ -149,7 +149,7 @@ private class DocumentVisitBriefTest {
     static void aPaperThatCountsTodayStopsCountingOnALaterVisitDate() {
         String sooner = briefOn('0027', SAMPLE_DAY);
         String counted = section(sooner, 'Papers on file that count on the visit date', 'Papers and proofs to collect');
-        Assert.isTrue(counted.contains('- Larkspur Linen Service pay stub paid 11 Dec 2026: Usable for LIHEAP, Efficiency and Solar.'), counted);
+        Assert.isTrue(counted.contains('- Larkspur Linen Service pay stub paid 11 Dec 2026: Usable for LIHEAP, DCSEU and Solar.'), counted);
         Assert.isTrue(sooner.contains('- LIHEAP: Usable.'), sooner);
 
         Date later = Date.newInstance(2027, 3, 15);
@@ -201,8 +201,8 @@ private class DocumentVisitBriefTest {
         Assert.isTrue(nothing.contains('   - Social Security letter: the Social Security Administration.'), nothing);
         Assert.isTrue(nothing.contains('   - Zero-income form: the household itself.'), nothing);
         Assert.isTrue(nothing.contains('\n- Zero-income form, for LIHEAP: ' + DocumentRules.byId('liheap-zero-income').reason), nothing);
-        // Efficiency does not name a Social Security letter, and the brief says so in the rule's words.
-        Assert.isTrue(nothing.contains('\n- Social Security letter, for Efficiency: ' + DocumentRules.byId('dcseu-social-security').reason), nothing);
+        // DCSEU does not name a Social Security letter, and the brief says so in the rule's words.
+        Assert.isTrue(nothing.contains('\n- Social Security letter, for DCSEU: ' + DocumentRules.byId('dcseu-social-security').reason), nothing);
 
         Assert.areEqual('the employer', DocumentVisitBriefs.comesFrom(DocumentModel.FREQUENCY_LETTER, new List<String>{ 'dc-liheap' }));
         Assert.areEqual('the employer', DocumentVisitBriefs.comesFrom('w2', DocumentPolicy.PROGRAM_IDS));
@@ -210,10 +210,25 @@ private class DocumentVisitBriefTest {
 
     @IsTest
     static void aPaperWithNoStoredSourceSaysSo() {
-        // No rule read for this repo names who sends a SNAP letter, and a letter with no benefit has no rule at all.
-        Assert.areEqual(DocumentVisitBriefs.SOURCE_NOT_RECORDED, DocumentVisitBriefs.comesFrom('benefit_letter:SNAP', DocumentPolicy.PROGRAM_IDS));
+        // One rule can cover letters from several agencies. The brief names the agency that pays the benefit the letter is for,
+        // from the sources in docs/DATA_SOURCES.md, and names it once however many programs want the letter.
+        String humanServices = 'the DC Department of Human Services, when it is a DC benefit';
+        Assert.areEqual(humanServices, DocumentVisitBriefs.comesFrom('benefit_letter:SNAP', DocumentPolicy.PROGRAM_IDS));
+        Assert.areEqual(humanServices, DocumentVisitBriefs.comesFrom('benefit_letter:TANF', DocumentPolicy.PROGRAM_IDS));
+        Assert.areEqual('the Social Security Administration', DocumentVisitBriefs.comesFrom('benefit_letter:SSI', DocumentPolicy.PROGRAM_IDS));
+        Assert.areEqual('the Social Security Administration', DocumentVisitBriefs.comesFrom('benefit_letter:SOCIAL_SECURITY', DocumentPolicy.PROGRAM_IDS));
+        Assert.areEqual('the Social Security Administration', DocumentVisitBriefs.comesFrom('benefit_letter:SOCIAL_SECURITY', new List<String>{ 'dc-lead-reduction' }));
+        Assert.areEqual('the DC Department of Energy and Environment', DocumentVisitBriefs.comesFrom('benefit_letter:LIHEAP', DocumentPolicy.PROGRAM_IDS));
+        // A benefit the stored list does not hold gets the general words, never a guess at an agency.
+        for (DocumentRules.Rule r : DocumentRules.all()) {
+            if (r.id == 'dcseu-benefit-letter') {
+                r.benefits = new List<String>{ 'WIC' };
+            }
+        }
+        Assert.areEqual('the agency that pays the benefit', DocumentVisitBriefs.comesFrom('benefit_letter:WIC', new List<String>{ 'dcseu-iq' }));
+        // A letter with no benefit named has no rule at all, and Lead's rule for SNAP and LIHEAP letters, which it does not use, names nobody.
         Assert.areEqual(DocumentVisitBriefs.SOURCE_NOT_RECORDED, DocumentVisitBriefs.comesFrom('benefit_letter:', DocumentPolicy.PROGRAM_IDS));
-        Assert.areEqual(DocumentVisitBriefs.SOURCE_NOT_RECORDED, DocumentVisitBriefs.comesFrom('benefit_letter:SOCIAL_SECURITY', new List<String>{ 'dc-lead-reduction' }));
+        Assert.areEqual(DocumentVisitBriefs.SOURCE_NOT_RECORDED, DocumentVisitBriefs.comesFrom('benefit_letter:SNAP', new List<String>{ 'dc-lead-reduction' }));
 
         // Take the stored source away and the brief stops naming one. It never falls back to a guess.
         for (DocumentRules.Rule r : DocumentRules.all()) {
@@ -349,7 +364,7 @@ private class DocumentVisitBriefTest {
         Assert.isTrue(results[0].brief.contains(DocumentDrafts.programLines(checkOn(sample, far))), 'the answers are the checker\'s for that date');
 
         Assert.areEqual('15 Dec 2026', results[1].visitDateUsed, 'a blank date still means the saved review date');
-        Assert.isTrue(results[1].brief.contains('Usable for LIHEAP, Efficiency and Solar.'), results[1].brief);
+        Assert.isTrue(results[1].brief.contains('Usable for LIHEAP, DCSEU and Solar.'), results[1].brief);
         Assert.areEqual(DocumentDates.formatDate(today), results[2].visitDateUsed, 'today is allowed');
         Assert.areEqual(SAMPLE_DAY, [SELECT Review_Date__c FROM Household_Packet__c WHERE Id = :ids.get('0027') WITH SYSTEM_MODE].Review_Date__c);
     }

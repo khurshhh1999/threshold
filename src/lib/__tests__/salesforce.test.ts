@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { documentCases } from "../documents/cases";
-import { docPrograms, documentRules, frequencyLetter, packetOrders, paperSources, rulesVersion } from "../documents/rules";
+import { benefitAgency, benefitLetterSources, docPrograms, documentRules, frequencyLetter, packetOrders, paperSources, rulesVersion } from "../documents/rules";
 import { generateFiles, repoRoot, ruleDir, rulePrefix, samples } from "../../../scripts/salesforce/generate";
 
 const files = generateFiles();
@@ -58,15 +58,34 @@ describe("Who each paper comes from", () => {
 
   it("is left blank where nothing recorded says, and for rules about no paper", () => {
     const blank = documentRules.filter((r) => !r.comesFrom).map((r) => r.id);
-    expect(blank).toEqual([
-      "liheap-period",
-      "liheap-categorical",
-      "liheap-own-letter",
-      "dcseu-benefit-letter",
-      "solar-benefit-letter",
-      "lead-award-letter",
-      "lead-benefit-letter",
-    ]);
+    // lead-benefit-letter covers SNAP and LIHEAP letters, which Lead does not use and never asks for.
+    expect(blank).toEqual(["liheap-period", "lead-benefit-letter"]);
+  });
+
+  it("names each agency in words for a rule that covers letters from more than one", () => {
+    const words = (id: string) => paperSources[documentRules.find((r) => r.id === id)!.comesFrom!];
+    for (const id of ["liheap-categorical", "dcseu-benefit-letter", "solar-benefit-letter", "lead-award-letter"])
+      expect(words(id), id).toBe("the agency that pays the benefit");
+    expect(benefitLetterSources).toEqual({
+      SOCIAL_SECURITY: "social_security_administration",
+      SSI: "social_security_administration",
+      SNAP: "dc_human_services",
+      TANF: "dc_human_services",
+      LIHEAP: "doee",
+    });
+    expect(paperSources.dc_human_services).toBe("the DC Department of Human Services, when it is a DC benefit");
+    // Every benefit a rule with that source covers has an agency, and Apex reads the same list.
+    for (const rule of documentRules)
+      if (rule.role === "paper" && rule.comesFrom === benefitAgency) for (const b of rule.benefits ?? []) expect(Object.keys(benefitLetterSources), rule.id).toContain(b);
+    const policyClass = files.get("salesforce/force-app/main/default/classes/DocumentPolicy.cls")!;
+    expect(policyClass).toContain("BENEFIT_AGENCY = 'benefit_agency'");
+    for (const [benefit, key] of Object.entries(benefitLetterSources)) expect(policyClass).toContain(`'${benefit}' => '${key}'`);
+    expect(words("liheap-own-letter")).toBe("the DC Department of Energy and Environment");
+    expect(words("lead-employment-form")).toBe("the worker, who fills in and signs the first page; the employer completes the second");
+    // Every agency a rule's words name is backed by a source the docs list.
+    const docs = readFileSync(join(repoRoot, "docs/DATA_SOURCES.md"), "utf8");
+    for (const link of ["ssa.gov/faqs/en/questions/KA-01717.html", "ssa.gov/ssi/text-over-ussi.htm", "dhs.dc.gov/sites/default/files", "doee.dc.gov/liheap", "Employment%20Verification%20Form_2021.07.12.pdf"])
+      expect(docs, link).toContain(link);
   });
 
   it("is the same for one kind of paper in every program", () => {
@@ -116,10 +135,28 @@ describe("What an application packet holds, for each program", () => {
     }
   });
 
-  it("says the order is Threshold's own wherever no form was read", () => {
-    // No source in docs/DATA_SOURCES.md gives a form's order. Change this test only together with a cited source.
-    for (const order of Object.values(packetOrders))
-      if (order) expect(order.orderNote).toMatch(/^Threshold's own order, not the program's form\./);
+  it("follows a published form only where docs/DATA_SOURCES.md lists that form, and says so", () => {
+    // Change an order note only together with a cited source in docs/DATA_SOURCES.md.
+    expect(packetOrders["dc-liheap"]!.orderNote).toBe(
+      "Sections follow the topics of DOEE's LIHEAP and Utility Discount paper application (file dated 20 January 2026), in Threshold's own words and numbering. The form's utilities and signature parts are not in this packet, and the online application was not read.",
+    );
+    expect(packetOrders["dcseu-iq"]!.orderNote).toBe(
+      "Sections follow the topics of DCSEU's Fiscal Year 2026 application for home electrification and Solar for All (file dated 3 December 2025), in Threshold's own words and numbering. No Fiscal Year 2027 form was found, so check the current form.",
+    );
+    expect(packetOrders["dc-solar-for-all"]!.orderNote).toBe(
+      "Threshold's own order, not the program's form. DOEE links no current Solar for All application. Benefit letters come before income papers because DOEE's July 2022 guidance checks them first.",
+    );
+    const docs = readFileSync(join(repoRoot, "docs/DATA_SOURCES.md"), "utf8");
+    expect(docs).toContain("LIHEAP-Application%201.20.26.pdf");
+    expect(docs).toContain("dcseu-print-ahep-sfa-application.pdf");
+    expect(docs).toMatch(/Fiscal Year 2026[^.]*last fiscal year's form/);
+  });
+
+  it("puts each program's lines in the stored order", () => {
+    const kindsOf = (id: keyof typeof packetOrders) => packetOrders[id]!.sections.flatMap((s) => s.lines.map((l) => l.kind));
+    expect(kindsOf("dc-liheap")).toEqual(["checker_answer", "household_ref", "member_names", "record_address", "household_size", "income_papers", "benefit_letters", "liheap_window_gross", "other_income"]);
+    expect(kindsOf("dcseu-iq")).toEqual(["checker_answer", "household_ref", "member_names", "record_address", "benefit_letters", "household_size", "income_papers", "income_figure", "other_income"]);
+    expect(kindsOf("dc-solar-for-all")).toEqual(["checker_answer", "household_ref", "member_names", "household_size", "record_address", "benefit_letters", "income_papers", "solar_yearly", "other_income"]);
   });
 
   it("shows a figure only where the checker produces one for that program", () => {
@@ -514,10 +551,19 @@ describe("Salesforce project text", () => {
     expect(packet).not.toContain("<field>Program__c</field>");
     const formula = readFileSync(join(root, "force-app/main/default/objects/Application_Packet__c/fields/Program_Name__c.field-meta.xml"), "utf8");
     const policy = readFileSync(join(root, "force-app/main/default/classes/DocumentPolicy.cls"), "utf8");
-    for (const [key, name] of [["dc-liheap", "LIHEAP"], ["dcseu-iq", "Efficiency"], ["dc-solar-for-all", "Solar"]]) {
+    const shown = policy.slice(policy.indexOf("PROGRAM_DISPLAY")).split("};")[0];
+    for (const [key, name] of [["dc-liheap", "LIHEAP"], ["dcseu-iq", "DCSEU"], ["dc-solar-for-all", "Solar"]]) {
       expect(formula).toContain(`"${key}", "${name}"`);
-      expect(policy).toContain(`'${key}' => '${name}'`);
+      expect(shown).toContain(`'${key}' => '${name}'`);
     }
+    // Salesforce shows DCSEU. The website's word, Efficiency, stays in PROGRAM_SHORT so it can still be typed, and every class
+    // that writes a name for staff reads PROGRAM_DISPLAY.
+    expect(policy.slice(policy.indexOf("PROGRAM_SHORT")).split("};")[0]).toContain("'dcseu-iq' => 'Efficiency'");
+    expect(docPrograms.find((p) => p.id === "dcseu-iq")!.short).toBe("Efficiency");
+    const classes = join(root, "force-app/main/default/classes");
+    const readsShort = readdirSync(classes).filter((f) => f.endsWith(".cls") && !f.endsWith("Test.cls") && f !== "DocumentPolicy.cls" && readFileSync(join(classes, f), "utf8").includes("PROGRAM_SHORT"));
+    expect(readsShort).toEqual(["ApplicationPackets.cls"]);
+    expect(readFileSync(join(classes, "SubmitAsked.cls"), "utf8")).toContain("'liheap', 'dcseu', 'efficien', 'eficien', 'solar'");
     for (const set of ["Document_Review_Staff", "Document_Review_Approvers"])
       expect(readFileSync(join(root, `force-app/main/default/permissionsets/${set}.permissionset-meta.xml`), "utf8")).toContain("<editable>false</editable>\n        <field>Application_Packet__c.Program_Name__c</field>\n        <readable>true</readable>");
     // The link to the parent is the only field marked Required, which a master-detail field has to be.

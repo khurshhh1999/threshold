@@ -18,7 +18,7 @@ public with sharing class ApplicationPackets {
 
     public static final String NOT_SUBMITTED = 'Nothing was submitted.';
     public static final String PERSON_SUBMITS = 'A person reviews this packet, corrects it and submits it themselves.';
-    public static final String NO_PROGRAM = 'Name one program for the packet: LIHEAP, Efficiency or Solar. No packet was prepared.';
+    public static final String NO_PROGRAM = 'Name one program for the packet: LIHEAP, DCSEU or Solar. No packet was prepared.';
     public static final String LEAD_REFUSED = 'Lead is reference only, so no application packet is prepared for it. Nothing was saved or submitted.';
     public static final String NO_EDIT = 'You can see this household but can\'t change it, so no packet was saved. Ask for edit access to this household\'s packet. Nothing was submitted.';
     public static final String NOT_SAVED = 'The packet could not be saved, so nothing was kept. Nothing was submitted.';
@@ -39,22 +39,26 @@ public with sharing class ApplicationPackets {
     // ------------------------------------------------------------------
     // Programs
 
-    /** The program key for what a person or the agent called it: "LIHEAP", "solar" or "dc-liheap". Null when it names none. */
+    /**
+     * The program key for what a person or the agent called it: "LIHEAP", "solar" or "dc-liheap". Null when it names none.
+     * A program is read by the name Salesforce shows and by the website's short name, so "DCSEU" and "Efficiency" are one program.
+     */
     public static String programId(String asked) {
         if (String.isBlank(asked)) {
             return null;
         }
         String wanted = asked.trim().toLowerCase();
         for (String program : DocumentPolicy.PROGRAM_IDS) {
-            if (wanted == program || wanted == DocumentPolicy.PROGRAM_SHORT.get(program).toLowerCase()) {
+            if (wanted == program || wanted == DocumentPolicy.PROGRAM_DISPLAY.get(program).toLowerCase() || wanted == DocumentPolicy.PROGRAM_SHORT.get(program).toLowerCase()) {
                 return program;
             }
         }
         return null;
     }
 
+    /** The name staff see: "LIHEAP", "DCSEU" or "Solar". */
     public static String shortName(String program) {
-        return DocumentPolicy.PROGRAM_SHORT.get(program);
+        return DocumentPolicy.PROGRAM_DISPLAY.get(program);
     }
 
     /** Why this program can't have a packet at all, or null when it can. */
@@ -459,7 +463,21 @@ public with sharing class ApplicationPackets {
 
     /** True only when the person's own message is the review line, character for character. equals() is used because == ignores case in Apex. */
     public static Boolean isReviewLine(String personWords, String line) {
-        return String.isNotBlank(line) && line.equals(personWords);
+        if (String.isBlank(line) || String.isBlank(personWords)) {
+            return false;
+        }
+        if (line.equals(personWords)) {
+            return true;
+        }
+        // The same line with the website's short name for the program, "Efficiency" for "DCSEU", is the same line.
+        for (String program : DocumentPolicy.PROGRAM_IDS) {
+            String shown = ' ' + DocumentPolicy.PROGRAM_DISPLAY.get(program) + ' ';
+            String older = ' ' + DocumentPolicy.PROGRAM_SHORT.get(program) + ' ';
+            if (shown != older && line.contains(shown) && line.replace(shown, older).equals(personWords)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------

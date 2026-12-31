@@ -16,7 +16,7 @@ public with sharing class CheckHouseholdDocuments {
         public String errorMessage;
         @InvocableVariable(label='Household reference' description='For example HH-0027.')
         public String householdRef;
-        @InvocableVariable(label='Answer codes' description='LIHEAP / Efficiency / Solar / Lead, each U Usable, M More needed, N Not usable, A Ask a person or X Missing.')
+        @InvocableVariable(label='Answer codes' description='LIHEAP / DCSEU / Solar / Lead, each U Usable, M More needed, N Not usable, A Ask a person or X Missing.')
         public String answerCodes;
         @InvocableVariable(label='Program answers' description='One line per program: the answer and a plain reason.')
         public String programAnswers;

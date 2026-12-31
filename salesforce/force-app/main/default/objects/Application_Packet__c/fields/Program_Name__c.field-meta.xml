@@ -3,7 +3,7 @@
     <fullName>Program_Name__c</fullName>
     <description>The program's plain name, as the packet text gives it, worked out from the program key. Read only. The key stays in Program for the code.</description>
     <externalId>false</externalId>
-    <formula>CASE(Program__c, "dc-liheap", "LIHEAP", "dcseu-iq", "Efficiency", "dc-solar-for-all", "Solar", Program__c)</formula>
+    <formula>CASE(Program__c, "dc-liheap", "LIHEAP", "dcseu-iq", "DCSEU", "dc-solar-for-all", "Solar", Program__c)</formula>
     <formulaTreatBlanksAs>BlankAsZero</formulaTreatBlanksAs>
     <label>Program Name</label>
     <required>false</required>

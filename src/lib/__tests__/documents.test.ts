@@ -501,7 +501,9 @@ describe("rules", () => {
   it("have unique ids, a reason, and the brief's labels and quotes", () => {
     expect(new Set(documentRules.map((r) => r.id)).size).toBe(documentRules.length);
     for (const r of documentRules) expect(r.reason.length).toBeGreaterThan(10);
-    expect(ruleById("liheap-period").caveat).toBe("FY25 wording, confirm it still applies");
+    expect(ruleById("liheap-period").caveat).toBe(
+      "FY25 wording. The FAQ linked from DOEE's page on 30 Dec 2026 is an FY24 file with the same sentence. Confirm it still applies",
+    );
     expect(ruleById("liheap-period").quote).toBe(
       "current gross income for the last 30 days and is valid within the last 90 days.",
     );
@@ -540,7 +542,7 @@ describe("rules", () => {
       ["Home repair", "No document rules added yet"],
       ["Weatherization", "No document rules added yet"],
     ]);
-    expect(openQuestions).toHaveLength(5);
+    expect(openQuestions).toHaveLength(7);
     expect(assumptions.length).toBeGreaterThanOrEqual(4);
     expect(zeroIncome["dc-solar-for-all"].ruleId).toBeNull();
     for (const id of ["dc-liheap", "dcseu-iq", "dc-lead-reduction"] as const)

@@ -397,17 +397,25 @@ private class DocumentCheckerTest {
         assertWording(run(ref, after), website, ref + (after ? ' after actions' : ''));
     }
 
+    /**
+     * The website's sentence with the one name Salesforce shows differently: the website's "Efficiency" is "DCSEU" here.
+     * Nothing else differs, so every other word is still compared as it is.
+     */
+    private static String shownHere(String websiteText) {
+        return websiteText == null ? null : websiteText.replace(DocumentPolicy.PROGRAM_SHORT.get('dcseu-iq'), DocumentPolicy.PROGRAM_DISPLAY.get('dcseu-iq'));
+    }
+
     private static void assertWording(DocumentModel.HouseholdCheck c, Map<String, Object> website, String label) {
         List<Object> needed = (List<Object>) website.get('needed');
         Assert.areEqual(needed.size(), c.stillNeeded.size(), label + ': items');
         for (Integer i = 0; i < needed.size(); i++) {
             Map<String, Object> item = (Map<String, Object>) needed[i];
-            Assert.areEqual((String) item.get('text'), c.stillNeeded[i].text, label);
+            Assert.areEqual(shownHere((String) item.get('text')), c.stillNeeded[i].text, label);
             List<Object> parts = (List<Object>) item.get('parts');
             Assert.areEqual(parts.size(), c.stillNeeded[i].parts.size(), label + ': parts');
             for (Integer j = 0; j < parts.size(); j++) {
                 Map<String, Object> part = (Map<String, Object>) parts[j];
-                Assert.areEqual((String) part.get('text'), c.stillNeeded[i].parts[j].text, label);
+                Assert.areEqual(shownHere((String) part.get('text')), c.stillNeeded[i].parts[j].text, label);
                 Assert.areEqual(JSON.serialize(part.get('programs')), JSON.serialize(c.stillNeeded[i].parts[j].programs), label);
             }
         }
@@ -434,7 +442,7 @@ private class DocumentCheckerTest {
         Assert.areEqual(
             '1. Quillfeather Bakery: the four most recent pay stubs in a row, the newest paid on or after 16 Nov 2026, and the first page of the Employment Verification Form.\n' +
             '   - a pay stub for every payday from 16 Nov 2026 to 15 Dec 2026, for LIHEAP\n' +
-            '   - the most recent pay stub, paid on or after 16 Nov 2026, for Efficiency and Solar\n' +
+            '   - the most recent pay stub, paid on or after 16 Nov 2026, for DCSEU and Solar\n' +
             '   - the four most recent pay stubs in a row, for Lead (reference only)\n' +
             '   - the first page of the Employment Verification Form, for Lead (reference only)',
             DocumentDrafts.itemsText(run('0058', false))
@@ -448,9 +456,9 @@ private class DocumentCheckerTest {
     static void eachProgramNamesItsZeroIncomeForm() {
         List<String> lines = DocumentDrafts.itemsText(run('0081', false)).split('\n');
         Assert.areEqual(6, lines.size(), String.join(lines, '\n'));
-        Assert.isTrue(lines[1].startsWith('   - If yes: a pay stub for every payday') && lines[1].endsWith(', for LIHEAP, Efficiency, Solar and Lead (reference only)'), lines[1]);
+        Assert.isTrue(lines[1].startsWith('   - If yes: a pay stub for every payday') && lines[1].endsWith(', for LIHEAP, DCSEU, Solar and Lead (reference only)'), lines[1]);
         Assert.areEqual('   - If no, for LIHEAP: DOEE\'s signed, notarized Income Statement form', lines[2]);
-        Assert.areEqual('   - If no, for Efficiency: the Income Affidavit, which DOEE must approve', lines[3]);
+        Assert.areEqual('   - If no, for DCSEU: the Income Affidavit, which DOEE must approve', lines[3]);
         Assert.areEqual('   - If no, for Solar: Solar\'s guidance names no zero-income form. A person decides.', lines[4]);
         Assert.areEqual('   - If no, for Lead (reference only): a notarized Income Affidavit', lines[5]);
     }

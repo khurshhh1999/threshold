@@ -7,7 +7,7 @@ import type { BenefitProgram, DocProgramId, IsoDate, PaperKind, PaperLabel, Valu
  * has been confirmed by program staff.
  */
 
-export const rulesVersion = "documents-2026-12-30.1";
+export const rulesVersion = "documents-2026-12-31.1";
 
 /**
  * The review date of the made-up sample households, and of nothing else. The
@@ -68,7 +68,8 @@ const sources = {
     url: "https://doee.dc.gov/sites/default/files/dc/sites/doee/service_content/attachments/LIHEAP%20FAQ%20FY%2025--10.1.24.pdf",
     sourceDate: "2024-10-01",
     checkedOn,
-    caveat: "FY25 wording, confirm it still applies",
+    caveat:
+      "FY25 wording. The FAQ linked from DOEE's page on 30 Dec 2026 is an FY24 file with the same sentence. Confirm it still applies",
   },
   liheapZeroIncome: {
     sourceTitle: "DOEE Income Statement form (LIHEAP zero income)",
@@ -109,6 +110,10 @@ export const paperSources = {
   employer: "the employer",
   social_security_administration: "the Social Security Administration",
   household: "the household itself",
+  doee: "the DC Department of Energy and Environment",
+  worker_then_employer: "the worker, who fills in and signs the first page; the employer completes the second",
+  dc_human_services: "the DC Department of Human Services, when it is a DC benefit",
+  benefit_agency: "the agency that pays the benefit",
 } as const;
 export type PaperSourceId = keyof typeof paperSources;
 
@@ -116,10 +121,11 @@ type ComesFrom = { comesFrom: PaperSourceId; comesFromNote: string };
 
 /**
  * Where each kind of paper comes from. "Threshold's own reading" means no
- * program document was quoted for it: it is simply what the paper is.
- * Letters for SNAP, TANF, SSI and LIHEAP have no entry, because one rule
- * covers letters from more than one agency and the published rules read for
- * this repo do not name them.
+ * published document was quoted for it: it is simply what the paper is.
+ * A rule that covers letters from more than one agency uses benefit_agency,
+ * and benefitLetterSources below says which agency pays each benefit. "When
+ * it is a DC benefit" is said because no program says whether another
+ * state's SNAP or TANF letter counts. docs/DATA_SOURCES.md lists what was read.
  */
 const from = {
   payStub: {
@@ -132,14 +138,34 @@ const from = {
       "IRS General Instructions for Forms W-2 and W-3 (2026), cited in docs/DATA_SOURCES.md: employers give the W-2 to employees.",
   },
   employmentForm: {
-    comesFrom: "employer",
+    comesFrom: "worker_then_employer",
     comesFromNote:
-      "Threshold's own reading: the form is about one job, and the request already asks for it filled in by that employer.",
+      "Lead guide (2021) and DOEE's Employment Verification Form (July 2021): the worker fills in and signs the first page, and the employer completes the second.",
   },
   socialSecurity: {
     comesFrom: "social_security_administration",
     comesFromNote:
-      "Threshold's own reading: a Social Security award letter is sent by the Social Security Administration.",
+      "SSA FAQ KA-01717 (13 March 2024): the Social Security Administration issues the benefit verification letter, also called a proof of income or award letter.",
+  },
+  snapTanfSsi: {
+    comesFrom: "benefit_agency",
+    comesFromNote:
+      "DHS's combined benefits application and District Direct proof of benefits guide (2023): DHS issues DC SNAP and TANF notices. SSA's SSI overview (2026) and FAQ KA-01717: SSA issues the SSI letter.",
+  },
+  snapTanfSsiLiheap: {
+    comesFrom: "benefit_agency",
+    comesFromNote:
+      "DHS's combined application and District Direct guide (2023): DHS issues DC SNAP and TANF notices. SSA FAQ KA-01717 and SSI overview (2026): SSA issues the SSI letter. DOEE's LIHEAP page: DOEE alone processes LIHEAP.",
+  },
+  socialSecuritySsiTanf: {
+    comesFrom: "benefit_agency",
+    comesFromNote:
+      "SSA FAQ KA-01717 and SSI overview (2026): SSA issues the letter for Social Security and SSI. DHS's combined application and District Direct guide (2023): DHS issues DC TANF notices. The Lead guide says only the authorizing agency.",
+  },
+  liheapLetter: {
+    comesFrom: "doee",
+    comesFromNote:
+      "DOEE's LIHEAP page: DOEE alone takes and processes LIHEAP applications. No published page names the approval letter.",
   },
   zeroIncomeForm: {
     comesFrom: "household",
@@ -151,6 +177,20 @@ const from = {
  * The letter asked for when pay dates fit no pay frequency. It is the
  * checker's own step, not a program rule, so its source is kept here.
  */
+/**
+ * Which agency pays each benefit, for a rule whose source is benefit_agency.
+ * The visit brief looks the benefit of the letter it asks for up here, so a
+ * SNAP letter names one agency and an SSI letter another under the same rule.
+ */
+export const benefitAgency: PaperSourceId = "benefit_agency";
+export const benefitLetterSources: Record<BenefitProgram, PaperSourceId> = {
+  SOCIAL_SECURITY: "social_security_administration",
+  SSI: "social_security_administration",
+  SNAP: "dc_human_services",
+  TANF: "dc_human_services",
+  LIHEAP: "doee",
+};
+
 export const frequencyLetter: ComesFrom = {
   comesFrom: "employer",
   comesFromNote: "Threshold's own reading: the checker asks for a letter from the employer stating how often they pay.",
@@ -327,6 +367,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.liheapPlan,
     id: "liheap-categorical",
+    ...from.snapTanfSsi,
     role: "paper",
     program: "dc-liheap",
     paper: "benefit_letter",
@@ -343,6 +384,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.liheapPlan,
     id: "liheap-own-letter",
+    ...from.liheapLetter,
     role: "paper",
     program: "dc-liheap",
     paper: "benefit_letter",
@@ -383,6 +425,10 @@ export const documentRules: DocumentRule[] = [
     ...sources.dcseu,
     id: "dcseu-pay-stub",
     ...from.payStub,
+    comesFromNote:
+      "DCSEU qualification page, Proof of Income Lookup: a pay stub is a document an employer gives an employee.",
+    caveat:
+      "DCSEU's FY2026 application asks for proof of income from within the past year. The 30 days here is Threshold's stricter reading",
     role: "paper",
     program: "dcseu-iq",
     paper: "pay_stub",
@@ -412,6 +458,9 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.dcseu,
     id: "dcseu-benefit-letter",
+    ...from.snapTanfSsiLiheap,
+    caveat:
+      "DCSEU's FY2026 application asks for a letter dated on or after 1 October 2024. No date is checked here; a person checks it against the current form",
     role: "paper",
     program: "dcseu-iq",
     paper: "benefit_letter",
@@ -425,6 +474,7 @@ export const documentRules: DocumentRule[] = [
     ...sources.dcseu,
     id: "dcseu-social-security",
     ...from.socialSecurity,
+    caveat: "The page also accepts form SSA-1099 for Social Security benefits. That form is not a kind of paper here",
     role: "paper",
     program: "dcseu-iq",
     paper: "benefit_letter",
@@ -500,6 +550,9 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.solar,
     id: "solar-benefit-letter",
+    ...from.snapTanfSsiLiheap,
+    caveat:
+      "July 2022 guidance, may have been replaced. It says DOEE checks current LIHEAP households itself, so a LIHEAP letter may not be needed",
     role: "paper",
     program: "dc-solar-for-all",
     paper: "benefit_letter",
@@ -576,6 +629,8 @@ export const documentRules: DocumentRule[] = [
     ...sources.lead,
     id: "lead-employment-form",
     ...from.employmentForm,
+    caveat:
+      "2021 guide, confirm before use. DOEE's Lead page carries a note that this form may no longer be in use",
     role: "paper",
     program: "dc-lead-reduction",
     paper: "employment_verification",
@@ -588,6 +643,7 @@ export const documentRules: DocumentRule[] = [
   {
     ...sources.lead,
     id: "lead-award-letter",
+    ...from.socialSecuritySsiTanf,
     role: "paper",
     program: "dc-lead-reduction",
     paper: "benefit_letter",
@@ -661,54 +717,75 @@ export type PacketSection = { title: string; lines: { kind: PacketLineKind; labe
 export type PacketOrder = { orderNote: string; sections: PacketSection[] };
 
 /**
- * No source read for this repo (docs/DATA_SOURCES.md) gives the order of any
- * program's application form. So every program uses one plain order, and the
- * note says so. Do not replace it with a form's order without citing the form.
+ * The order of the lines, and where it came from. LIHEAP and Efficiency
+ * follow the topics of a published application, named in the note and listed
+ * in docs/DATA_SOURCES.md. Solar keeps Threshold's own order, because DOEE
+ * links no current Solar for All application. Only the order is taken from a
+ * form. Section titles, labels and numbering are Threshold's own words, and
+ * nothing of a form's text or layout is copied. Do not change an order to
+ * follow a form without citing the form.
  */
-const ownOrderNote =
-  "Threshold's own order, not the program's form. No application form was read for this, so the lines will not match the form's order or numbering.";
-
-function ownOrder(figure: { kind: PacketLineKind; label: string }): PacketOrder {
-  return {
-    orderNote: ownOrderNote,
-    sections: [
-      { title: "The checker's answer", lines: [{ kind: "checker_answer", label: "Answer on the papers" }] },
-      {
-        title: "Who lives in the home",
-        lines: [
-          { kind: "household_ref", label: "Household reference" },
-          { kind: "member_names", label: "Name of a person listed with the papers" },
-          { kind: "household_size", label: "Number of people in the home" },
-        ],
-      },
-      { title: "Address", lines: [{ kind: "record_address", label: "Home address" }] },
-      {
-        title: "Each earner's income papers",
-        lines: [{ kind: "income_papers", label: "Income paper" }, figure],
-      },
-      {
-        title: "Other income or a no-income statement",
-        lines: [{ kind: "other_income", label: "Other income in the home, or a statement that there is none" }],
-      },
-      { title: "Benefit letters", lines: [{ kind: "benefit_letters", label: "Benefit letter" }] },
-    ],
-  };
-}
+const line = {
+  answer: { kind: "checker_answer", label: "Answer on the papers" },
+  ref: { kind: "household_ref", label: "Household reference" },
+  names: { kind: "member_names", label: "Name of a person listed with the papers" },
+  size: { kind: "household_size", label: "Number of people in the home" },
+  address: { kind: "record_address", label: "Home address" },
+  papers: { kind: "income_papers", label: "Income paper" },
+  letters: { kind: "benefit_letters", label: "Benefit letter" },
+  other: { kind: "other_income", label: "Other income in the home, or a statement that there is none" },
+  liheapGross: { kind: "liheap_window_gross", label: "Gross pay in LIHEAP's 30-day window, the checker's figure" },
+  figure: { kind: "income_figure", label: "Income figure for the form" },
+  solarYearly: { kind: "solar_yearly", label: "Yearly figure by Solar's own method, the checker's figure" },
+} satisfies Record<string, { kind: PacketLineKind; label: string }>;
 
 /** Lead is reference only, so it has no packet. */
 export const packetOrders: Record<DocProgramId, PacketOrder | null> = {
-  "dc-liheap": ownOrder({ kind: "liheap_window_gross", label: "Gross pay in LIHEAP's 30-day window, the checker's figure" }),
-  "dcseu-iq": ownOrder({ kind: "income_figure", label: "Income figure for the form" }),
-  "dc-solar-for-all": ownOrder({ kind: "solar_yearly", label: "Yearly figure by Solar's own method, the checker's figure" }),
+  "dc-liheap": {
+    orderNote:
+      "Sections follow the topics of DOEE's LIHEAP and Utility Discount paper application (file dated 20 January 2026), in Threshold's own words and numbering. The form's utilities and signature parts are not in this packet, and the online application was not read.",
+    sections: [
+      { title: "The checker's answer", lines: [line.answer] },
+      { title: "About the applicant", lines: [line.ref, line.names] },
+      { title: "About the home", lines: [line.address] },
+      {
+        title: "Everyone in the home and their income",
+        lines: [line.size, line.papers, line.letters, line.liheapGross, line.other],
+      },
+    ],
+  },
+  "dcseu-iq": {
+    orderNote:
+      "Sections follow the topics of DCSEU's Fiscal Year 2026 application for home electrification and Solar for All (file dated 3 December 2025), in Threshold's own words and numbering. No Fiscal Year 2027 form was found, so check the current form.",
+    sections: [
+      { title: "The checker's answer", lines: [line.answer] },
+      { title: "The customer and the home", lines: [line.ref, line.names, line.address] },
+      { title: "Income check by benefit letter", lines: [line.letters] },
+      { title: "Income check by household income", lines: [line.size, line.papers, line.figure, line.other] },
+    ],
+  },
+  "dc-solar-for-all": {
+    orderNote:
+      "Threshold's own order, not the program's form. DOEE links no current Solar for All application. Benefit letters come before income papers because DOEE's July 2022 guidance checks them first.",
+    sections: [
+      { title: "The checker's answer", lines: [line.answer] },
+      { title: "Who lives in the home", lines: [line.ref, line.names, line.size] },
+      { title: "Address", lines: [line.address] },
+      { title: "Benefit letters", lines: [line.letters] },
+      { title: "Each earner's income papers", lines: [line.papers, line.solarYearly] },
+      { title: "Other income or a no-income statement", lines: [line.other] },
+    ],
+  },
   "dc-lead-reduction": null,
 };
-
 export const openQuestions = [
   "Do LIHEAP's 30-day and 90-day rules still apply for FY27?",
   "Is the July 2022 Solar guidance still in force?",
   "Does SNAP alone qualify a household for weatherization?",
   "Does DCSEU accept a Social Security award letter?",
   "Who owns each rule and reviews it when a program changes?",
+  "Is there a current DOEE Solar for All application, or does enrolment run only through the LIHEAP and DCSEU forms?",
+  "Is Lead's Employment Verification Form still in use?",
 ] as const;
 
 export const assumptions = [
@@ -723,7 +800,7 @@ export const assumptions = [
   "A copy of the same stub or letter is counted once. Of several Social Security letters for one person, only the newest is used.",
   "A paper with a problem holds a program only when it could change that program's answer. A current pay stub always could.",
   "Twice-a-month and monthly pay may move to the weekday before a weekend payday, and month-end pay may fall on the 28th to the 31st.",
-  "Efficiency and Solar don't say how recent a stub must be. Paid in the last 30 days counts as current; older goes to a person.",
+  "Efficiency and Solar don't say how recent a stub must be. Paid in the last 30 days counts as current; older goes to a person. DCSEU's FY2026 application asks only for proof from within the past year.",
   "A name mismatch always goes to a person. That's caution, not a published rule.",
   "Days are counted with the review date as day 1, so on 15 December, 16 November is day 30 and 17 September is day 90.",
   "Efficiency and Solar need one current stub from each job.",

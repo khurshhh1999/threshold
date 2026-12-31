@@ -17,7 +17,7 @@ public with sharing class DocumentDrafts {
     public static String programNames(List<String> programs) {
         List<String> names = new List<String>();
         for (String p : programs) {
-            names.add(DocumentPolicy.PROGRAM_SHORT.get(p) + (DocumentPolicy.REFERENCE_ONLY.contains(p) ? ' (reference only)' : ''));
+            names.add(DocumentPolicy.PROGRAM_DISPLAY.get(p) + (DocumentPolicy.REFERENCE_ONLY.contains(p) ? ' (reference only)' : ''));
         }
         return DocumentDates.listWords(names);
     }
@@ -108,7 +108,7 @@ public with sharing class DocumentDrafts {
     /** Plain summary of the four answers and the figures. */
     public static String summary(DocumentModel.HouseholdCheck check) {
         List<String> lines = new List<String>();
-        lines.add('Household ' + check.householdRef + ': ' + check.answerCodes() + ' (LIHEAP / Efficiency / Solar / Lead). Queue: ' + check.queue + '.');
+        lines.add('Household ' + check.householdRef + ': ' + check.answerCodes() + ' (LIHEAP / DCSEU / Solar / Lead). Queue: ' + check.queue + '.');
         lines.add(check.replyBy == null ? 'no reply-by date set' : 'Reply by ' + DocumentDates.formatDate(check.replyBy) + '.');
         lines.add(programLines(check));
         lines.add(figures(check));
@@ -130,7 +130,7 @@ public with sharing class DocumentDrafts {
     public static String programLines(DocumentModel.HouseholdCheck check) {
         List<String> lines = new List<String>();
         for (DocumentModel.ProgramAnswer p : check.programs) {
-            String name = DocumentPolicy.PROGRAM_SHORT.get(p.program);
+            String name = DocumentPolicy.PROGRAM_DISPLAY.get(p.program);
             if (DocumentPolicy.REFERENCE_ONLY.contains(p.program)) {
                 name += ' (reference only, not one of Threshold\'s six programs)';
             }

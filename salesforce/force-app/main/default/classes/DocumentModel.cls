@@ -214,7 +214,7 @@ public with sharing class DocumentModel {
             return null;
         }
 
-        /** Answers as the brief writes them: LIHEAP / Efficiency / Solar / Lead, for example U/U/U/M. */
+        /** Answers as the brief writes them: LIHEAP / DCSEU / Solar / Lead, for example U/U/U/M. */
         public String answerCodes() {
             Map<String, String> code = new Map<String, String>{
                 'usable' => 'U',

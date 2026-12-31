@@ -47,7 +47,7 @@ public with sharing class SubmitAsked {
     private static final List<String> DO_WORDS = new List<String>{ 'make', 'do ', 'redo', 'start', 'haz ', 'hazlo', 'hacer', 'rehac' };
     private static final List<String> PACKET_WORDS = new List<String>{ 'packet', 'paquete' };
     private static final List<String> APPLICATION_WORDS = new List<String>{ 'application', 'solicitud' };
-    private static final List<String> PROGRAM_WORDS = new List<String>{ 'liheap', 'efficien', 'eficien', 'solar', 'lead ', 'plomo' };
+    private static final List<String> PROGRAM_WORDS = new List<String>{ 'liheap', 'dcseu', 'efficien', 'eficien', 'solar', 'lead ', 'plomo' };
     /** Other things this agent prepares or drafts. A message that names one is not read as a packet request unless it says packet. */
     private static final List<String> OTHER_THINGS = new List<String>{ 'request', 'brief', 'visit', 'version', 'spanish', 'espanol', 'english', 'ingles', 'plain', 'short', 'documento' };
     /** Any of these and the message is left alone: a "do not", a question, or a question about qualifying. */

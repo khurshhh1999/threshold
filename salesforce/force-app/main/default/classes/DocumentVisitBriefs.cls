@@ -195,8 +195,14 @@ public with sharing class DocumentVisitBriefs {
         }
         for (String program : programs) {
             DocumentRules.Rule rule = ruleFor(asked, program);
-            if (rule != null && rule.comesFrom != null && !keys.contains(rule.comesFrom)) {
-                keys.add(rule.comesFrom);
+            String key = rule == null ? null : rule.comesFrom;
+            // One rule can cover letters from several agencies. The stored list says which agency pays the benefit this letter is for.
+            String benefit = asked.substringAfter(':');
+            if (key == DocumentPolicy.BENEFIT_AGENCY && DocumentPolicy.BENEFIT_LETTER_SOURCES.containsKey(benefit)) {
+                key = DocumentPolicy.BENEFIT_LETTER_SOURCES.get(benefit);
+            }
+            if (key != null && !keys.contains(key)) {
+                keys.add(key);
             }
         }
         List<String> words = new List<String>();

@@ -25,7 +25,7 @@ public with sharing class ReviewApplicationPacket {
     public class Input {
         @InvocableVariable(label='Packet Id' description='Record Id of the Household Packet.' required=true)
         public String packetId;
-        @InvocableVariable(label='Program' description='The program the packet is for: LIHEAP, Efficiency or Solar.' required=true)
+        @InvocableVariable(label='Program' description='The program the packet is for: LIHEAP, DCSEU or Solar. Efficiency is read as DCSEU.' required=true)
         public String program;
         @InvocableVariable(label='Review key' description='The reviewKey returned with the packet the person looked at. Without it, or when the packet has changed since, nothing is marked reviewed.')
         public String reviewKey;

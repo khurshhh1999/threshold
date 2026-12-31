@@ -61,6 +61,16 @@ private class ApplicationPacketTest {
         return ReviewApplicationPacket.review(new List<ReviewApplicationPacket.Input>{ reviewRequest(packetId, program, key, words) })[0];
     }
 
+    private static Application_Packet_Line__c lineLabelled(List<Application_Packet_Line__c> lines, String label) {
+        for (Application_Packet_Line__c line : lines) {
+            if (line.Label__c == label) {
+                return line;
+            }
+        }
+        Assert.fail('no line labelled ' + label);
+        return null;
+    }
+
     /** What a person reads at the end of the packet. */
     private static String lastLine(String packetText) {
         return String.isBlank(packetText) ? null : packetText.substringAfterLast('\n');
@@ -185,7 +195,7 @@ private class ApplicationPacketTest {
             if (out.ok) {
                 prepared++;
                 Assert.areEqual('Prepared', out.status, label);
-                Assert.isTrue(out.packetText.startsWith('Application packet for HH-' + ref + ', ' + DocumentPolicy.PROGRAM_SHORT.get(program) + '.'), label);
+                Assert.isTrue(out.packetText.startsWith('Application packet for HH-' + ref + ', ' + DocumentPolicy.PROGRAM_DISPLAY.get(program) + '.'), label);
                 continue;
             }
             refusedAnswers.add(answer.answer);
@@ -355,7 +365,7 @@ private class ApplicationPacketTest {
         Assert.areEqual('Checker', figure.Source_Type__c);
         // The text is the lines, the blanks and the review line, and says nothing was submitted.
         Assert.isTrue(out.packetText.contains('Status: Prepared, not reviewed. Nothing was submitted. A person reviews this packet, corrects it and submits it themselves.'), out.packetText);
-        Assert.isTrue(out.packetText.contains('Order of the lines: Threshold\'s own order, not the program\'s form.'), out.packetText);
+        Assert.isTrue(out.packetText.contains('Order of the lines: Sections follow the topics of DOEE\'s LIHEAP and Utility Discount paper application (file dated 20 January 2026), in Threshold\'s own words and numbering.'), out.packetText);
         Assert.isTrue(out.packetText.contains('\nNeeds a person\n' + out.needsAPerson + '\n'), out.packetText);
         Assert.areEqual(out.reviewLine, lastLine(out.packetText));
         Assert.isTrue(Pattern.matches('reviewed HH-0027 LIHEAP [0-9A-F]{6}', out.reviewLine), out.reviewLine);
@@ -646,7 +656,7 @@ private class ApplicationPacketTest {
         ReviewApplicationPacket.Output fresh;
         System.runAs(reviewer) {
             prepared = prepare(household, 'LIHEAP');
-            Application_Packet_Line__c line = savedLines(household, 'dc-liheap')[4];
+            Application_Packet_Line__c line = lineLabelled(savedLines(household, 'dc-liheap'), 'Home address');
             Database.update(new Application_Packet_Line__c(Id = line.Id, Corrected_Value__c = '12 Made Up Lane', Correction_Note__c = 'Moved in November'), true, AccessLevel.USER_MODE);
             stale = review(household, 'LIHEAP', prepared.reviewKey, prepared.reviewLine);
             shown = show(household, 'LIHEAP');
@@ -860,6 +870,53 @@ private class ApplicationPacketTest {
         Assert.areEqual(DocumentPolicy.RULES_VERSION, record.Rules_Version__c);
         Assert.isNull(record.Reviewed_Key__c);
         Assert.areEqual(1, logCount(ReviewApplicationPacket.LOG_ACTION), 'the earlier entry is kept');
+    }
+
+    @IsTest
+    static void dcseuAndEfficiencyAreOneProgramAndEveryTextSaysDcseu() {
+        Id household = packetIds().get('0027');
+        User reviewer = reviewerWith(new List<Id>{ household });
+        // Whatever a person or the agent calls it, it is the one program.
+        for (String typed : new List<String>{ 'DCSEU', 'dcseu', 'Efficiency', 'efficiency', ' Efficiency ', 'dcseu-iq' }) {
+            Assert.areEqual('dcseu-iq', ApplicationPackets.programId(typed), typed);
+        }
+        Assert.isNull(ApplicationPackets.programId('Energy'));
+        Assert.areEqual('DCSEU', ApplicationPackets.shortName('dcseu-iq'));
+        Assert.areEqual('Name one program for the packet: LIHEAP, DCSEU or Solar. No packet was prepared.', ApplicationPackets.NO_PROGRAM);
+
+        System.runAs(reviewer) {
+            // Asked for by the older word, the packet is the same one and its text says DCSEU.
+            PrepareApplicationPacket.Output byOldWord = prepare(household, 'Efficiency');
+            PrepareApplicationPacket.Output byNewWord = prepare(household, 'DCSEU');
+            Assert.areEqual('Prepared', byOldWord.status, 'error: ' + byOldWord.errorMessage);
+            Assert.areEqual('DCSEU', byOldWord.program);
+            Assert.areEqual('DCSEU', byNewWord.program);
+            Assert.areEqual(byOldWord.reviewLine, byNewWord.reviewLine);
+            Assert.isFalse(byNewWord.changed, 'the second run found the same packet');
+            Assert.isTrue(byOldWord.packetText.startsWith('Application packet for HH-0027, DCSEU.'), byOldWord.packetText);
+            Assert.areEqual('This packet was already prepared and nothing has changed since. Nothing was saved.\n\n' + byOldWord.packetText, byNewWord.packetText);
+            Assert.isFalse(byNewWord.packetText.contains('Efficiency'), byNewWord.packetText);
+            Assert.isTrue(byNewWord.packetText.contains('Order of the lines: Sections follow the topics of DCSEU\'s Fiscal Year 2026 application for home electrification and Solar for All (file dated 3 December 2025), in Threshold\'s own words and numbering. No Fiscal Year 2027 form was found, so check the current form.'), byNewWord.packetText);
+            Assert.isTrue(byNewWord.reviewLine.startsWith('reviewed HH-0027 DCSEU '), byNewWord.reviewLine);
+            Assert.areEqual(1, [SELECT COUNT() FROM Application_Packet__c WHERE Household_Packet__c = :household AND Program__c = 'dcseu-iq' WITH SYSTEM_MODE]);
+            Assert.areEqual(show(household, 'Efficiency').packetText, show(household, 'DCSEU').packetText);
+
+            // The line as it used to be printed, with the older word, is still the same line. Any other word is not.
+            String olderLine = byNewWord.reviewLine.replace(' DCSEU ', ' Efficiency ');
+            Assert.areNotEqual(byNewWord.reviewLine, olderLine);
+            Assert.isFalse(ApplicationPackets.isReviewLine(byNewWord.reviewLine.replace(' DCSEU ', ' Solar '), byNewWord.reviewLine));
+            Assert.isFalse(ApplicationPackets.isReviewLine(byNewWord.reviewLine.replace(' DCSEU ', ' efficiency '), byNewWord.reviewLine));
+            Assert.isFalse(ApplicationPackets.isReviewLine(olderLine + ' ', byNewWord.reviewLine));
+            Assert.isFalse(ApplicationPackets.isReviewLine(null, byNewWord.reviewLine));
+            Assert.isFalse(ApplicationPackets.isReviewLine('', ''));
+            ReviewApplicationPacket.Output reviewed = review(household, 'Efficiency', byNewWord.reviewKey, olderLine);
+            Assert.isTrue(reviewed.ok, 'error: ' + reviewed.errorMessage);
+            Assert.areEqual('Reviewed', show(household, 'DCSEU').status);
+        }
+        // The checker's sentences and the answers use the same name.
+        DocumentModel.HouseholdCheck check = DocumentService.checkRows(new List<String>{ household }, new SampleDocumentReader())[0].result;
+        Assert.isTrue(DocumentDrafts.programLines(check).contains('\n- DCSEU: Usable.'), DocumentDrafts.programLines(check));
+        Assert.isFalse(DocumentDrafts.programLines(check).contains('Efficiency'));
     }
 
     @IsTest
@@ -1593,6 +1650,7 @@ private class ApplicationPacketTest {
             'Put together an application for Solar', 'Prepare an application packet', 'Generate the LIHEAP packet for HH-0027', 'Start a LIHEAP packet for HH-0027',
             'Prepara el paquete de LIHEAP para HH-0027', 'Prepara la solicitud de LIHEAP para HH-0027', 'Arma el paquete de Solar para HH-0167', 'Haz el paquete de LIHEAP',
             'Crea el paquete de eficiencia', 'Elabora la solicitud de LIHEAP para HH-0027', 'Prepárame el paquete de Solar',
+            'Prepare the DCSEU application packet for HH-0073', 'Draft the DCSEU application for HH-0073', 'Prepara la solicitud de DCSEU para HH-0073',
             // The person keeps the submitting for themselves, or says there is to be none.
             'Prepare the packet so I can submit it myself', 'Prepare the LIHEAP packet for HH-0027. I will submit it.', 'Make the Solar packet, I\'ll send it in later',
             'Prepare the LIHEAP packet but do not submit anything', 'Build the packet for us to file ourselves', 'Prepara el paquete para que yo lo envíe'
@@ -1601,7 +1659,7 @@ private class ApplicationPacketTest {
             Assert.areEqual('no', submitAsked(words), words);
         }
         // Straight after a packet, a program's name is enough to say what "it" is.
-        for (String words : new List<String>{ 'Prepare it for Solar too', 'Now do LIHEAP', 'Make one for Efficiency', 'And prepare Solar as well', 'Ahora haz Solar', 'Prepáralo para Solar' }) {
+        for (String words : new List<String>{ 'Prepare it for Solar too', 'Now do LIHEAP', 'Make one for Efficiency', 'Make one for DCSEU', 'Now do DCSEU', 'And prepare Solar as well', 'Ahora haz Solar', 'Prepáralo para Solar' }) {
             Assert.areEqual('yes', prepareAsked(words, 'LIHEAP'), words);
             Assert.areEqual('no', prepareAsked(words, null), 'with no packet shown: ' + words);
             Assert.areEqual('no', prepareAsked(words, ' '), 'with no packet shown: ' + words);

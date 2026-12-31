@@ -358,8 +358,9 @@ public with sharing class DocumentChecker {
         return out;
     }
 
+    /** The name staff see in Salesforce, which for one program is not the website's short name. */
     private static String shortName(String program) {
-        return DocumentPolicy.PROGRAM_SHORT.get(program);
+        return DocumentPolicy.PROGRAM_DISPLAY.get(program);
     }
 
     private static String forPrograms(List<String> programs) {

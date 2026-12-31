@@ -18,7 +18,7 @@ public with sharing class PrepareApplicationPacket {
     public class Input {
         @InvocableVariable(label='Packet Id' description='Record Id of the Household Packet.' required=true)
         public String packetId;
-        @InvocableVariable(label='Program' description='The one program the packet is for: LIHEAP, Efficiency or Solar.' required=true)
+        @InvocableVariable(label='Program' description='The one program the packet is for: LIHEAP, DCSEU or Solar. Efficiency is read as DCSEU.' required=true)
         public String program;
     }
 
