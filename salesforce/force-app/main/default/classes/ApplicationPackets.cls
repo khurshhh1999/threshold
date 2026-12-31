@@ -29,8 +29,23 @@ public with sharing class ApplicationPackets {
     private static final String FROM_CHECKER = 'Checker';
     private static final String FROM_NOTHING = 'None';
     private static final Integer TEXT_LIMIT = 255;
-    /** Three digits, two digits, four digits, with a hyphen or a space between them. */
-    private static final Pattern SSN_SHAPE = Pattern.compile('(?<!\\d)\\d{3}[- ]\\d{2}[- ](\\d{4})(?!\\d)');
+    private static final String GAP = '[ \\t\\u00A0\\u2000-\\u200A\\u202F]';
+    /** A hyphen or a longer dash, with or without spaces around it, or spaces alone. */
+    private static final String DIVIDER = '(?:' + GAP + '*[\\u002D\\u2010-\\u2015\\u2212]' + GAP + '*|' + GAP + '+)';
+    /**
+     * What is read as a Social Security number. Nine digits, with no other digit touching them, written as:
+     *   1. three, two and four digits, divided both times by a hyphen, a long dash or spaces
+     *   2. three, two and four digits, divided both times by a dot
+     *   3. nine digits in a row, unless a dollar sign stands before them or cents such as .00 after them
+     * A phone number (ten digits, or three and four), a ZIP+4 (five, then four), a date (its year or
+     * day comes first) and an amount with commas or cents have none of these shapes, so they are left alone.
+     * A ZIP+4 typed as nine digits in a row can't be told apart, so it is masked.
+     */
+    private static final List<Pattern> SSN_SHAPES = new List<Pattern>{
+        Pattern.compile('(?<!\\d)\\d{3}' + DIVIDER + '\\d{2}' + DIVIDER + '(\\d{4})(?!\\d)'),
+        Pattern.compile('(?<!\\d)\\d{3}\\.\\d{2}\\.(\\d{4})(?!\\d)'),
+        Pattern.compile('(?<![\\d$])(?<!\\$ )\\d{5}(\\d{4})(?!\\d)(?!\\.\\d{2}(?!\\d))')
+    };
 
     /** Values on a paper that are money in cents, and values that are dates. */
     private static final Set<String> MONEY_FIELDS = new Set<String>{ 'gross', 'deductions', 'net', 'monthlyAmount' };
@@ -152,9 +167,18 @@ public with sharing class ApplicationPackets {
         }
     }
 
-    /** No full Social Security number is ever kept on a line: only the last four digits. */
+    /**
+     * Leaves only the last four digits of a Social Security number. Used for every line, for everything
+     * a packet shows, corrections included, and for everything a packet action writes to the log.
+     */
     public static String masked(String text) {
-        return text == null ? null : SSN_SHAPE.matcher(text).replaceAll('XXX-XX-$1');
+        if (text == null) {
+            return null;
+        }
+        for (Pattern shape : SSN_SHAPES) {
+            text = shape.matcher(text).replaceAll('XXX-XX-$1');
+        }
+        return text;
     }
 
     private static String clip(String text) {
@@ -597,7 +621,7 @@ public with sharing class ApplicationPackets {
                 out.add('- Line ' + line.Order__c.intValue() + ', ' + line.Label__c + ': ' + line.Needs_A_Person_Reason__c);
             }
         }
-        return String.join(out, '\n');
+        return masked(String.join(out, '\n'));
     }
 
     /**
@@ -634,8 +658,8 @@ public with sharing class ApplicationPackets {
             }
             if (String.isNotBlank(l.Corrected_Value__c) || String.isNotBlank(l.Correction_Note__c)) {
                 String corrected = '   Corrected by a reviewer';
-                corrected += String.isBlank(l.Corrected_Value__c) ? '.' : ' to: ' + masked(l.Corrected_Value__c) + '.';
-                corrected += String.isBlank(l.Correction_Note__c) ? '' : ' Note: ' + masked(l.Correction_Note__c).removeEnd('.') + '.';
+                corrected += String.isBlank(l.Corrected_Value__c) ? '.' : ' to: ' + l.Corrected_Value__c + '.';
+                corrected += String.isBlank(l.Correction_Note__c) ? '' : ' Note: ' + l.Correction_Note__c.removeEnd('.') + '.';
                 out.add(corrected + ' The prepared value above is kept as it was.');
             }
         }
@@ -653,7 +677,7 @@ public with sharing class ApplicationPackets {
             out.add('A correction is typed by a reviewer on the line\'s record, and changes the line below. ' + NOT_SUBMITTED + ' To mark exactly this packet reviewed, a reviewer types this line:');
             out.add(line);
         }
-        return String.join(out, '\n');
+        return masked(String.join(out, '\n'));
     }
 
     /** The text for a saved packet as it stands now. */
@@ -676,8 +700,8 @@ public with sharing class ApplicationPackets {
             Rules_Version__c = row.result.rulesVersion,
             Review_Date__c = row.result.reviewDate,
             Request_Key__c = key,
-            Request_Text__c = packetWords == null ? null : packetWords.left(32000),
-            Note__c = (shortName(program) + ': ' + note).left(TEXT_LIMIT)
+            Request_Text__c = packetWords == null ? null : masked(packetWords).left(32000),
+            Note__c = masked(shortName(program) + ': ' + note).left(TEXT_LIMIT)
         );
     }
 

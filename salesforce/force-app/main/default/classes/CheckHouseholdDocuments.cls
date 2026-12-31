@@ -24,6 +24,8 @@ public with sharing class CheckHouseholdDocuments {
         public String figures;
         @InvocableVariable(label='Queue status' description='Needs a person, Ready to confirm, Request needed or Done.')
         public String queueStatus;
+        @InvocableVariable(label='Request status' description='Approved, Not approved, or Out of date when what is needed has changed since the approval. Worked out now, not read from the saved field.')
+        public String requestStatus;
         @InvocableVariable(label='Still needed' description='What the household still needs to send: one numbered line per item, then a line per part with the programs that want it or the zero-income form each names.')
         public String stillNeeded;
         @InvocableVariable(label='Summary' description='Everything above in plain words.')
@@ -60,6 +62,7 @@ public with sharing class CheckHouseholdDocuments {
             out.programAnswers = DocumentDrafts.programLines(c);
             out.figures = DocumentDrafts.figures(c);
             out.queueStatus = c.queue;
+            out.requestStatus = c.requestStatus();
             out.stillNeeded = c.stillNeeded.isEmpty() ? 'Nothing to ask the household for.' : DocumentDrafts.itemsText(c);
             out.summary = DocumentDrafts.summary(c);
             out.sources = DocumentDrafts.sources(c);

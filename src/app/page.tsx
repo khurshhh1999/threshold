@@ -81,7 +81,7 @@ export default function Home() {
           <span>programs checked</span>
         </div>
         <div>
-          <strong>203</strong>
+          <strong>204</strong>
           <span>census tracts mapped</span>
         </div>
       </section>

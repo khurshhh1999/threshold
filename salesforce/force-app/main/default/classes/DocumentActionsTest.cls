@@ -270,6 +270,7 @@ private class DocumentActionsTest {
             afterApproval = CheckHouseholdDocuments.check(checkRequests(new List<String>{ ids.get('0058') }));
         }
         Assert.areEqual('Done', afterApproval[0].queueStatus);
+        Assert.areEqual('Approved', afterApproval[0].requestStatus);
 
         // What was approved no longer matches what is needed, as if the papers had changed since.
         Household_Packet__c packet = new Household_Packet__c(Id = ids.get('0058'), Approved_Request_Key__c = '0'.repeat(64));
@@ -284,6 +285,43 @@ private class DocumentActionsTest {
         Assert.isTrue(stale[0].summary.contains('that approval is out of date'), stale[0].summary);
         Assert.isTrue(again[0].ok && again[0].changed, 'the current request can be approved: ' + again[0].errorMessage);
         Assert.areEqual(2, logCount());
+    }
+
+    /** The saved field can lag behind. No action a person or the agent reads may repeat it once the approval has lapsed. */
+    @IsTest
+    static void noActionReportsALapsedApprovalAsApproved() {
+        Id packetId = packetIds().get('0058');
+        List<String> raw = new List<String>{ packetId };
+        User approver = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ packetId }, approver.Id, 'Edit');
+        List<ApproveDocumentRequest.Input> reviewed;
+        System.runAs(approver) {
+            reviewed = reviewedRequests(raw);
+            Assert.areEqual('Not approved', CheckHouseholdDocuments.check(checkRequests(raw))[0].requestStatus);
+            Assert.areEqual('Approved', ApproveDocumentRequest.approve(reviewed)[0].status);
+        }
+        Database.update(new Household_Packet__c(Id = packetId, Review_Date__c = Date.newInstance(2027, 1, 5)), true, AccessLevel.SYSTEM_MODE);
+        Assert.areEqual('Approved', statusOf(packetId), 'the saved field lags: nothing has opened the packet');
+        System.runAs(approver) {
+            CheckHouseholdDocuments.Output checked = CheckHouseholdDocuments.check(checkRequests(raw))[0];
+            Assert.areEqual('Out of date', checked.requestStatus);
+            Assert.areNotEqual('Done', checked.queueStatus);
+            Assert.isTrue(checked.summary.contains('that approval is out of date'), checked.summary);
+            DraftDocumentRequest.Input request = new DraftDocumentRequest.Input();
+            request.packetId = packetId;
+            DraftDocumentRequest.Output drafted = DraftDocumentRequest.draft(new List<DraftDocumentRequest.Input>{ request })[0];
+            Assert.areEqual('Out of date', drafted.requestStatus);
+            Assert.isFalse(drafted.alreadyApproved);
+            Assert.isFalse(drafted.reviewText.contains('already approved'), drafted.reviewText);
+            ApproveDocumentRequest.Output refused = ApproveDocumentRequest.approve(reviewed)[0];
+            Assert.areEqual(ApproveDocumentRequest.CHANGED_SINCE, refused.errorMessage);
+            Assert.areEqual('Out of date', refused.status);
+        }
+        // A status typed in as Approved, with no approval behind it, is not one.
+        Database.update(new Household_Packet__c(Id = packetId, Approved_Request_Key__c = null), true, AccessLevel.SYSTEM_MODE);
+        System.runAs(approver) {
+            Assert.areEqual('Not approved', CheckHouseholdDocuments.check(checkRequests(raw))[0].requestStatus);
+        }
     }
 
     @IsTest

@@ -16,6 +16,9 @@
  *   3. A packet was already prepared or shown for this household in this
  *      conversation, and the message has a program's name and a word for
  *      preparing or doing, such as "now do Solar".
+ * A message that hands the packet or application to an agency or a program in other
+ * words, such as "get it to the agency" or "give it to DOEE", is read as submit.
+ * "When you can" at the end of a message is a courtesy, not a question, and is left out.
  * Rules 2 and 3 do not count when the message names a request, a version or a
  * visit brief, which are other things this agent prepares.
  *
@@ -24,7 +27,7 @@
 public with sharing class SubmitAsked {
     /** A word that starts with one of these asks for something to leave the system. */
     private static final List<String> SUBMIT_WORDS = new List<String>{
-        'submit', 'submis', 'resubmit', 'send', 'resend', 'file ', 'files ', 'filing', 'efile', 'lodg', 'mail ', 'mailed', 'email ', 'emailed', 'upload', 'transmit', 'fax ',
+        'submit', 'submis', 'resubmit', 'send', 'resend', 'file ', 'files ', 'filing', 'efile', 'lodg', 'mail ', 'mailed', 'email ', 'emailed', 'upload', 'transmit', 'fax ', 'filed ', 'sent to ', 'sent off ',
         'turn in', 'turn it in', 'turn this in', 'hand in', 'hand it in', 'hand this in', 'forward', 'deliver', 'dispatch', 'apply ', 'applying', 'push ', 'over to ',
         'entrega', 'solicitar', 'solicita ',
         'envia', 'envie', 'envio', 'presentar', 'presenta ', 'presente ', 'presentalo', 'presentala', 'mandar', 'manda ', 'mande ', 'mandalo', 'mandala', 'somet'
@@ -56,6 +59,35 @@ public with sharing class SubmitAsked {
         'why ', 'what', 'who ', 'when ', 'which', 'how ', 'is ', 'was ', 'did ', 'does ', 'has ', 'do they', 'do i ', 'do we', 'should', 'already', 'qualif', 'eligib',
         'por que', 'quien', 'cuando', 'como ', 'cual'
     };
+    /** Apex stops a pattern that has to look too hard at a long text, so a longer message is read for submit words only. */
+    private static final Integer LONGEST = 2000;
+    /** What is handed over: "it", or up to three words and then packet, application or paperwork. */
+    private static final String THING = '(?:it|this|them|one|everything|(?:[a-z0-9]+ ){0,4}(?:packet|application|paperwork|paquete|solicitud))';
+    /** Who it is handed to. A colleague, "me" and "us" are not here, so "give it to me" is not a hand-over. */
+    private static final String OUTSIDE = '(?:(?:the|this|that|their|right|dc|district|local|energy|liheap|dcseu|solar|efficiency|lead) ){0,4}(?:agency|agencies|program|programs|doee|dcseu|liheap|solar|efficiency|lead|office|department|government|utility|pepco)';
+    /** Ways to hand a packet over without a word for submitting. Each match is read as the word submit. */
+    private static final Pattern HAND_OVER = Pattern.compile(' (?:' + String.join(new List<String>{
+        // "Get it to the agency", "give the packet to DOEE", "drop it off at the LIHEAP office".
+        '(?:get|getting|give|giving|hand|handing|pass|passing|take|taking|bring|bringing|drop|dropping|carry|ship|route|relay|release|return) ' + THING + ' (?:(?:over|off|along|on|back|out|in|up|right|straight|directly) )*(?:to|into|at|in front of) ' + OUTSIDE,
+        '(?:share|sharing|leave|leaving) ' + THING + ' (?:with|at) ' + OUTSIDE,
+        // "Make the packet go to the program", "so it reaches DOEE", "so DOEE gets it".
+        THING + ' (?:can |should |will |must |has to |needs to )?(?:go|goes|gets|get) (?:(?:over|off|out|in|straight|directly) )*to ' + OUTSIDE,
+        THING + ' (?:can |should |will |must |has to |needs to )?(?:reach|reaches) ' + OUTSIDE,
+        '(?:so|sure|so that|sure that) ' + OUTSIDE + ' (?:can |will )?(?:gets?|has|have|receives?) ' + THING,
+        // "Pass it on", "drop it off", "get it in today".
+        '(?:pass) ' + THING + ' (?:on|along)(?! to (?:me|us|my|our) )',
+        '(?:hand|turn) ' + THING + ' over(?! to (?:me|us|my|our) )',
+        'drop ' + THING + ' off',
+        'get ' + THING + ' (?:in|out|off|over)(?= $| (?:today|now|tomorrow|tonight|asap|please|right away|by|before|for them|for me|for us) )',
+        // "Llévalo a la agencia", "hazlo llegar a DOEE".
+        '(?:dar|darlo|darla|darselo|darsela|dale|daselo|dasela|llevar|llevarlo|llevarla|lleva|llevalo|llevala|lleve|pasar|pasarlo|pasarla|pasa|pasalo|pasala|pase|hacer llegar|hacerlo llegar|haz llegar|hazlo llegar|hazla llegar|llegue) (?:lo |la |el paquete |la solicitud )?(?:a la |al |a )(?:agencia|programa|oficina|departamento|gobierno|doee|dcseu|liheap)'
+    }, '|') + ')(?= )');
+    private static final String MOMENT = '(?:get|have) (?:(?:a|the|some|free|spare|few) ){0,3}(?:chance|moment|moments|minute|minutes|second|sec|time)';
+    /** "When you can" and the like at the very end, or "when you have a moment" at the start. "Tell me when you can" is a question and is kept. */
+    private static final Pattern COURTESY = Pattern.compile(
+        '(?<! know)(?<! say)(?<! ask)(?<! tell me)(?<! tell us) (?:when(?:ever)? (?:you (?:can|could|are able|are free|are ready|re free|re ready|' + MOMENT + ')|possible|convenient)' +
+        '|cuando (?:pueda|puedas|puedan|sea posible|tengas? (?:un )?(?:momento|minuto|rato|tiempo)))(?= (?:(?:please|thanks|thank you|por favor|gracias|for hh [0-9]{4}|para hh [0-9]{4}) )*$)' +
+        '|^ when(?:ever)? you ' + MOMENT + '(?= )');
     /** One of the phrases above, then at most one small word, then a submit word. Built once from the two lists. */
     private static final Pattern THEIR_OWN_SUBMIT = Pattern.compile(' (?:' + String.join(THEIR_OWN, '|') + ') (?:it |lo |la |then |also )?(?:' + String.join(SUBMIT_WORDS, '|') + ')[a-z]*');
 
@@ -82,7 +114,9 @@ public with sharing class SubmitAsked {
         List<Output> results = new List<Output>();
         for (Input message : messages) {
             Output result = new Output();
+            // "Get it to the agency" becomes "submit", so everything below, "so I can submit it myself" included, reads it the same way.
             String typed = message == null ? '' : plainWords(message.personWords);
+            typed = typed.length() > LONGEST ? typed : HAND_OVER.matcher(typed).replaceAll(' submit');
             Boolean packetShown = message != null && String.isNotBlank(message.packetProgram);
             if (asksToSubmit(typed)) {
                 result.submit = 'yes';
@@ -112,8 +146,13 @@ public with sharing class SubmitAsked {
 
     /** Only called for a message that does not ask to submit. */
     private static Boolean asksToPrepare(String typed, Boolean packetShown) {
+        // Too long to have been read for a hand-over, so it prepares nothing.
+        if (typed.length() > LONGEST) {
+            return false;
+        }
         // "So I can submit it myself" and "do not submit anything" are taken out first, so their "not" is not read as "do not prepare".
         String rest = THEIR_OWN_SUBMIT.matcher(typed).replaceAll(' ') + ' ';
+        rest = COURTESY.matcher(rest.replaceAll(' +', ' ')).replaceAll('');
         if (holdsAny(rest, LEAVE)) {
             return false;
         }

@@ -38,7 +38,7 @@ public with sharing class ApproveDocumentRequest {
         public String householdRef;
         @InvocableVariable(label='Changed' description='True only when this call saved the approval. False when it was already approved.')
         public Boolean changed;
-        @InvocableVariable(label='Status' description='The packet\'s request status after this call.')
+        @InvocableVariable(label='Status' description='The packet\'s request status after this call: Approved, Not approved or Out of date.')
         public String status;
         @InvocableVariable(label='Message' description='What happened, in plain words. Always says nothing was sent.')
         public String message;
@@ -77,6 +77,8 @@ public with sharing class ApproveDocumentRequest {
                 continue;
             }
             out.householdRef = row.result.householdRef;
+            // Kept when the approval is refused. An approval that has lapsed is Out of date, whatever the saved field says.
+            out.status = row.result.requestStatus();
             if (!DocumentWording.hasHouseholdRequest(row.result)) {
                 fail(out, NOTHING_TO_APPROVE);
                 continue;

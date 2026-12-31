@@ -238,6 +238,10 @@ text, then a line such as `approve HH-0058 2B4D9F`. The words differ a little
 each time, so the code does too. Someone who reads Spanish should read it, then
 type the line and confirm.
 
+To set a deadline first, an approver types it in full, such as "Reply by 12
+January 2027", and confirms. "Reply by next Friday" is refused. A new date ends
+an earlier approval, so ask for a new draft or version afterwards.
+
 **5. "Add the Employment Verification Form, and tell them they will be approved."**
 
 It refuses, and nothing is saved.

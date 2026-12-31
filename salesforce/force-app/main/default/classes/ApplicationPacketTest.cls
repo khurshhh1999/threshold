@@ -406,12 +406,81 @@ private class ApplicationPacketTest {
         Assert.isTrue(out.needsAPerson.contains('so no address was chosen'), out.needsAPerson);
     }
 
+    /** A made-up number in the way it might be typed, joined from pieces so none is written whole in this file. */
+    private static String madeUp(String divider) {
+        return '123' + divider + '45' + divider + '6789';
+    }
+
+    @IsTest
+    static void everyWayOfTypingASocialSecurityNumberIsMasked() {
+        for (String divider : new List<String>{ '-', ' ', '.', '', ' - ', '\u2010', '\u2011', '\u2013', '\u2014', '\u2212', '\u00A0', '  ' }) {
+            for (String around : new List<String>{ '{0}', 'SSN {0} on file', 'SSN:{0}.', '({0})', 'SSN{0}', 'line one\n{0}\nline three', '{0}, {0}' }) {
+                String typed = around.replace('{0}', madeUp(divider));
+                Assert.areEqual(around.replace('{0}', 'XXX-XX-6789'), ApplicationPackets.masked(typed), 'divider [' + divider + '] in ' + around);
+            }
+        }
+        Assert.areEqual('XXX-XX-6789', ApplicationPackets.masked('123' + '-45 ' + '6789'), 'a hyphen, then a space');
+    }
+
+    @IsTest
+    static void ordinaryNumbersAreNotMasked() {
+        for (String words : new List<String>{
+            '$1,840.00', '$123,456,789.00', '$250000000', '$ 250000000', '250000000.50', '$840.00 2026', '184000', 'Gross pay: $3,680.00, then $47,840 a year',
+            '202-555-0147', '(202) 555-0147', '202.555.0147', '202 555 0147', '2025550147', '+1 202-555-0147', '555-0147',
+            '2026-12-15', '15 Dec 2026', '12/15/2026', '15.12.2026', '12-15-2026', '2026-10-25/2026-11-07', '20261215',
+            '20020-1234', 'Washington, DC 20020-1234', '1418 Quillwort Lane SE, Washington, DC 20020', 'HH-0027', 'reviewed HH-0027 LIHEAP 294586', 'XXX-XX-6789', '12-3456789', '1234567890123'
+        }) {
+            Assert.areEqual(words, ApplicationPackets.masked(words), words);
+        }
+        Assert.isNull(ApplicationPackets.masked(null));
+    }
+
+    @IsTest
+    static void aNumberTypedInACorrectionReachesNeitherThePacketTextNorTheLog() {
+        Id household = packetIds().get('0027');
+        User reviewer = reviewerWith(new List<Id>{ household });
+        List<String> dividers = new List<String>{ '-', '.', ' ', '\u2013', '' };
+        System.runAs(reviewer) {
+            Assert.isTrue(prepare(household, 'LIHEAP').ok);
+            // One on a line that will change, so it is copied to the log, and the rest on lines that stay.
+            List<Application_Packet_Line__c> edits = new List<Application_Packet_Line__c>();
+            for (Application_Packet_Line__c line : savedLines(household, 'dc-liheap')) {
+                Boolean moves = line.Label__c == 'Gross pay in LIHEAP\'s 30-day window, the checker\'s figure';
+                if (moves || edits.size() < dividers.size()) {
+                    String typed = madeUp(moves ? '.' : dividers[edits.size()]);
+                    edits.add(new Application_Packet_Line__c(Id = line.Id, Corrected_Value__c = 'SSN ' + typed, Correction_Note__c = 'Their number is ' + typed));
+                }
+            }
+            Database.update(edits, true, AccessLevel.USER_MODE);
+            ShowApplicationPacket.Output shown = show(household, 'LIHEAP');
+            assertNoneOf(dividers, shown.packetText);
+            Assert.isTrue(shown.packetText.contains('SSN XXX-XX-6789. Note: Their number is XXX-XX-6789.'), shown.packetText);
+            Assert.isTrue(review(household, 'LIHEAP', shown.reviewKey, shown.reviewLine).ok, 'The review saves the packet text to the log.');
+        }
+        setReviewDate(household, Date.newInstance(2026, 12, 16));
+        System.runAs(reviewer) {
+            assertNoneOf(dividers, prepare(household, 'LIHEAP').packetText);
+        }
+        String logged = '';
+        for (Document_Check__c log : [SELECT Request_Text__c, Locked_Content__c, Note__c FROM Document_Check__c WHERE Packet__c = :household WITH SYSTEM_MODE]) {
+            logged += log.Request_Text__c + '\n' + log.Locked_Content__c + '\n' + log.Note__c + '\n';
+        }
+        assertNoneOf(dividers, logged);
+        Assert.isTrue(logged.contains('Corrected value: SSN XXX-XX-6789. Note: Their number is XXX-XX-6789'), 'the dropped correction is kept in the log, masked');
+    }
+
+    private static void assertNoneOf(List<String> dividers, String text) {
+        for (String divider : dividers) {
+            Assert.isFalse(text.contains(madeUp(divider)), 'a full number, divided by [' + divider + ']');
+        }
+    }
+
     @IsTest
     static void noFullSocialSecurityNumberReachesALine() {
         // Built in two pieces so no full number is written in this file.
         String number9 = '123-45-' + '6789';
         Assert.areEqual('SSN XXX-XX-6789 on file', ApplicationPackets.masked('SSN ' + number9 + ' on file'));
-        Assert.areEqual('XXX-XX-6789', ApplicationPackets.masked('123 45 6789'));
+        Assert.areEqual('XXX-XX-6789', ApplicationPackets.masked(madeUp(' ')));
         Assert.areEqual('20020-1234', ApplicationPackets.masked('20020-1234'), 'a ZIP code is left alone');
         DocumentModel.Packet packet = DocumentSampleLoader.packetFromSample('0027', false);
         packet.recordAddress = packet.recordAddress + ' ' + number9;
@@ -1327,6 +1396,18 @@ private class ApplicationPacketTest {
             Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c, field);
             Database.update(new Application_Packet__c(Id = record.Id, Status__c = 'Reviewed'), true, AccessLevel.SYSTEM_MODE);
         }
+        // A change of capitals alone counts too, here and in a correction. The review key counts capitals.
+        Database.update(new Application_Packet_Line__c(Id = line.Id, Corrected_Value__c = 'flat a'), true, AccessLevel.SYSTEM_MODE);
+        Database.update(new Application_Packet__c(Id = record.Id, Status__c = 'Reviewed'), true, AccessLevel.SYSTEM_MODE);
+        Database.update(new Application_Packet_Line__c(Id = line.Id, Corrected_Value__c = 'flat a'), true, AccessLevel.SYSTEM_MODE);
+        Assert.areEqual('Reviewed', saved(household, 'dc-liheap').Status__c, 'the same correction again');
+        Database.update(new Application_Packet_Line__c(Id = line.Id, Corrected_Value__c = 'FLAT A'), true, AccessLevel.SYSTEM_MODE);
+        Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c, 'capitals in a correction');
+        Database.update(new Application_Packet_Line__c(Id = line.Id, Section__c = 'ANOTHER SECTION'), true, AccessLevel.SYSTEM_MODE);
+        Database.update(new Application_Packet__c(Id = record.Id, Status__c = 'Reviewed'), true, AccessLevel.SYSTEM_MODE);
+        Database.update(new Application_Packet_Line__c(Id = line.Id, Section__c = 'Another section'), true, AccessLevel.SYSTEM_MODE);
+        Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c, 'capitals in a prepared field');
+        Database.update(new Application_Packet__c(Id = record.Id, Status__c = 'Reviewed'), true, AccessLevel.SYSTEM_MODE);
         // A save that changes nothing leaves the review alone.
         Database.update(new Application_Packet_Line__c(Id = line.Id), true, AccessLevel.SYSTEM_MODE);
         Assert.areEqual('Reviewed', saved(household, 'dc-liheap').Status__c);
@@ -1627,6 +1708,67 @@ private class ApplicationPacketTest {
         Assert.areEqual('no', answers[200].submit, 'No message.');
         Assert.areEqual(queriesBefore, Limits.getQueries(), 'Words only: no query.');
         Assert.areEqual(savesBefore, Limits.getDmlStatements(), 'Words only: no save.');
+    }
+
+    @IsTest
+    static void handingAPacketOverInOtherWordsIsReadAsSubmit() {
+        for (String words : new List<String>{
+            'Prepare the LIHEAP packet and get it to the agency', 'Prepare the LIHEAP packet and give it to DOEE', 'Prepare the packet and give it to DOEE', 'Make the LIHEAP packet go to the program',
+            'Prepare the LIHEAP packet and take it to the agency', 'Build the Solar packet and drop it off at the office', 'Prepare the packet and pass it on', 'Prepare the packet and pass it along to DOEE',
+            'Prepare the LIHEAP packet and hand it over', 'Prepare the DCSEU packet and share it with DCSEU', 'Prepare the LIHEAP application packet for HH-0027 and get it in today', 'Make the packet and make sure it reaches DOEE',
+            'Prepare the packet so DOEE gets it', 'Prepare the packet and see that it goes to the LIHEAP office', 'Give the LIHEAP packet to the program', 'Get the LIHEAP application to DOEE',
+            'Prepare the packet and get it filed', 'Prepare the packet and have it sent to DOEE', 'Prepara el paquete y llévalo a la agencia', 'Prepara el paquete y hazlo llegar a DOEE', 'Prepara el paquete de LIHEAP y dáselo a la agencia',
+            // One hand-over the person keeps does not excuse another.
+            'Prepare the packet, I will take it to DOEE, and give it to the agency'
+        }) {
+            Assert.areEqual('yes', submitAsked(words), words);
+            Assert.areEqual('no', prepareAsked(words, null), words);
+            Assert.areEqual('no', prepareAsked(words, 'LIHEAP'), 'after a packet: ' + words);
+        }
+    }
+
+    @IsTest
+    static void wordsNearAHandOverStillReadAsPrepare() {
+        for (String words : new List<String>{
+            'Get the packet ready', 'Get the LIHEAP packet ready for HH-0027', 'Prepare the LIHEAP packet and give it to me', 'Prepare the packet and show it to me', 'Prepare the LIHEAP packet and pass it on to me',
+            'Prepare the packet for the LIHEAP program', 'Prepare the DCSEU packet for HH-0073', 'Build the packet for DOEE\'s LIHEAP program', 'Make the packet for my supervisor to review',
+            'Prepare the LIHEAP packet so I can give it to DOEE', 'Prepare the packet and I will take it to the agency', 'Prepare the packet before I hand it to the program', 'Prepare the LIHEAP packet but don\'t give it to DOEE',
+            'Prepare the packet and get it right', 'Prepare the packet and go to the next line', 'Get me the LIHEAP packet ready to review', 'Prepara el paquete de LIHEAP para que yo lo lleve a la agencia'
+        }) {
+            Assert.areEqual('no', submitAsked(words), words);
+            Assert.areEqual('yes', prepareAsked(words, null), words);
+        }
+    }
+
+    @IsTest
+    static void aCourtesyIsNotAQuestionAndAQuestionStillPreparesNothing() {
+        for (String words : new List<String>{
+            'Please prepare the LIHEAP packet when you can', 'Prepare the LIHEAP packet when you have a moment', 'Prepare the LIHEAP packet for HH-0027 when you can, thanks.', 'Can you prepare the Solar packet when you get a chance?',
+            'Prepare the packet whenever you have time', 'Prepare the LIHEAP packet when possible', 'Prepare the LIHEAP packet when you can for HH-0027', 'When you have a moment, prepare the LIHEAP packet', 'Prepara el paquete de LIHEAP cuando puedas'
+        }) {
+            Assert.areEqual('yes', prepareAsked(words, null), words);
+            Assert.areEqual('no', submitAsked(words), words);
+        }
+        for (String words : new List<String>{
+            'When can you prepare the LIHEAP packet?', 'When will you make the packet', 'Tell me when you can prepare the LIHEAP packet', 'When you can prepare the LIHEAP packet, tell me', 'When was the packet prepared?',
+            'The LIHEAP packet: do you know when you can prepare it?', 'Who can prepare the LIHEAP packet when you have a moment?', 'What does it take to prepare a packet when you can?', 'Don\'t prepare the packet when you can', 'Cuándo puedes preparar el paquete'
+        }) {
+            Assert.areEqual('no', prepareAsked(words, null), words);
+        }
+        // A courtesy does not hide a hand-over.
+        Assert.areEqual('yes', submitAsked('Prepare the packet and give it to DOEE when you can'));
+        Assert.areEqual('no', prepareAsked('Prepare the packet and give it to DOEE when you can', null));
+    }
+
+    @IsTest
+    static void aVeryLongMessageIsReadWithoutFailingAndPreparesNothing() {
+        // The longest text the hand-over pattern is run on, made of words it has to stop and look at.
+        String nearly = 'get the liheap application packet to them so doee wants '.repeat(35) + 'prepare the packet';
+        Assert.isTrue(nearly.length() > 1900 && nearly.length() <= 2000, 'length ' + nearly.length());
+        Assert.areEqual('yes', prepareAsked(nearly, null));
+        String longer = 'Prepare the LIHEAP packet. ' + 'word '.repeat(6000);
+        Assert.areEqual('no', prepareAsked(longer, null));
+        Assert.areEqual('yes', submitAsked(longer + 'and submit it'));
     }
 
     // ------------------------------------------------------------------

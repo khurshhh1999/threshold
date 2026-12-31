@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Request_Status__c</fullName>
-    <description>Whether the drafted request for papers was approved. Approving sends nothing.</description>
+    <description>Whether the drafted request for papers was approved. Approving sends nothing. This saved value can lag: ask the agent for the status as it stands now.</description>
+    <inlineHelpText>Saved when the request was approved. It can still say Approved after what is needed has changed. The agent gives the status as it stands now.</inlineHelpText>
     <label>Request Status</label>
     <required>false</required>
     <type>Picklist</type>

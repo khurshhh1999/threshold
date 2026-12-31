@@ -43,7 +43,7 @@ public with sharing class PacketReviewEnds {
         for (Household_Packet__c now : changed) {
             Household_Packet__c old = before.get(now.Id);
             for (String field : HOUSEHOLD_FIELDS) {
-                if (now.get(field) != old.get(field)) {
+                if (differs(now.get(field), old.get(field))) {
                     householdIds.add(now.Id);
                 }
             }
@@ -96,7 +96,7 @@ public with sharing class PacketReviewEnds {
             }
             Application_Packet_Line__c old = before.get(now.Id);
             for (String field : LINE_FIELDS) {
-                if (now.get(field) != old.get(field)) {
+                if (differs(now.get(field), old.get(field))) {
                     packetIds.add(now.Application_Packet__c);
                 }
             }
@@ -106,6 +106,14 @@ public with sharing class PacketReviewEnds {
             return;
         }
         markOutOfDate([SELECT Id FROM Application_Packet__c WHERE Id IN :packetIds AND Status__c = :ApplicationPackets.REVIEWED WITH SYSTEM_MODE]);
+    }
+
+    /** Texts are compared with capitals counted, because != ignores them in Apex and the review key does not. */
+    private static Boolean differs(Object now, Object before) {
+        if (now instanceof String && before instanceof String) {
+            return !((String) now).equals((String) before);
+        }
+        return now != before;
     }
 
     private static void endForHouseholds(Set<Id> householdIds) {

@@ -42,7 +42,13 @@ Start with `/app/households/HH-0058?tab=documents` (one W-2, judged by four prog
 
 ## Agentforce version
 
-`salesforce/` holds the same check as a Salesforce agent that staff can ask about a household. It was deployed to a Salesforce Developer Edition org on December 27, 2026 and tried with the eight main sample households. It is not a production setup. See `salesforce/README.md`.
+`salesforce/` holds the same check as a Salesforce agent that staff can ask about a household. It also does three things the website does not:
+
+- **Reader versions:** the request for missing papers in plain English, in Spanish or in a short form. A model writes it, code checks the facts, and a person approves it.
+- **Visit brief:** one page for a home visit, counted from the visit date.
+- **Application packet:** for LIHEAP, Solar or DCSEU, a numbered draft of what the papers and the household record already say, each line with its source. A person reviews it, corrects it and submits it themselves. Nothing is submitted from Salesforce.
+
+Salesforce shows the program this website calls Efficiency as DCSEU. It was last deployed to a Salesforce Developer Edition org on December 30, 2026 and tried there with the eight main sample households. It is not a production setup. See `salesforce/README.md`.
 
 ## Run locally
 

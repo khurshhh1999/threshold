@@ -73,11 +73,38 @@ private class DocumentRewriteTest {
         return DraftDocumentRequest.draft(new List<DraftDocumentRequest.Input>{ request })[0];
     }
 
-    private static SetReplyBy.Output setReplyBy(Id packetId, String day) {
+    /** A date no test day can pass: ten days from now, and never before the samples' review date. */
+    private static Date laterDay() {
+        return DocumentPackets.todayInOrg().addDays(10);
+    }
+
+    private static final List<String> MONTHS_EN = new List<String>{ 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December' };
+    private static final List<String> MONTHS_ES = new List<String>{ 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre' };
+
+    /** "12 January 2027", as a person types it. */
+    private static String inWords(Date day) {
+        return day.day() + ' ' + MONTHS_EN[day.month() - 1] + ' ' + day.year();
+    }
+
+    /** words is what the person typed. modelDate is what the chat model passes. */
+    private static SetReplyBy.Input replyByInput(Id packetId, String words, String modelDate) {
         SetReplyBy.Input request = new SetReplyBy.Input();
         request.packetId = packetId;
-        request.replyBy = day;
-        return SetReplyBy.setDate(new List<SetReplyBy.Input>{ request })[0];
+        request.personWords = words;
+        request.replyBy = modelDate;
+        return request;
+    }
+
+    private static SetReplyBy.Output setReplyBy(Id packetId, String words, String modelDate) {
+        return SetReplyBy.setDate(new List<SetReplyBy.Input>{ replyByInput(packetId, words, modelDate) })[0];
+    }
+
+    private static SetReplyBy.Output setReplyBy(Id packetId, Date day) {
+        return setReplyBy(packetId, 'Reply by ' + inWords(day), DocumentDates.iso(day));
+    }
+
+    private static List<Document_Check__c> replyByLogs() {
+        return [SELECT Note__c, Request_Key__c, Review_Date__c FROM Document_Check__c WHERE Action__c = :SetReplyBy.LOG_ACTION WITH SYSTEM_MODE ORDER BY CreatedDate, Name];
     }
 
     private static GenerateRequestRewrite.Input generateInput(String packetId, String version) {
@@ -312,18 +339,22 @@ private class DocumentRewriteTest {
     @IsTest
     static void replyByPermissionAndBounds() {
         Id id = packet('HH-0058');
+        Date day = laterDay();
         User u = approver(id);
         User staff = userWith(new List<String>{ DocumentTestUsers.STAFF }, new List<Id>{ id });
         System.runAs(staff) {
-            Assert.isFalse(setReplyBy(id, '2026-12-30').ok, 'Staff without the approval permission should not set Reply by.');
+            Assert.areEqual(SetReplyBy.NO_PERMISSION, setReplyBy(id, day).errorMessage, 'Staff without the approval permission should not set Reply by.');
         }
+        Assert.isNull(saved(id).Reply_By__c, 'Nothing should be saved for staff.');
         System.runAs(u) {
-            Assert.isTrue(setReplyBy(id, '2026-12-30').ok, 'An approver should be able to set a valid Reply by date.');
-            Assert.isFalse(setReplyBy(id, '2026-12-14').ok, 'A reply date before the review date should fail.');
-            Assert.isFalse(setReplyBy(id, '2027-02-30').ok, 'A day that is not in the calendar should fail.');
-            Assert.isFalse(setReplyBy(id, 'next Friday').ok, 'Words should fail.');
-            Assert.areEqual(Date.newInstance(2026, 12, 30), saved(id).Reply_By__c, 'A refused date should change nothing.');
-            Assert.isTrue(setReplyBy(id, '').ok, 'An approver should be able to clear Reply by.');
+            SetReplyBy.Output done = setReplyBy(id, day);
+            Assert.isTrue(done.ok, 'An approver should be able to set a valid Reply by date: ' + done.errorMessage);
+            Assert.areEqual(SetReplyBy.PAST, setReplyBy(id, Date.newInstance(2026, 12, 14)).errorMessage, 'A past date should fail.');
+            Assert.areEqual(ReplyByAsked.NOT_CLEAR, setReplyBy(id, 'Reply by 30 February 2027', '2027-02-30').errorMessage, 'A day that is not in the calendar should fail.');
+            Assert.areEqual(ReplyByAsked.NO_DATE, setReplyBy(id, 'Reply by next Friday', DocumentDates.iso(day)).errorMessage, 'Words that name no date should fail, whatever the model passes.');
+            Assert.areEqual(day, saved(id).Reply_By__c, 'A refused date should change nothing.');
+            Assert.isTrue(setReplyBy(id, 'Clear the reply-by date', '').ok, 'An approver should be able to clear Reply by.');
+            Assert.isNull(saved(id).Reply_By__c, 'The date should be gone.');
             Boolean refused = false;
             try {
                 Database.update(new Household_Packet__c(Id = id, Reply_By__c = Date.today()), true, AccessLevel.USER_MODE);
@@ -332,58 +363,152 @@ private class DocumentRewriteTest {
             }
             Assert.isTrue(refused, 'Direct user-mode editing of Reply by should be refused.');
         }
+        Assert.areEqual(2, replyByLogs().size(), 'One entry for the date set and one for the date cleared.');
+        // Read access to the household is not enough to change it.
+        User reader = DocumentTestUsers.create(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS });
+        DocumentTestUsers.share(new List<Id>{ id }, reader.Id, 'Read');
+        System.runAs(reader) {
+            Assert.isFalse(setReplyBy(id, day).ok, 'An approver who can only read the packet should be refused.');
+        }
+        Assert.isNull(saved(id).Reply_By__c, 'Nothing should be saved for a reader.');
+        Assert.areEqual(2, replyByLogs().size(), 'And nothing logged.');
+    }
+
+    @IsTest
+    static void theModelsDateIsNeverSavedUnlessThePersonTypedIt() {
+        Id id = packet('HH-0058');
+        Date day = laterDay();
+        String iso = DocumentDates.iso(day);
+        System.runAs(approver(id)) {
+            // No words at all, words with no date, and a date other than the typed one.
+            Assert.areEqual(ReplyByAsked.NO_DATE, setReplyBy(id, null, iso).errorMessage, 'No words.');
+            Assert.areEqual(ReplyByAsked.NO_DATE, setReplyBy(id, 'Set a reply-by date', iso).errorMessage, 'No date in the words.');
+            Assert.areEqual(SetReplyBy.NOT_WHAT_WAS_TYPED, setReplyBy(id, 'Reply by ' + inWords(day), DocumentDates.iso(day.addDays(1))).errorMessage, 'Another date than the typed one.');
+            Assert.areEqual(SetReplyBy.NOT_WHAT_WAS_TYPED, setReplyBy(id, 'Reply by ' + inWords(day), '').errorMessage, 'The model asks to clear, the person typed a date.');
+            Assert.areEqual(SetReplyBy.NOT_WHAT_WAS_TYPED, setReplyBy(id, 'Clear the reply-by date', iso).errorMessage, 'The person asks to clear, the model passes a date.');
+            Assert.areEqual(ReplyByAsked.OTHER_HOUSEHOLD, setReplyBy(id, 'Set HH-0027 to reply by ' + inWords(day), iso).errorMessage, 'Another household is named.');
+            Assert.isNull(saved(id).Reply_By__c, 'Nothing should be saved.');
+            Assert.areEqual(0, logCount(), 'Nothing should be logged.');
+            Assert.isTrue(setReplyBy(id, 'Set HH-0058 to reply by ' + inWords(day), iso).ok, 'This household is named.');
+            Assert.areEqual(day, saved(id).Reply_By__c);
+        }
+    }
+
+    @IsTest
+    static void aDateBeforeALaterReviewDateIsRefused() {
+        Id id = packet('HH-0058');
+        Date day = laterDay();
+        Database.update(new Household_Packet__c(Id = id, Review_Date__c = day.addDays(5)), true, AccessLevel.SYSTEM_MODE);
+        System.runAs(approver(id)) {
+            Assert.areEqual(SetReplyBy.BEFORE_REVIEW, setReplyBy(id, day).errorMessage);
+            Assert.isNull(saved(id).Reply_By__c);
+        }
+    }
+
+    @IsTest
+    static void readsAReplyByDateOnlyWhenItIsWrittenInFull() {
+        Date day = Date.newInstance(2027, 1, 12);
+        for (String words : new List<String>{
+            'Reply by 12 January 2027', 'reply by 2027-01-12', 'Set the reply-by date to January 12, 2027', 'Set the reply-by date for HH-0058 to 12 Jan 2027.', 'Please set a deadline of 12th of January 2027',
+            '12 January 2027', 'Jan. 12th, 2027', 'Tuesday 12 January 2027', 'Make it 12 January 2027 please', 'I need the papers by Tuesday, January 12, 2027', 'They must respond no later than 12 January 2027',
+            'Can the reply-by date be 12 January 2027?', 'You may set the deadline to 12 January 2027', 'Responder a más tardar el 12 de enero de 2027', 'Fecha límite: martes 12 de enero del 2027', 'Reply by 2027-01-12, that is 12 January 2027'
+        }) {
+            ReplyByAsked.Answer read = ReplyByAsked.read(words, 'HH-0058');
+            Assert.areEqual(day, read.day, words + ' ' + read.refusal);
+            Assert.isFalse(read.clear, words);
+        }
+        for (String words : new List<String>{
+            // No date, or not a full one.
+            '', 'Yes', 'Set a reply-by date', 'Reply by Friday', 'Reply by next Friday', 'Reply by tomorrow', 'Reply by in two weeks', 'Reply by 12 January', 'Reply by January 2027', 'Reply by the 12th',
+            // Digits that can be read two ways, or no real day.
+            'Reply by 01/12/2027', 'Reply by 1/15/2027', 'Reply by 12.01.2027', 'Reply by 12-01-2027', 'Reply by 12/1/27', 'Reply by 31 April 2027', 'Reply by 2027-13-01', 'Reply by 2027-1-2',
+            // More than one day, or a day that is moved, doubted or refused.
+            'Reply by 12 January 2027 or 13 January 2027', 'Change it from 5 January 2027 to 12 January 2027', 'Reply by 5-12 January 2027', 'Reply by a week after 12 January 2027', 'Reply before 12 January 2027',
+            'Reply by about 12 January 2027', 'Reply by Friday 12 January 2027', 'Reply by 10 or 12 January 2027', 'Reply by 12 January 2027, 5 days earlier', 'Don\'t set the deadline to 12 January 2027',
+            'Not 12 January 2027', 'Remove the deadline of 12 January 2027', 'Is 12 January 2027 a good reply-by date?', 'What if they reply by 12 January 2027',
+            // A date that is about something else.
+            'Visit brief for HH-0058, the visit is on 12 January 2027', 'The review date is 12 January 2027', 'The pay stub is dated 12 January 2027',
+            // The deadline must be asked for as one to clear.
+            'Do not clear the reply-by date', 'Why remove the deadline?', 'Clear it', 'Remove the pay stub'
+        }) {
+            ReplyByAsked.Answer read = ReplyByAsked.read(words, 'HH-0058');
+            Assert.isNull(read.day, words);
+            Assert.isFalse(read.clear, words);
+            Assert.isTrue(read.refusal == ReplyByAsked.NO_DATE || read.refusal == ReplyByAsked.NOT_CLEAR, words + ' ' + read.refusal);
+        }
+        Assert.areEqual(ReplyByAsked.NO_DATE, ReplyByAsked.read(null, 'HH-0058').refusal, 'No words.');
+        for (String words : new List<String>{ 'Clear the reply-by date', 'Remove the deadline for HH-0058', 'No deadline please', 'Drop the reply by', 'Set the reply-by date to none', 'Quita la fecha límite' }) {
+            ReplyByAsked.Answer read = ReplyByAsked.read(words, 'HH-0058');
+            Assert.isTrue(read.clear, words + ' ' + read.refusal);
+            Assert.isNull(read.day, words);
+        }
     }
 
     @IsTest
     static void aNewReplyByDateEndsAnEarlierApproval() {
         Id id = packet('HH-0058');
+        Date day = laterDay();
         System.runAs(approver(id)) {
             CheckRequestRewrite.Output checked = check(id, 'spanish', spanish());
             Assert.isTrue(approve(id, checked.requestKey, checked.approvalLine).changed, 'The Spanish text should be approved first.');
 
-            Assert.isTrue(setReplyBy(id, '').ok, 'Clearing a date that is not set should be harmless.');
+            Assert.isTrue(setReplyBy(id, 'Clear the reply-by date', '').ok, 'Clearing a date that is not set should be harmless.');
             Assert.areEqual('Approved', saved(id).Request_Status__c, 'Setting the same date should keep the approval.');
+            Assert.areEqual(1, logCount(), 'No change, no entry.');
+            setReplyBy(id, 'Set a reply-by date', DocumentDates.iso(day));
+            Assert.areEqual('Approved', saved(id).Request_Status__c, 'A refused date should keep the approval.');
 
-            Assert.isTrue(setReplyBy(id, '2026-12-30').ok, 'The new date should be saved.');
+            Assert.isTrue(setReplyBy(id, day).ok, 'The new date should be saved.');
             Assert.areEqual('Not approved', saved(id).Request_Status__c, 'The approved words have no reply-by date, so the approval should end.');
             Assert.isNull(saved(id).Checked_Key__c, 'The checked words should be cleared.');
             Assert.areEqual(ApproveDocumentRequest.CHANGED_SINCE, approve(id, checked.requestKey, checked.approvalLine).errorMessage, 'The old line should no longer approve anything.');
-            Assert.areEqual(1, logCount(), 'The log should keep the earlier approval.');
+            Assert.areEqual(2, logCount(), 'The log should keep the earlier approval and add the change of date.');
 
-            CheckRequestRewrite.Output withDate = check(id, 'spanish', spanish() + '\n[reply] Responda a más tardar el 30 de diciembre de 2026.');
+            String inSpanish = day.day() + ' de ' + MONTHS_ES[day.month() - 1] + ' de ' + day.year();
+            CheckRequestRewrite.Output withDate = check(id, 'spanish', spanish() + '\n[reply] Responda a más tardar el ' + inSpanish + '.');
             Assert.isTrue(withDate.ok, 'Spanish with the locked reply date should pass: ' + withDate.errorMessage);
             Assert.isTrue(approve(id, withDate.requestKey, withDate.approvalLine).changed, 'The new words should take their own approval.');
+            Assert.isTrue(setReplyBy(id, day.addDays(1)).ok);
         }
+        List<Document_Check__c> logs = replyByLogs();
+        Assert.areEqual(2, logs.size());
+        String shown = 'Reply by ' + DocumentDates.formatDate(day);
+        String both = logs[0].Note__c + '\n' + logs[1].Note__c;
+        Assert.isTrue(both.contains('Before: No reply-by date set. Now: ' + shown + '. Typed by a person. This ended the approval the request had.'), both);
+        Assert.isTrue(both.contains('Before: ' + shown + '. Now: Reply by ' + DocumentDates.formatDate(day.addDays(1)) + '.'), both);
+        Assert.areEqual(64, logs[0].Request_Key__c.length(), 'The entry names the approval it ended.');
+        Assert.areEqual(Date.newInstance(2026, 12, 15), logs[0].Review_Date__c);
     }
 
     @IsTest
     static void setsTwoHundredReplyByDatesInOneSave() {
         List<Id> ids = DocumentSampleLoader.loadCopies('0058', 200);
         User u = userWith(new List<String>{ DocumentTestUsers.STAFF, DocumentTestUsers.APPROVERS }, ids);
+        Date day = laterDay();
         List<SetReplyBy.Input> requests = new List<SetReplyBy.Input>();
         for (Id id : ids) {
-            SetReplyBy.Input request = new SetReplyBy.Input();
-            request.packetId = id;
-            request.replyBy = '2026-12-30';
-            requests.add(request);
+            requests.add(replyByInput(id, 'Reply by ' + inWords(day), DocumentDates.iso(day)));
         }
-        // A bad date and a repeat fail in their own positions only.
-        requests[50].replyBy = 'next Friday';
+        // Words with no date, a date the person did not type, and a repeat fail in their own positions only.
+        requests[50].personWords = 'Reply by next Friday';
+        requests[55].replyBy = DocumentDates.iso(day.addDays(1));
         requests[60].packetId = ids[0];
+        Set<Integer> bad = new Set<Integer>{ 50, 55, 60 };
         System.runAs(u) {
             Test.startTest();
             Integer saves = Limits.getDmlStatements();
             Integer queries = Limits.getQueries();
             List<SetReplyBy.Output> results = SetReplyBy.setDate(requests);
-            Assert.areEqual(1, Limits.getDmlStatements() - saves, 'All packets should be saved together.');
+            Assert.areEqual(3, Limits.getDmlStatements() - saves, 'A savepoint, one save for all packets and one for their log entries.');
             Assert.isTrue(Limits.getQueries() - queries <= 6, 'Queries should not grow with the number of packets.');
             Test.stopTest();
             Assert.areEqual(200, results.size(), 'One result per input.');
             for (Integer i = 0; i < 200; i++) {
-                Assert.areEqual(i != 50 && i != 60, results[i].ok, 'Position ' + i + ': ' + results[i].errorMessage);
+                Assert.areEqual(!bad.contains(i), results[i].ok, 'Position ' + i + ': ' + results[i].errorMessage);
             }
         }
-        Assert.areEqual(198, [SELECT COUNT() FROM Household_Packet__c WHERE Id IN :ids AND Reply_By__c = 2026-12-30 WITH SYSTEM_MODE], 'Every good date should be saved.');
+        Assert.areEqual(197, [SELECT COUNT() FROM Household_Packet__c WHERE Id IN :ids AND Reply_By__c = :day WITH SYSTEM_MODE], 'Every good date should be saved.');
+        Assert.areEqual(197, replyByLogs().size(), 'One log entry for each date saved.');
     }
 
     // ------------------------------------------------------------------

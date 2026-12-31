@@ -326,7 +326,8 @@ public with sharing class PrepareApplicationPacket {
 
     private static void noteDropped(Plan plan, Application_Packet_Line__c old) {
         if (String.isNotBlank(old.Corrected_Value__c) || String.isNotBlank(old.Correction_Note__c)) {
-            plan.droppedCorrections.add('Line ' + old.Order__c.intValue() + ', ' + old.Label__c + '. Prepared value: ' + old.Value__c + '. Corrected value: ' + old.Corrected_Value__c + '. Note: ' + old.Correction_Note__c);
+            // Masked here, because this text goes to the log, which nobody can edit afterwards.
+            plan.droppedCorrections.add(ApplicationPackets.masked('Line ' + old.Order__c.intValue() + ', ' + old.Label__c + '. Prepared value: ' + old.Value__c + '. Corrected value: ' + old.Corrected_Value__c + '. Note: ' + old.Correction_Note__c));
         }
     }
 

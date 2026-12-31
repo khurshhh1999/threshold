@@ -623,7 +623,7 @@ const more: DocumentCase[] = [
     ref: "0030",
     name: "Riley Reed",
     story: "Two biweekly stubs",
-    address: "4410 Georgia Avenue NW, Washington, DC 20011",
+    address: "4410 Tansyfield Avenue NW, Washington, DC 20011",
     papers: stubs("0030", {
       employer: "Harrowgate Hardware",
       payDates: twoBiweekly,
@@ -644,7 +644,7 @@ const more: DocumentCase[] = [
     ref: "0064",
     name: "Riley Brooks",
     story: "Two biweekly stubs",
-    address: "925 5th Street NW, Washington, DC 20001",
+    address: "925 Pebblewren Street NW, Washington, DC 20001",
     papers: stubs("0064", {
       employer: "Saltmarsh Cafe",
       payDates: twoBiweekly,
@@ -665,7 +665,7 @@ const more: DocumentCase[] = [
     ref: "0128",
     name: "Jamie Diaz",
     story: "Two biweekly stubs, income far above every limit",
-    address: "1550 New Jersey Avenue NW, Washington, DC 20001",
+    address: "1550 Cloverhythe Avenue NW, Washington, DC 20001",
     papers: stubs("0128", {
       employer: "Sterling Vale Consulting",
       payDates: twoBiweekly,
@@ -688,7 +688,7 @@ const more: DocumentCase[] = [
     ref: "0032",
     name: "Drew Hayes",
     story: "Four biweekly stubs and the form",
-    address: "2215 Mississippi Avenue SE, Washington, DC 20020",
+    address: "2215 Mossgate Avenue SE, Washington, DC 20020",
     papers: fourStubPapers(
       "0032",
       "Kestrel Auto Repair",
@@ -708,7 +708,7 @@ const more: DocumentCase[] = [
     ref: "0106",
     name: "Avery Diaz",
     story: "Four biweekly stubs and the form",
-    address: "4120 South Capitol Street SW, Washington, DC 20032",
+    address: "4120 Bramblecote Street SW, Washington, DC 20032",
     papers: fourStubPapers(
       "0106",
       "Glenmoor Senior Living",
@@ -729,7 +729,7 @@ const more: DocumentCase[] = [
     ref: "0142",
     name: "Casey Morgan",
     story: "Four biweekly stubs and the form",
-    address: "6230 Piney Branch Road NW, Washington, DC 20011",
+    address: "6230 Saltmeadow Road NW, Washington, DC 20011",
     papers: fourStubPapers(
       "0142",
       "Tamarack Charter School",
@@ -750,7 +750,7 @@ const more: DocumentCase[] = [
     ref: "0160",
     name: "Jordan Price",
     story: "Four biweekly stubs and the form",
-    address: "1720 Euclid Street NW, Washington, DC 20009",
+    address: "1720 Hollyfinch Street NW, Washington, DC 20009",
     papers: fourStubPapers(
       "0160",
       "Ploverfield Cleaning Co.",
@@ -773,7 +773,7 @@ const more: DocumentCase[] = [
     ref: "0033",
     name: "Quinn Hayes",
     story: "Four weekly stubs and the form",
-    address: "3302 Wheeler Road SE, Washington, DC 20020",
+    address: "3302 Quailbrook Road SE, Washington, DC 20020",
     papers: weeklyPapers(
       "0033",
       "Wrenfield Market",
@@ -793,7 +793,7 @@ const more: DocumentCase[] = [
     ref: "0088",
     name: "Cameron Cole",
     story: "Four weekly stubs and the form",
-    address: "408 Kentucky Avenue SE, Washington, DC 20003",
+    address: "408 Larkspindle Avenue SE, Washington, DC 20003",
     papers: weeklyPapers(
       "0088",
       "Driftwood Couriers",
@@ -814,7 +814,7 @@ const more: DocumentCase[] = [
     ref: "0195",
     name: "Casey Price",
     story: "Four weekly stubs and the form",
-    address: "1438 Park Road NW, Washington, DC 20010",
+    address: "1438 Fennelworth Road NW, Washington, DC 20010",
     papers: weeklyPapers(
       "0195",
       "Hollowbrook Fitness",
@@ -837,7 +837,7 @@ const more: DocumentCase[] = [
     ref: "0024",
     name: "Casey Kim",
     story: "Two W-2s, same employer, and the form",
-    address: "4825 Benning Road SE, Washington, DC 20019",
+    address: "4825 Copperleaf Road SE, Washington, DC 20019",
     papers: w2Papers(
       "0024",
       { employer: "Ashgrove Transit Co.", wages: 6641000, federalTax: 581000 },
@@ -851,7 +851,7 @@ const more: DocumentCase[] = [
     ref: "0057",
     name: "Alex Morgan",
     story: "Two W-2s, same employer, and the form",
-    address: "4300 4th Street SE, Washington, DC 20032",
+    address: "4300 Wrenhollow Street SE, Washington, DC 20032",
     papers: w2Papers(
       "0057",
       { employer: "Corvid Data Systems", wages: 12630000, federalTax: 1894000 },
@@ -865,7 +865,7 @@ const more: DocumentCase[] = [
     ref: "0096",
     name: "Sam Brooks",
     story: "Two W-2s, same employer, and the form",
-    address: "212 11th Street SE, Washington, DC 20003",
+    address: "212 Marigrove Street SE, Washington, DC 20003",
     papers: w2Papers(
       "0096",
       { employer: "Bellwether Builders", wages: 8895000, federalTax: 1023000 },
@@ -881,7 +881,7 @@ const more: DocumentCase[] = [
     ref: "0119",
     name: "Casey Parker",
     story: "Two W-2s, different employers, and the form",
-    address: "820 Pennsylvania Avenue SE, Washington, DC 20003",
+    address: "820 Thistledown Avenue SE, Washington, DC 20003",
     papers: w2Papers(
       "0119",
       { employer: "Fernhill Garden Center", wages: 4312000, federalTax: 345000 },
@@ -895,7 +895,7 @@ const more: DocumentCase[] = [
     ref: "0138",
     name: "Cameron Cole",
     story: "Two W-2s, different employers, and the form",
-    address: "2610 Pomeroy Road SE, Washington, DC 20020",
+    address: "2610 Juniperwell Road SE, Washington, DC 20020",
     papers: w2Papers(
       "0138",
       { employer: "Lanternfish Seafood", wages: 5890000, federalTax: 530000 },
@@ -911,7 +911,7 @@ const more: DocumentCase[] = [
     ref: "0066",
     name: "Quinn Rivera",
     story: "Two biweekly stubs from August",
-    address: "5409 Illinois Avenue NW, Washington, DC 20011",
+    address: "5409 Hazelmoth Avenue NW, Washington, DC 20011",
     papers: stubs("0066", {
       employer: "Juniper Row Laundry",
       payDates: august,
@@ -932,7 +932,7 @@ const more: DocumentCase[] = [
     ref: "0137",
     name: "Drew Price",
     story: "Two biweekly stubs from August",
-    address: "1301 Maryland Avenue NE, Washington, DC 20003",
+    address: "1301 Primrosely Avenue NE, Washington, DC 20003",
     papers: stubs("0137", {
       employer: "Quarry Lane Movers",
       payDates: august,
@@ -955,7 +955,7 @@ const more: DocumentCase[] = [
     ref: "0042",
     name: "Alex Hayes",
     story: "Two biweekly stubs from October",
-    address: "1005 North Capitol Street NE, Washington, DC 20001",
+    address: "1005 Foxglade Street NE, Washington, DC 20001",
     papers: stubs("0042", {
       employer: "Ironwood Electrical",
       payDates: october,
@@ -975,7 +975,7 @@ const more: DocumentCase[] = [
     ref: "0154",
     name: "Quinn Reed",
     story: "Two biweekly stubs from October",
-    address: "2121 18th Street NW, Washington, DC 20009",
+    address: "2121 Nettlecombe Street NW, Washington, DC 20009",
     papers: stubs("0154", {
       employer: "Silverbell Bakery",
       payDates: october,
@@ -998,7 +998,7 @@ const more: DocumentCase[] = [
     ref: "0125",
     name: "Quinn Reed",
     story: "2026 Social Security letter",
-    address: "1611 Benning Road NE, Washington, DC 20002",
+    address: "1611 Applethorn Road NE, Washington, DC 20002",
     papers: socialSecurity("0125", "2026-11-06", 140167, "4821", "RB-0125-2026"),
     expected: ready("U/A/U/U"),
   }),
@@ -1006,7 +1006,7 @@ const more: DocumentCase[] = [
     ref: "0158",
     name: "Cameron Bennett",
     story: "2026 Social Security letter",
-    address: "5115 9th Street NW, Washington, DC 20011",
+    address: "5115 Sorrelbank Street NW, Washington, DC 20011",
     papers: socialSecurity("0158", "2026-11-12", 94667, "0937", "RB-0158-2026"),
     expected: ready("U/A/U/U"),
   }),
@@ -1014,7 +1014,7 @@ const more: DocumentCase[] = [
     ref: "0163",
     name: "Avery Turner",
     story: "2026 Social Security letter",
-    address: "1840 Vernon Street NW, Washington, DC 20009",
+    address: "1840 Dovetail Hollow Street NW, Washington, DC 20009",
     papers: socialSecurity("0163", "2026-11-18", 128400, "6610", "RB-0163-2026"),
     expected: ready("U/A/U/U"),
   }),
@@ -1024,7 +1024,7 @@ const more: DocumentCase[] = [
     ref: "0008",
     name: "Jordan Morgan",
     story: "SNAP letter only",
-    address: "731 7th Street SE, Washington, DC 20003",
+    address: "731 Willowfern Street SE, Washington, DC 20003",
     papers: [snapLetter("0008", "2026-09-22", 74000)],
     expected: request("M/U/U/X"),
   }),
@@ -1032,7 +1032,7 @@ const more: DocumentCase[] = [
     ref: "0010",
     name: "Alex Turner",
     story: "SNAP letter only",
-    address: "3620 Hayes Street NE, Washington, DC 20019",
+    address: "3620 Plumbriar Street NE, Washington, DC 20019",
     papers: [snapLetter("0010", "2026-10-14", 61100)],
     expected: request("M/U/U/X"),
   }),
@@ -1042,7 +1042,7 @@ const more: DocumentCase[] = [
     ref: "0126",
     name: "Quinn Brooks",
     story: "SNAP letter and two biweekly stubs",
-    address: "1508 C Street SE, Washington, DC 20003",
+    address: "1508 Sedgewick Hollow Street SE, Washington, DC 20003",
     papers: [
       snapLetter("0126", "2026-08-05", 40500),
       ...stubs("0126", {
@@ -1067,7 +1067,7 @@ const more: DocumentCase[] = [
     ref: "0044",
     name: "Taylor Price",
     story: "LIHEAP letter only",
-    address: "1745 Columbia Road NW, Washington, DC 20009",
+    address: "1745 Barleymoon Road NW, Washington, DC 20009",
     papers: [liheapLetter("0044", 65000)],
     expected: request("X/U/U/X"),
   }),
@@ -1075,7 +1075,7 @@ const more: DocumentCase[] = [
     ref: "0225",
     name: "Casey Reed",
     story: "LIHEAP letter only",
-    address: "4901 New Hampshire Avenue NW, Washington, DC 20011",
+    address: "4901 Cricketfield Avenue NW, Washington, DC 20011",
     papers: [liheapLetter("0225", 48000)],
     expected: request("X/U/U/X"),
   }),
@@ -1085,7 +1085,7 @@ const more: DocumentCase[] = [
     ref: "0108",
     name: "Drew Diaz",
     story: "Nothing given",
-    address: "1429 Girard Street NW, Washington, DC 20009",
+    address: "1429 Honeyrill Street NW, Washington, DC 20009",
     expected: request("X/X/X/X"),
   }),
 
@@ -1095,7 +1095,7 @@ const more: DocumentCase[] = [
     name: "Avery Morgan",
     partner: "Jesse Morgan",
     story: "Two earners",
-    address: "3115 Dubois Place SE, Washington, DC 20019",
+    address: "3115 Oatgrass Place SE, Washington, DC 20019",
     papers: [
       ...stubs("0121", {
         employer: "Halcyon Transit Co.",
@@ -1133,7 +1133,7 @@ const more: DocumentCase[] = [
     name: "Alex Cole",
     partner: "Robin Cole",
     story: "Two earners",
-    address: "2412 Elvans Road SE, Washington, DC 20020",
+    address: "2412 Elderquill Road SE, Washington, DC 20020",
     papers: [
       ...stubs("0231", {
         employer: "Northlight Home Health",
@@ -1173,7 +1173,7 @@ const more: DocumentCase[] = [
     ref: "0018",
     name: "Avery Kim",
     story: "Stubs don't match recorded income",
-    address: "1230 Holbrook Street NE, Washington, DC 20002",
+    address: "1230 Periwinkle Hollow Street NE, Washington, DC 20002",
     papers: stubs("0018", {
       employer: "Mossbank Veterinary Clinic",
       payDates: twoBiweekly,
@@ -1194,7 +1194,7 @@ const more: DocumentCase[] = [
     ref: "0130",
     name: "Sam Rivera",
     story: "Stubs don't match recorded income",
-    address: "77 Q Street NW, Washington, DC 20001",
+    address: "77 Snowberry Notch Street NW, Washington, DC 20001",
     papers: stubs("0130", {
       employer: "Tidewater Print Works",
       payDates: twoBiweekly,
