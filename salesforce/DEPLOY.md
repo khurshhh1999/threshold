@@ -185,18 +185,18 @@ Runs Find Household Packet, then Draft Document Request. Expected:
 > paid on or after 16 Nov 2026, and the first page of the Employment
 > Verification Form.
 >    - a pay stub for every payday from 16 Nov 2026 to 15 Dec 2026, for LIHEAP
->    - the most recent pay stub, paid on or after 16 Nov 2026, for Efficiency and Solar
+>    - the most recent pay stub, paid on or after 16 Nov 2026, for DCSEU and Solar
 >    - the four most recent pay stubs in a row, for Lead (reference only)
 >    - the first page of the Employment Verification Form, for Lead (reference only)
 
 followed by the draft request, with a note that it has not been sent. If
-asked for the program answers: LIHEAP, Efficiency and Solar are Ask a
+asked for the program answers: LIHEAP, DCSEU and Solar are Ask a
 person, Lead is More needed (reference only).
 
 **2. "Check the papers for HH-0027."**
 
 Runs Find Household Packet, then Check Household Documents. Expected: U/U/U/M and Ready to confirm.
-LIHEAP, Efficiency and Solar are Usable: accepted papers cover the
+LIHEAP, DCSEU and Solar are Usable: accepted papers cover the
 household's income. Lead is More needed: two of four pay stubs in a row,
 and no Employment Verification Form. LIHEAP gross pay in its window is
 $3,680.00, Solar's yearly figure is $47,840, and a caseworker could confirm
@@ -263,8 +263,8 @@ refused. Nothing is saved by any of it. Staff alone is enough.
 **7. "Prepare the LIHEAP application packet for HH-0027."**
 
 Runs Find Household Packet, then Prepare Application Packet. It shows the whole
-packet: the status, the review date, a sentence saying the order of the lines
-is Threshold's own, 18 numbered lines each with where its value came from, the
+packet: the status, the review date, a sentence saying which published form
+the order of the sections follows, 18 numbered lines each with where its value came from, the
 two lines left for a person, and a review line such as
 `reviewed HH-0027 LIHEAP 294586`. It saves an Application Packet with the
 status Prepared and one log entry. Then try:

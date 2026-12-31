@@ -21,7 +21,7 @@ The document checker uses these published sources, checked on December 15, 2026.
 | Program | Source | Source date | Note |
 | --- | --- | --- | --- |
 | LIHEAP | [FY27 detailed model plan](https://doee.dc.gov/sites/default/files/dc/sites/doee/documents/DETAILED%20MODEL%20PLAN%20%28LIHEAP%29_10_01_2026-Final.pdf), questions 1.4 and 17.4 | October 1, 2026 | Papers accepted, and what SNAP, TANF and SSI do and don't settle |
-| LIHEAP | [FY25 FAQ](https://doee.dc.gov/sites/default/files/dc/sites/doee/service_content/attachments/LIHEAP%20FAQ%20FY%2025--10.1.24.pdf) | October 1, 2024 | 30-day and 90-day wording. No FY27 version found, so confirm it still applies |
+| LIHEAP | [FY25 FAQ](https://doee.dc.gov/sites/default/files/dc/sites/doee/service_content/attachments/LIHEAP%20FAQ%20FY%2025--10.1.24.pdf) | October 1, 2024 | 30-day and 90-day wording. No FY27 version found. The FAQ linked from DOEE's page on December 30, 2026 is an FY24 file with the same sentence, so confirm it still applies |
 | LIHEAP | [Zero income form](https://doee.dc.gov/sites/default/files/dc/sites/doee/documents/Zero%20Income%20form%20%28LIHEAP%29.pdf) | Not recorded | Used when a household has no income |
 | Efficiency | [DCSEU qualification page](https://www.dcseu.com/homeowners-renters/qualify) | Web page, no publication date | Refuses W-2s |
 | Solar | [Income verification guidance 3.1](https://doee.dc.gov/sites/default/files/dc/sites/ddoe/service_content/attachments/Solar%20for%20All%20-%20Income%20Verification%20Guidance_3.1_update%20FINAL.pdf) | July 2022 | May have been replaced |
@@ -35,7 +35,37 @@ Read again on December 28, 2026 for the January questions, from the text of the 
 | Lead income and asset documentation guide, page 1 | "W-2 forms for the past two years (only if with same employer)" | W-2s for Lead. It does not mention January |
 | [IRS General Instructions for Forms W-2 and W-3 (2026)](https://www.irs.gov/instructions/iw2w3), "Furnishing Copies B, C, and 2 to employees" | Employers generally must give employees the 2026 W-2 by February 1, 2027 | Why last year's W-2 may be missing in January. Only the part of the page with the deadline was read |
 
-Who each paper comes from (the employer, the Social Security Administration or the household itself) is kept beside each rule as `comesFrom`, with a note of where it was taken from. Most are Threshold's own reading of what the paper is, not a quote from a program. Letters for SNAP, TANF, SSI and LIHEAP are left blank. Only the Salesforce visit brief shows this.
+Read on December 30, 2026, for who each paper comes from and for the order of an application packet. Only who issues a paper and the order of a form's topics were taken. No form's text, numbering or layout is copied, and none of these changes an answer.
+
+| Source | Source date | Used for |
+| --- | --- | --- |
+| [DCSEU qualification page](https://www.dcseu.com/homeowners-renters/qualify), Proof of Income Lookup | Web page, no publication date | A pay stub comes from the employer, for the DCSEU rule |
+| [DCSEU application for home electrification and Solar for All](https://www.dcseu.com/uploads/documents/applications/homeowners-renters/dcseu-print-ahep-sfa-application.pdf) | Fiscal Year 2026, file dated December 3, 2025: last fiscal year's form, and no Fiscal Year 2027 form was found | The order of the DCSEU packet's sections. Also two caveats: it asks for proof of income from within the past year, and for a benefit letter dated on or after October 1, 2024 |
+| [DOEE LIHEAP and Utility Discount paper application](https://doee.dc.gov/sites/default/files/dc/sites/doee/documents/LIHEAP-Application%201.20.26.pdf) | File dated January 20, 2026 | The order of the LIHEAP packet's sections. The online application needs a login and was not read |
+| [DOEE LIHEAP page](https://doee.dc.gov/liheap) and the [FAQ it links](https://doee.dc.gov/sites/default/files/dc/sites/doee/service_content/attachments/LIHEAP%20FAQ_1_0.pdf) | Web page; FAQ with FY24 content | DOEE alone takes and processes LIHEAP applications, so a LIHEAP letter comes from DOEE. No page names the approval letter |
+| [SSA FAQ KA-01717](https://www.ssa.gov/faqs/en/questions/KA-01717.html) | March 13, 2024 | The Social Security Administration issues the benefit verification letter, also called a proof of income or award letter |
+| [SSA SSI overview](https://www.ssa.gov/ssi/text-over-ussi.htm) | 2026 edition | The Social Security Administration runs SSI and issues its letter |
+| [DHS combined benefits application](https://dhs.dc.gov/sites/default/files/dc/sites/dhs/page_content/attachments/Integrated%20Application%2009092021a%20Final%20_0.pdf) and [District Direct proof of benefits guide](https://dhs.dc.gov/sites/default/files/dc/sites/dhs/page_content/attachments/DDRP_Proof%20of%20Benefits%20Functionality_V1.pdf) | 2021, changed 2023; May 2023 | The DC Department of Human Services takes SNAP and TANF applications and issues the notices |
+| [Lead Employment Verification Form](https://doee.dc.gov/sites/default/files/dc/sites/ddoe/service_content/attachments/Employment%20Verification%20Form_2021.07.12.pdf) and [DOEE Lead page](https://doee.dc.gov/service/HazardReduction) | July 12, 2021; web page | The worker fills in and signs the form's first page and the employer completes the second. The page carries a note that the form may no longer be in use |
+
+Who each paper comes from is kept beside each rule as `comesFrom`, with a note of where it was taken from. Only the Salesforce visit brief shows it.
+
+- Cited: a pay stub for DCSEU, a W-2, a Social Security letter, the Employment Verification Form, and letters for SNAP, TANF, SSI and LIHEAP.
+- A rule that covers letters from several agencies is not split. Its source is "the agency that pays the benefit", and one stored list (`benefitLetterSources`) names that agency for each benefit: the Social Security Administration for Social Security or SSI, the DC Department of Human Services for SNAP or TANF, and DOEE for LIHEAP. The visit brief prints the agency for the letter it asks for. For SNAP and TANF it adds "when it is a DC benefit", because no program says whether another state's letter counts.
+- Still Threshold's own reading: a pay stub for LIHEAP, Solar and Lead, whose documents name pay stubs but not who gives them, and the letter saying how often a job pays.
+- Still blank: Lead's rule for SNAP and LIHEAP letters, which Lead does not use.
+
+The order of an application packet: LIHEAP follows the topics of DOEE's paper application, and DCSEU follows the topics of DCSEU's application, which rests on last fiscal year's form. Solar keeps Threshold's own order with benefit letters ahead of income papers, because DOEE links no current Solar for All application and its July 2022 guidance checks benefit letters first. Section names and line labels are Threshold's own words. Lead has no packet.
+
+Known gaps, none applied because each would change an answer or the checker's wording:
+
+- A request can still ask for the Employment Verification Form "filled in by this employer", though the worker fills in the first page. The sentence is the checker's and was left alone.
+- DCSEU's Fiscal Year 2026 application asks for proof of income from within the past year. The checker still treats a pay stub older than 30 days as one for a person.
+- The same form asks for a benefit letter dated on or after October 1, 2024. No date is checked.
+- Solar's 2022 guidance says DOEE checks current LIHEAP households itself, so a LIHEAP letter may not be needed. The checker still reads one.
+- A note on DOEE's Lead page says the Employment Verification Form may no longer be in use. The page and the 2021 guide still ask for it, and so does the checker.
+
+Salesforce shows the program the website calls Efficiency as DCSEU. DCSEU's own name for its household program is the Affordable Home Electrification Program. The program key and the website's wording are unchanged.
 
 Where a program's documents do not mention a paper, the app says "Ask a person", not "refused". Threshold's own working assumptions, such as the sample households' review date, what happens to W-2s in January and how paydays are counted, are labelled as assumptions on the Programs & rules page.
 

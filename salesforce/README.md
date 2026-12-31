@@ -276,10 +276,8 @@ for HH-0058, the visit is on 12 January 2027".
 
 A button could print this page. It is an agent feature because the worker then
 has questions, such as "is the December stub still good in March?", and the
-agent answers them from the page Apex wrote and makes a new page when the date
-changes. The agent may not decide an answer, add or drop a paper, name a source
-the rules do not hold, or change a date. It has no action that saves anything
-about a brief.
+agent answers them from the page Apex wrote. It may not decide an answer, add
+or drop a paper, name a source the rules do not hold, or change a date.
 
 The checker runs with the visit date as its date, so a stub that is Usable
 today can be too old on the day of the visit. Nothing is saved. The packet's
@@ -289,21 +287,21 @@ before today is refused. Nothing limits how far ahead a date can be.
 
 ### Who a paper comes from
 
-This is stored with the rules. `rules.ts` holds a `comesFrom` value and a note
-of where it was taken from, and the generator copies both to each rule record.
+Stored with each rule in `rules.ts` as `comesFrom`, with a note of its source.
 
 | Paper | Comes from | Taken from |
 |---|---|---|
-| Pay stub | The employer | Threshold's own reading |
-| W-2 | The employer | The federal W-2 instructions cited in `docs/DATA_SOURCES.md` |
-| Employment Verification Form | The employer | Threshold's own reading. The request already asks for it "filled in by this employer" |
-| Social Security award letter | The Social Security Administration | Threshold's own reading |
+| Pay stub | The employer | DCSEU's qualification page for DCSEU. Threshold's own reading for the others |
+| W-2 | The employer | The federal W-2 instructions |
+| Employment Verification Form | The worker for the first page, the employer for the second | Lead's 2021 guide and the form itself |
+| Social Security award letter | The Social Security Administration | The Social Security Administration's own page on the letter |
 | A zero-income form | The household itself | Each rule's own reason |
 | Letter saying how often a job pays | The employer | Threshold's own reading |
-| SNAP, TANF, SSI or LIHEAP letter | Blank | One rule covers letters from more than one agency, and nothing read for this repo names them |
+| SNAP, TANF, SSI or LIHEAP letter | The agency that pays the benefit, each named: DC Human Services for a DC SNAP or TANF letter, Social Security for SSI, DOEE for LIHEAP | Each agency's own pages |
 
-A blank shows as "source not recorded". No rule names a utility or a landlord,
-so neither appears. Program staff have not confirmed any of these.
+`docs/DATA_SOURCES.md` has the links and what is still a known gap. Lead's rule
+for SNAP and LIHEAP letters is blank, which shows as "source not recorded".
+Program staff have not confirmed any of these.
 
 ### What it can't promise
 
@@ -329,16 +327,19 @@ HH-0027". Apex builds a numbered list of what the worker would otherwise
 retype, each line with where its value came from, and saves it for review.
 
 This is a prepared draft for one program's paper form. It is not an integration
-with any agency's system, and nothing is submitted or sent anywhere. The order
-of the lines is Threshold's own, not the form's: no application form was read
-for this repo, so none is copied, and every packet says so in its first lines.
+with any agency's system, and nothing is submitted or sent anywhere. LIHEAP's
+sections follow the topics of DOEE's paper application, and DCSEU's follow
+DCSEU's Fiscal Year 2026 application, last fiscal year's form. Solar's order
+is Threshold's own. No form's text or numbering is copied, and each packet
+says which applies. Salesforce shows the website's Efficiency program as
+DCSEU, and either word can be typed.
 
 | Part | Where it comes from |
 |---|---|
 | Whether there is a packet | The checker's answer for that program on the review date must be Usable. Any other answer prepares nothing and lists what is missing. There is never one for Lead |
 | Reference, names, address | The household record. If a paper used here shows another name or address, the line is left blank and shows both |
 | Income papers, benefit letters | Each paper the checker calls Usable or supporting for the program, with the values that program's stored rule reads from it |
-| A figure | Only the checker's own: LIHEAP's gross pay in its window, Solar's yearly figure. Efficiency has none, so its line is blank |
+| A figure | Only the checker's own: LIHEAP's gross pay in its window, Solar's yearly figure. DCSEU has none, so its line is blank |
 | People in the home, other income | Not stored anywhere, so always blank |
 | Any line with no stored source | Left blank and listed under "Needs a person" with the reason. Nothing is added up, and no full Social Security number is shown |
 
