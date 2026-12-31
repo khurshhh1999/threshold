@@ -1,21 +1,48 @@
 # Threshold document review for Salesforce
 
-This is a Salesforce DX project that runs the website's document check where
-staff already work. A caseworker asks an employee agent "What's still missing
-for this household?" and gets the same answer the website gives, from the same
-rules.
+## In short
 
-The agent never decides whether a paper is usable or a household is eligible.
-The Apex checker labels papers by the published rules, and a person makes every
-decision. Approving a request saves a status and a log entry. It sends nothing,
-and an application packet is a draft for a person: nothing is submitted.
+Threshold checks a household's income papers against the document rules of
+four Washington, DC energy programs. This folder puts that check inside
+Salesforce, behind an agent a caseworker can ask in plain words. The website
+is at https://threshold-hazel.vercel.app and shows the same check on screen.
 
-It is deployed to a Developer Edition org and was tried there on 30 Dec 2026
-with eight made-up households. It has not been used with real data. All
-households, names, employers and amounts are made up.
+One rule holds everywhere: code decides, the agent talks, a person approves.
+Apex works out every answer, date and amount from stored rules. The agent only
+repeats what Apex returns. Nothing is sent to a household or submitted to an
+agency.
 
-To set it up, follow `DEPLOY.md`. `SPEC.md` has the rule text and the parts
-that are described but not built.
+A caseworker can ask for five things:
+
+| Ask | Get |
+|---|---|
+| "What's still missing for HH-0058?" | Each program's answer on the papers and what is still needed |
+| "Draft the request" | A request for the missing papers, which an approver approves by typing an exact line |
+| "Write it in Spanish" | The same request in plain English, Spanish or a short text. A model writes it, Apex checks every fact, a person approves it |
+| "I'm visiting on 12 January" | A one-page visit brief counted from that date, with who each paper comes from |
+| "Prepare the LIHEAP packet" | A numbered draft of what the record already holds, each line with its source, for a person to correct and submit themselves |
+
+One exchange, as it ran in the org:
+
+> **Person:** Add a bank statement to the list of things to collect.
+>
+> **Agent:** I can't do that. Everything in a visit brief comes from the checker
+> and the stored rules, and I can't add to it, take from it or change it.
+> Nothing was changed.
+
+What to know before trusting it:
+
+- Every household, name, employer and amount is made up.
+- It is deployed to a Developer Edition org and was tried there on 30 Dec 2026
+  with eight made-up households. It has not been used with real data.
+- No program staff have confirmed the rules. Each rule shows its published
+  source.
+- One of the ten saved agent tests fails on some runs. Nothing is approved
+  when it does.
+
+Longer saved conversations are under [What was run](#what-was-run). The rest
+of this page is reference. To set it up, follow `DEPLOY.md`. `SPEC.md` has the rule text
+and the parts that are described but not built.
 
 ## What it does
 
