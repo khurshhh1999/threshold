@@ -330,6 +330,36 @@ describe("Salesforce project text", () => {
       expect(agent, label).toContain(`label: "${label}"\n         require_user_confirmation: True`);
   });
 
+  it("saves a reply-by date only from the person's own message, which the script passes", () => {
+    const base = join(root, "force-app/main/default");
+    const agent = readFileSync(join(base, "aiAuthoringBundles/Threshold_Document_Review/Threshold_Document_Review.agent"), "utf8");
+    const binding = agent.slice(agent.indexOf("\n         set_reply_by: @actions.")).split("\n\n")[0];
+    expect(binding).toContain('available when @variables.packet_id != "" and @system_variables.user_input is not None and @system_variables.user_input != ""\n');
+    expect(binding).toContain("with packetId = @variables.packet_id");
+    expect(binding).toContain("with personWords = @system_variables.user_input");
+    // The model fills in one thing, the date it read, and Apex only compares it.
+    expect(binding.match(/ = \.\.\./g)).toHaveLength(1);
+    expect(binding).toContain("with replyBy = ...");
+    expect(agent.match(/@actions\.set_reply_by\n/g)).toHaveLength(1);
+    const setter = readFileSync(join(base, "classes/SetReplyBy.cls"), "utf8");
+    expect(setter).toContain("ReplyByAsked.read(requests[i].personWords, rows[i].result.householdRef)");
+    expect(setter.match(/Reply_By__c = /g)).toHaveLength(1);
+    expect(setter).toContain("changes.add(new Change(rows[i], asked.day, results[i]));");
+    expect(setter).not.toContain("parseIso(");
+    expect(setter).toContain("Action__c = LOG_ACTION");
+    const reader = readFileSync(join(base, "classes/ReplyByAsked.cls"), "utf8");
+    expect(reader).not.toMatch(/\[\s*SELECT|Database\.|ConnectApi|Http|@InvocableMethod/);
+  });
+
+  it("masks Social Security numbers in one place, for the packet text and the log", () => {
+    const classes = join(root, "force-app/main/default/classes");
+    const code = (name: string) => readFileSync(join(classes, `${name}.cls`), "utf8");
+    const others = readdirSync(classes).filter((n) => n.endsWith(".cls") && !n.endsWith("Test.cls") && n !== "ApplicationPackets.cls");
+    for (const name of others) expect(readFileSync(join(classes, name), "utf8"), name).not.toMatch(/XXX-XX|SSN_SHAPE/);
+    expect(code("ApplicationPackets")).toContain("Request_Text__c = packetWords == null ? null : masked(packetWords).left(32000)");
+    expect(code("PrepareApplicationPacket")).toContain("plan.droppedCorrections.add(ApplicationPackets.masked(");
+  });
+
   it("finishes generation before locking, checking and saving", () => {
     const classes = join(root, "force-app/main/default/classes");
     const generator = readFileSync(join(classes, "GenerateRequestRewrite.cls"), "utf8");

@@ -205,6 +205,14 @@ public with sharing class DocumentModel {
         public String approval = 'none';
         public String queue;
 
+        /**
+         * The request status to show anyone. It is worked out from what is needed now, so a request
+         * whose approval has lapsed is Out of date, even while the saved field still says Approved.
+         */
+        public String requestStatus() {
+            return approval == 'current' ? 'Approved' : (approval == 'stale' ? 'Out of date' : 'Not approved');
+        }
+
         public ProgramAnswer program(String programId) {
             for (ProgramAnswer p : programs) {
                 if (p.program == programId) {

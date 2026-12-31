@@ -30,6 +30,8 @@ public with sharing class DraftDocumentRequest {
         public String requestKey;
         @InvocableVariable(label='Reply by status' description='The saved reply-by date, or that none is set.')
         public String replyByStatus;
+        @InvocableVariable(label='Request status' description='Approved, Not approved, or Out of date when what is needed has changed since the approval. Worked out now, not read from the saved field.')
+        public String requestStatus;
         @InvocableVariable(label='Already approved' description='True when this exact request was approved before.')
         public Boolean alreadyApproved;
     }
@@ -73,6 +75,7 @@ public with sharing class DraftDocumentRequest {
         out.draftText = DocumentDrafts.draftText(c);
         out.requestKey = DocumentDrafts.draftKey(row.packetId, c);
         out.approvalLine = DocumentDrafts.approvalLine(c.householdRef, out.requestKey);
+        out.requestStatus = c.requestStatus();
         // Approved only when what is needed is unchanged and these exact words, not another version's, were approved.
         out.alreadyApproved = out.itemCount > 0 && c.approval == 'current' && out.requestKey.equals(row.packet.approvedTextKey);
         out.reviewText = DocumentDrafts.reviewText(c, out.requestKey, out.alreadyApproved);
