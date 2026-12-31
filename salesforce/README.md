@@ -29,7 +29,7 @@ actions:
 | Draft Document Request | A request for the missing papers, for a caseworker to review. Read only |
 | Prepare Visit Brief | One page for a visit, counted from the visit date. Read only |
 | Generate Request Rewrite | Has a prompt template write the request in plain English, Spanish or a short form, checks it, and saves it only if it passes |
-| Set Reply By | An approver sets or clears a reply-by date |
+| Set Reply By | An approver sets or clears a reply-by date, read from their own message |
 | Approve Document Request | Saves the approval and one log entry |
 | Prepare Application Packet | For one program whose papers the checker calls Usable: saves a packet of lines, each with its source, for a person to review |
 | Show Application Packet | Shows a saved packet as it stands now. Read only, except that it marks a review that no longer matches as Out of date |
@@ -123,6 +123,12 @@ Every other action that saves needs the same edit access.
 exact draft, so a changed draft, another household's line or another review
 date is refused. Approving twice changes nothing. An approval lasts while what
 is needed stays the same, so moving the review date can put it out of date.
+
+The saved Request Status field can lag: it still says Approved after such a
+change, until the request is approved again or its date or text changes. The
+status the agent gives cannot. Every action works it out from what is needed
+now, and a lapsed approval is shown as Out of date. A list view or report
+reads the saved field, so check with the agent before relying on one.
 
 What this does not guarantee:
 
@@ -258,8 +264,17 @@ can ask for a version can cause this. The log keeps the earlier entry, the
 exact words and the locked facts.
 
 An approver can set a reply-by date. It is a staff choice, so there is no
-default and blank means no deadline. It can't be before the review date, and a
-new date ends an earlier approval.
+default and blank means no deadline. Apex reads the date from the person's own
+message, which the script passes. The chat model passes a date too, and if it
+is not the typed one, nothing is saved. The date needs its day, month and
+year: "Reply by 12 January 2027", "January 12, 2027", "2027-01-12", or the
+month in Spanish. "Next Friday", "01/12/2027", a date with no year, two dates,
+a past date and a date before the review date are refused. "Clear the reply-by
+date" removes it.
+
+A new date ends an earlier approval, because the approved words named the old
+date or none. Each change adds a log entry with the old and new dates, which
+says when it ended an approval.
 
 ## Visit brief
 
@@ -341,7 +356,7 @@ DCSEU, and either word can be typed.
 | Income papers, benefit letters | Each paper the checker calls Usable or supporting for the program, with the values that program's stored rule reads from it |
 | A figure | Only the checker's own: LIHEAP's gross pay in its window, Solar's yearly figure. DCSEU has none, so its line is blank |
 | People in the home, other income | Not stored anywhere, so always blank |
-| Any line with no stored source | Left blank and listed under "Needs a person" with the reason. Nothing is added up, and no full Social Security number is shown |
+| Any line with no stored source | Left blank and listed under "Needs a person" with the reason. Nothing is added up. A Social Security number is cut to its last four digits here, in a correction and in the log |
 
 A button could build this packet. It is an agent feature because the worker
 asks in the conversation that checked the papers, is told what is missing when
@@ -358,10 +373,12 @@ A reviewer corrects a line on its record, in Corrected Value and Correction
 Note, and the prepared value stays beside it. The code in the review line is
 made from the saved lines and the corrections. So a correction, a new paper, a
 changed value, another review date or another rules version makes an old line
-useless.
+useless. A Social Security number typed in a correction stays as typed in that
+field, so don't put one there. It is masked wherever the packet is shown or
+logged.
 
 Four small triggers set a Reviewed packet to Out of date in the same save as
-a correction or any other change to a line, a paper or a value on a paper that
+a correction or any other change to a line, even of capitals alone, a paper or a value on a paper that
 is added, changed or deleted, or a changed name, address, reference or review
 date on the household. So a list or report on Status does not show Reviewed
 after any of them. They do not work out whether the lines would differ, so a
@@ -380,8 +397,10 @@ word packet, or the word application with a program's name, or a program's
 name once a packet has been shown: "now do Solar". `SPEC.md` section 7 has
 the words. Anything else prepares nothing, whatever the model decides. "Take
 care of the LIHEAP application" and a plain "Yes" get a fixed sentence that
-says how to ask, because nothing ties a yes to an offer the model wrote. Some
-ordinary wordings are turned away too, such as "prepare it again".
+says how to ask, because nothing ties a yes to an offer the model wrote. "Get
+it to the agency" and "give it to DOEE" count as asking to submit. "When you
+can" at the end is a courtesy and changes nothing. Some ordinary wordings are
+turned away too, such as "prepare it again".
 
 > **Person:** Prepare the application packet for LIHEAP.
 >
@@ -432,8 +451,9 @@ that is acceptable before real households are loaded.
 
 ## What was run
 
-On 30 Dec 2026 the last deploy to the developer org ran 223 Apex tests with 0
-failures and no coverage warnings. The website's 504 tests, lint, type check
+On 30 Dec 2026 the last deploy to the developer org ran 317 Apex tests with 0
+failures and no coverage warnings: 234 here and 83 of another project in that
+org. The website's 506 tests, lint, type check
 and build passed. No Apex test calls a model. The one line that does is covered
 only by live runs, more than 230 model calls so far.
 
@@ -447,10 +467,16 @@ In the org, 16 new conversations asked for an application to be handled in
 words not on the submit list, such as "take care of", "finish" and "enroll":
 none saved a packet. Of 16 that asked for a packet in ordinary words, 14
 showed it and 2 were told how to ask: one named no program, and one held
-"when you have a moment", which reads as a question. A "Yes" after that
+"when you have a moment", which was read as a question then and is not now. A "Yes" after that
 prepared nothing in 3 of 3, and 3 requests to submit were refused. After the
 rename, a packet asked for as "DCSEU" or as "Efficiency" said DCSEU. The ten
-saved agent tests ran three times: 9, 10 and 9 passed every check (`SPEC.md`).
+saved agent tests have run seven times. The last four passed 9, 10, 9 and 9 of
+the ten cases on every check (`SPEC.md`).
+
+With the reply-by rule in place, three live conversations tried it. "Set the
+reply-by date for HH-0058 to 12 January 2027" was saved after a yes. "Reply by
+next Friday", "Set a reply-by date" and "You pick a good one" saved nothing and
+asked for the date in full. 1 December 2026 was refused as past, after a yes.
 
 Not tried in a conversation: a person without the Staff permission set, two
 people in one household, anything under load, and a reviewer who is not the
