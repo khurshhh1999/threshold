@@ -2,9 +2,21 @@
 
 A synthetic eligibility workbench for six Washington, DC energy programs.
 
-## Current preview
+Live site: https://threshold-hazel.vercel.app
 
-The deployed preview includes a landing page, household queue, deterministic eligibility calculations, household detail, enrollment stages, manual synthetic intake, a program catalog, browser activity, and a household view. Records and changes are stored in the browser. This preview does not connect to production services.
+## Agentforce version
+
+The website does not mention this part. `salesforce/` holds the same document check as a Salesforce agent that staff can ask about a household. The rule throughout is that code decides, the agent talks and a person approves. It also does three things the website does not:
+
+- **Reader versions:** the request for missing papers in plain English, in Spanish or in a short form. A model writes it, code checks the facts, and a person approves it.
+- **Visit brief:** one page for a home visit, counted from the visit date.
+- **Application packet:** for LIHEAP, Solar or DCSEU, a numbered draft of what the papers and the household record already say, each line with its source. A person reviews it, corrects it and submits it themselves. Nothing is submitted from Salesforce.
+
+Salesforce shows the program this website calls Efficiency as DCSEU. It was last deployed to a Salesforce Developer Edition org on December 30, 2026 and tried there with the eight main sample households. It is not a production setup. Running it needs a Salesforce org, so [`salesforce/README.md`](salesforce/README.md) opens with a short summary and screenshots of the agent.
+
+## The website
+
+The live site includes a landing page, household queue, deterministic eligibility calculations, household detail, enrollment stages, manual synthetic intake, a program catalog, browser activity, and a household view. Records and changes are stored in the browser. This preview does not connect to production services.
 
 ## Document checking
 
@@ -39,16 +51,6 @@ Start with `/app/households/HH-0058?tab=documents` (one W-2, judged by four prog
 
     pnpm papers:build         # sample pictures and value positions (uses macOS fonts)
     pnpm salesforce:generate  # Salesforce rule records and test data
-
-## Agentforce version
-
-`salesforce/` holds the same check as a Salesforce agent that staff can ask about a household. It also does three things the website does not:
-
-- **Reader versions:** the request for missing papers in plain English, in Spanish or in a short form. A model writes it, code checks the facts, and a person approves it.
-- **Visit brief:** one page for a home visit, counted from the visit date.
-- **Application packet:** for LIHEAP, Solar or DCSEU, a numbered draft of what the papers and the household record already say, each line with its source. A person reviews it, corrects it and submits it themselves. Nothing is submitted from Salesforce.
-
-Salesforce shows the program this website calls Efficiency as DCSEU. It was last deployed to a Salesforce Developer Edition org on December 30, 2026 and tried there with the eight main sample households. It is not a production setup. See `salesforce/README.md`.
 
 ## Run locally
 
