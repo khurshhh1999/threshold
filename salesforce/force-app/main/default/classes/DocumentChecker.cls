@@ -110,6 +110,8 @@ public with sharing class DocumentChecker {
         public DocumentModel.Paper paper;
         public Map<String, DocumentModel.ReadValue> values = new Map<String, DocumentModel.ReadValue>();
         public List<String> invalid = new List<String>();
+        /** Values a caseworker set in place of the reading. */
+        public List<String> setByPerson = new List<String>();
         public List<DocumentModel.PaperCheck> checks = new List<DocumentModel.PaperCheck>();
 
         public String text(String field) {
@@ -247,6 +249,12 @@ public with sharing class DocumentChecker {
             onFile.key = w.key();
             onFile.description = describe(w, true);
             onFile.memberKey = w.paper.memberKey;
+            onFile.recordId = w.paper.recordId;
+            onFile.kind = w.kind();
+            for (String field : w.values.keySet()) {
+                onFile.values.put(field, w.values.get(field).value);
+            }
+            onFile.setByPerson = w.setByPerson;
             out.papers.add(onFile);
         }
 
@@ -350,8 +358,9 @@ public with sharing class DocumentChecker {
         return out;
     }
 
+    /** The name staff see in Salesforce, which for one program is not the website's short name. */
     private static String shortName(String program) {
-        return DocumentPolicy.PROGRAM_SHORT.get(program);
+        return DocumentPolicy.PROGRAM_DISPLAY.get(program);
     }
 
     private static String forPrograms(List<String> programs) {
@@ -696,9 +705,15 @@ public with sharing class DocumentChecker {
         for (DocumentModel.PersonAction a : applied) {
             if (a.kind == 'correct_value' && a.paperKey == paper.key) {
                 w.values.put(a.field, byCaseworker(a.value, paper.fields.get(a.field)));
+                if (!w.setByPerson.contains(a.field)) {
+                    w.setByPerson.add(a.field);
+                }
             }
             if (a.kind == 'confirm_frequency' && paper.kind == 'pay_stub' && a.memberKey == paper.memberKey && a.jobKey == paper.jobKey) {
                 w.values.put('frequency', byCaseworker(a.value, paper.fields.get('frequency')));
+                if (!w.setByPerson.contains('frequency')) {
+                    w.setByPerson.add('frequency');
+                }
             }
         }
         for (String key : FIELD_ORDER) {

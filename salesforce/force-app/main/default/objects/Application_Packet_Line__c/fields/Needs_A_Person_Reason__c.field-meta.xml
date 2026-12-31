@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Needs_A_Person_Reason__c</fullName>
+    <description>Why a person has to fill or settle this line. When the record and a paper disagree, both values are here.</description>
+    <label>Needs A Person Reason</label>
+    <length>2000</length>
+    <type>LongTextArea</type>
+    <visibleLines>3</visibleLines>
+</CustomField>

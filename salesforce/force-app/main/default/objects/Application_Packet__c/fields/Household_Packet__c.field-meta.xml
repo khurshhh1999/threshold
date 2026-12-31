@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Household_Packet__c</fullName>
+    <description>The household this packet was prepared for.</description>
+    <label>Household Packet</label>
+    <referenceTo>Household_Packet__c</referenceTo>
+    <relationshipLabel>Application Packets</relationshipLabel>
+    <relationshipName>Application_Packets</relationshipName>
+    <relationshipOrder>0</relationshipOrder>
+    <reparentableMasterDetail>false</reparentableMasterDetail>
+    <type>MasterDetail</type>
+    <writeRequiresMasterRead>false</writeRequiresMasterRead>
+</CustomField>

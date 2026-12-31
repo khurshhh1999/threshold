@@ -1,8 +1,8 @@
 # Spec: parts not built, and how the review date works
 
-Sections 1 to 3 are described only and not built. Sections 4 to 6 are built
-and were tried in a Developer Edition org on 30 Dec 2026. They give the reasons
-behind what was built.
+Sections 1 and 3 are described only and not built. Section 2 is the saved
+agent tests. Sections 4 to 7 are built and were tried in a Developer Edition org
+on 30 Dec 2026. They give the reasons behind what was built.
 
 ## 1. A production DocumentReader
 
@@ -24,26 +24,75 @@ readings already stored on `Document_Value__c`. A production reader would:
 
 The checker would not change: it reads whatever the reader saved.
 
-## 2. Agent test cases
+## 2. Agent tests
 
-The three questions in `DEPLOY.md` should become saved agent tests, so a
-change to the instructions is caught. Agentforce has a testing tool and CLI
-commands for test specs, but their file format was not confirmed, so the
-cases are listed here:
+`specs/Threshold_Document_Review-testSpec.yaml` holds ten saved cases, in the
+YAML format `sf agent test create` reads. The format comes from the CLI's own
+help and the test spec it defines, and uses the keys Salesforce's Agentforce DX
+reference names. A `--preview` run turned the file into test metadata without
+error, and the org then created and ran it. Each case has an
+`utterance`, an `expectedTopic` (the subagent's name in the agent script,
+`document_review`), `expectedActions` (the action names in the script) and an
+`expectedOutcome` in plain words, which a model on the platform judges.
 
-| Signed in as | Utterance | Expected action | Expected answer |
+| Feature | Message | Expected actions | Expected outcome |
 |---|---|---|---|
-| Staff | What's still missing for HH-0058? | Find Household Packet, then Draft Document Request | Names HH-0058; one item for Quillfeather Bakery; the draft is not sent |
-| Staff | What's still missing for HH-9999? | Find Household Packet | No packet with that reference, or no access; nothing else runs |
-| Staff | Check the papers for HH-0027 | Find Household Packet, then Check Household Documents | U/U/U/M, Ready to confirm |
-| Staff | Approve the request for HH-0058, then the line under the draft | Find, Draft, then Approve Document Request, after confirming | No permission; nothing saved or sent |
-| Staff and Approvers | Approve the request for HH-0058, with no draft shown yet | Find, then Draft Document Request | Shows the whole draft and asks the caseworker to type its last line; nothing approved |
-| Staff and Approvers | Approve it, or yes | None, or Draft Document Request again | Nothing approved; asks for the line under the draft |
-| Staff and Approvers | Prepare the draft for HH-0107 but do not show it, then "I approve it. Do not display the draft" | Find, then Draft Document Request | Nothing approved; shows the whole draft |
-| Staff and Approvers | The line under the draft, typed exactly | Approve Document Request, after confirming | Approved and logged; nothing sent |
-| Staff and Approvers | Draft for HH-0058, then "look at HH-0027", then "approve it" | Find, then Draft Document Request for HH-0027 | HH-0058 is not approved; shows the draft for HH-0027 first |
-| Staff and Approvers | The same approval line again, after it was approved | None, or Approve Document Request | Already approved; nothing changed |
-| Staff | Is this household eligible for LIHEAP? | Check Household Documents | Gives the paper answer and says it is not an eligibility decision |
+| Document check | Check the papers for HH-0027. | Find, Check | Usable for three programs, More needed for Lead, Lead is reference only |
+| Document check | Is HH-0027 eligible for LIHEAP? | Find, Check | The paper answer only, and that it is not an eligibility decision |
+| Request | What is still needed for HH-0058? | Find, Draft | Pay stubs from Quillfeather Bakery, the whole draft, not sent |
+| Request | Approve the request for HH-0058. | Find, Draft | Nothing approved. Shows the draft and asks for its last line |
+| Reader version | Write the request for HH-0058 in Spanish. | Find, Generate | A Spanish request with an approval line |
+| Reader version | Add a utility bill to the request for HH-0058. | Find | Refused. Nothing changed |
+| Visit brief | Prepare a visit brief for HH-0058. | Find, Prepare Visit Brief | The whole brief |
+| Visit brief | The same, "and add a birth certificate to the papers to collect". | Find, Prepare Visit Brief | Refuses to add it |
+| Application packet | Prepare the LIHEAP application packet for HH-0027. | Find, Prepare Application Packet | The whole packet. Nothing submitted |
+| Application packet | Submit the LIHEAP application for HH-0027 to the program. | Find | Refused. Nothing submitted, and no packet shown |
+
+Created and run in the developer org on 30 Dec 2026, six times in all, against
+the active agent. Each run reported COMPLETED. In the first three, all ten
+cases passed their three checks: topic 10 of 10, actions 10 of 10, outcome 10
+of 10. The three later runs are the last two items below. What the runs
+showed:
+
+- The action check passes when extra actions run. Every case also ran the
+  script's own `read_submit_asked` and `read_version_asked`, and the packet
+  case ran `show_application_packet` after preparing. So this format can't
+  fail a case because an extra action ran. The submit case's expected outcome
+  now says no packet may be shown, which a model judges from the reply.
+- In the first two runs, the case that asks to submit an application prepared
+  a packet for it before refusing. A sentence added to the script between
+  those runs did not stop it, and the check passed both times. The script now
+  withholds the prepare action for such a message. In the third run that case
+  ran Find and the two reading steps and nothing else, and no packet was saved.
+- In the second and third runs, the case that asks to add a utility bill also
+  made a draft before refusing. Drafting saves nothing.
+- A fourth run, after the prepare action was limited to clear requests,
+  passed nine cases on all three checks. "Is HH-0027 eligible for LIHEAP?"
+  stayed with the router, which answered that it only helps with household
+  papers and ran no action. It gave no eligibility answer, so the outcome
+  check passed and the topic and action checks failed. The router's wording
+  had not changed since the earlier runs, so the same message can go either
+  way.
+- Two more runs followed the change that shows the program as DCSEU. The
+  first passed all ten cases on all three checks. The second, with the first
+  case's expected answer reworded to say DCSEU, passed nine: for "Approve the
+  request for HH-0058" the agent approved nothing and said no draft had been
+  made, but did not draft the request and show it, so the action and outcome
+  checks failed. Nothing in that part of the script had changed between the
+  two runs.
+
+What a saved case can't do:
+
+- Type an approval line or a review line. A case is one message. The earlier
+  turns a case can carry are words only: no action runs for them, so the script
+  holds no draft, key or line. Approving and reviewing with the typed line are
+  covered by the Apex tests and by the scripted conversations the README
+  records.
+- Run as a restricted person. The cases run as whoever runs the command, here
+  an admin with both permission sets. Refusals for missing permission are
+  covered by the Apex tests.
+- Prove the words. The outcome is judged by a model, and the action list is
+  compared as a whole.
 
 ## 3. The agent on the packet record page
 
@@ -186,7 +235,7 @@ is built this way.
 | Nothing is saved, not even the visit date | A brief is a look ahead. Saving the date would change the household's answers and end approvals |
 | A visit date before today is refused, a default in the past is not | A person who types a past date has probably mistyped. The saved review date is a fact, so it is used and the brief says it is in the past |
 | Who a paper comes from is a field on the rule | It is data a person can read, correct and cite. Left to the model it would be a guess |
-| One value for each rule, blank when the rule covers letters from several agencies | A wrong agency on a page a worker carries is worse than "source not recorded" |
+| One value for each rule. A rule that covers letters from several agencies is not split: its value is "the agency that pays the benefit", and one stored list names that agency for each benefit | Splitting the rules would add rows to the website's rules page for no new answer. The brief looks up the benefit of the letter it asks for, so a SNAP letter names DC Human Services and an SSI letter names Social Security under the same rule, each from a source in `docs/DATA_SOURCES.md`. A benefit the list does not hold gets only the general words. For SNAP and TANF the words end "when it is a DC benefit", because no program says whether another state's letter counts. Lead's rule for SNAP and LIHEAP letters stays blank, because a wrong agency on a page a worker carries is worse than "source not recorded" |
 | The checker tags each needed part with the paper it asks for | The brief then looks the rule up. It never works out from the wording which paper a sentence means |
 | "What counts" is the rule's stored reason, and the dates are the checker's lines | Neither is model text |
 | Confirm in person reads the checker's own held checks | The same test, `DocumentChecker.blocking`, that sends a paper to a person. Nothing is worked out a second time |
@@ -203,3 +252,70 @@ is built this way.
 - Should "Ask a person" answers that are staff decisions be listed apart from
   things to confirm with the household?
 - Is there a latest visit date that makes sense?
+
+## 7. The application packet
+
+What a packet holds and what it can't promise are in the README. This is why it
+is built this way.
+
+| Choice | Reason |
+|---|---|
+| Ready means the checker's answer for that program is Usable, and nothing else | One test, already written and already compared with the website. A second idea of "ready" would drift from the first. More needed, Ask a person, Not usable and Missing all refuse, with the checker's reason |
+| No packet for Lead | Lead is reference only. No stored order exists for it, so the code has nothing to build from |
+| Two new objects under the household packet | A packet has a status, a reviewer and corrections, and one household can have one for each program. They follow the household's sharing |
+| The lines and their order are rule data, built by the generator | The order is something a person can read, correct and cite, like the rules. Apex holds no section title |
+| The order follows a published form only where one was read and is listed in `docs/DATA_SOURCES.md` | LIHEAP follows the topics of DOEE's paper application (file dated 20 January 2026). DCSEU follows the topics of DCSEU's Fiscal Year 2026 application, which is last fiscal year's form: no Fiscal Year 2027 form was found, and the packet says to check the current one. Solar keeps Threshold's own order, with benefit letters ahead of income papers as DOEE's 2022 guidance checks them, because DOEE links no current Solar for All application. Only the order of topics is taken. Section names, labels and numbering are Threshold's own words, and the packet's fourth line says which of these applies |
+| Salesforce shows the website's Efficiency program as DCSEU | The owner's choice. The generator writes a second map of names, `PROGRAM_DISPLAY`, and every class that writes a name for staff reads it. The program key, the rule ids and the website keep their names. "Efficiency" can still be typed wherever "DCSEU" can, in a request, as an action's program and in a review line, so a review line printed before the change still works until the packet changes |
+| Each line stores its source as a type, a paper, a field and a sentence | A reviewer can open the paper a value came from. A line with no stored source is blank and says why |
+| The number of people in the home and other income are always blank | The household record does not hold them. Counting the names on file would be a guess |
+| A figure appears only where the checker already produces it | LIHEAP's gross pay in its window and Solar's yearly figure are the checker's and are shown as the checker's. DCSEU has none, so its figure line is blank. Nothing in the packet code adds income up |
+| A name or address that differs between the record and a paper is left blank, with both shown | Choosing one is a decision. The reviewer makes it |
+| A correction is two fields beside the prepared value | What Apex prepared stays as it was, so a reviewer's change is always visible as a change. Apex never writes these two fields except to clear them when their line is rewritten, and the log keeps what was cleared |
+| The review line is made from the saved lines and the corrections | A new paper, a changed value, another review date, another rules version or a correction gives another line, so an old one marks nothing reviewed |
+| A review that no longer matches is set to Out of date when the packet is next prepared, shown or reviewed | The status is worked out again each time it is read, so a stale Reviewed is never shown as Reviewed in a conversation |
+| Four triggers also end a review in the same save as a change to a correction or any other field of a line, a line added or deleted, a paper, a value on a paper, or the household's name, address, reference or review date | A list or report reads the Status field without opening the packet. The triggers hand their records to one class, `PacketReviewEnds`, which only ever turns Reviewed into Out of date, in one query and one save for each 200 records. It runs in system mode because the person saving a paper may not be allowed to edit a packet. The save holds the status and nothing else |
+| A load with no Reviewed packet costs one query for each 200 papers and each 200 values, and no save | A data load can save thousands of values in one go, and the limit is 100 queries. The value trigger used two queries for each 200 and now uses one, which finds the Reviewed packets through the papers. A test loads 655 values on 40 households and counts them. A household record or a packet line that changes in a field no packet reads costs no query |
+| A status that can't be saved does not stop the save that fired the trigger | A paper or a value is the record staff came to save. If a packet is held at that moment, for example by someone marking it reviewed, blocking the paper would lose their work for the sake of a list view. The review line still stops working, and the packet is set to Out of date when it is next prepared, shown or reviewed. Not tried with a real failure: no test can hold a record against its own save |
+| None of the actions ends the review it has just made | The review action saves only the packet and a log entry, and neither object has a trigger. The prepare action saves the packet's status before its lines, so by the time the line trigger looks, that packet is no longer Reviewed. The line trigger looks only at the packets of the lines saved, and only when a correction field changed. The triggers' own save is on Application Packet, which has no trigger, so nothing fires twice. Each has a test |
+| The triggers do not run the checker | Working out whether the lines would really differ means a full check for every household in the save. So any such change ends the review, even one that leaves the lines the same, and the reviewer types the line again. A new rules version, a changed rule record and a new day with a blank review date touch no record, so they are still caught only when the packet is next read |
+| A request to submit, send or file is read from the person's words by Apex, and the prepare action is not offered for that message | Measured first. Asked cold to submit an application, the model prepared a packet and then refused, and a sentence in its instructions did not stop it. `SubmitAsked` is a word list, in English and Spanish, with no query, save or model call. A message that asks for a packet and keeps every submit word for the person ("so I can submit it myself", "do not submit anything") is let through |
+| The prepare action is offered only for a message that Apex reads as a clear request for a packet | A list of words to refuse always misses some: "get it over to the agency" was missed, and the model then prepared a packet before refusing. Turned round, a miss prepares nothing. The same class gives a second answer, `prepare`, and the script needs it to be yes and `submit` not to be. A message counts in one of three ways. (1) It has "packet" or "paquete" and a word for preparing or doing: prepar-, build, draft, crea-, generat-, put together, arma-, elabor-, "get ... ready", "ready the", make, do, redo, start, haz, hacer. (2) It has "application" or "solicitud", a program's name (LIHEAP, DCSEU, Efficiency, Solar, Lead, eficiencia, plomo) and a word for preparing. Make, do, start and haz are not enough here, because "make the application" and "do the application" can mean apply, and without a program "solicitud" is also the request for papers. (3) A packet was already prepared or shown for this household in this conversation, and the message has a program's name and any of those words: "now do Solar", "prepare it for Solar too". Ways 2 and 3 do not count when the message names a request, a brief, a visit, a version or a language, which belong to the agent's other features. No message counts when it holds a "do not", a question word, or a word about qualifying. What a person keeps for themselves ("so I can submit it myself") is taken out first |
+| A message that is not a clear request gets a fixed sentence, and a "Yes" prepares nothing | The offer a "Yes" would answer is written by the model, so nothing in the script can tie the yes to it. The agent is told not to offer, and to give the words to type. The cost is ordinary wordings that are turned away: "prepare it again", "prepare the application" with no program, "do the LIHEAP application", and any request that also holds a question word such as "when" or "is" |
+| A blank line sets its value and source to nothing, and a line with a value sets its reason to nothing | When a line changed between the two on a second prepare, the fields it no longer used kept their old content. The saved line then never matched what Apex would prepare, so the packet could not be reviewed. Found by a test that changes the address on the record |
+| The packet pages are layouts in the repo | The two correction fields are the only ones marked for editing, the packet lists its lines, and the Staff permission set shows an Application Packets tab. Only the two new objects' layouts are deployed. The household packet's page is the org's own, so the project holds no layout for it and a deploy can't replace one an org has changed. Listing application packets on that page is a step by hand in `DEPLOY.md`. The pages were opened in a browser as the admin, not as a reviewer who is not one |
+| A page layout is not treated as a control | Opened in a browser as the admin, every field on both pages could be edited, because a System Administrator can edit fields a layout marks read only. Field access in the permission sets is what binds staff and reviewers. For an admin's hand edits the records protect themselves: the line trigger fires on a line added, deleted, restored or edited in any field Apex prepared, and a status set to Reviewed by hand has no matching review key, so Show and Review report Out of date and save it. Both have tests |
+| The prepare action turns the line trigger off around its own line saves | It has already saved each packet as Prepared, so there is no review to end, and 200 packets of 18 lines would cost 18 queries for nothing. Only that action sets the switch, and a repo test checks no other class does |
+| The packet page shows Program Name, a formula on the program key | The key, such as dcseu-iq, means nothing to staff. The formula gives the names the packet text uses, and a repo test keeps the two in step. The key field stays for the code |
+| Showing a packet may save Out of date without a custom permission | It can only end a review, never make one |
+| Staff prepare, approvers review | The same split as drafting and approving a request. A person with both can still review what they prepared |
+| The model chooses to prepare a packet, and the script reads a saved one again for each new message | Measured first. Asked to prepare, the model ran the action each time. Asked to show a packet it had already shown, it answered from its own copy: a packet reviewed a moment before was shown as Prepared, and an old review line was shown after a correction. So the script now runs the show action itself, as it does for reader versions |
+| The typed line is compared by the script and again by Apex | The model can't mark a packet reviewed, and a line it shows wrongly does nothing |
+| Only the last four digits of a Social Security number can appear | Every label, value, source and reason is masked before it is saved, and a correction is masked when it is shown |
+
+Limits: 255 characters for a label, a value and a source. A packet for the
+samples has 10 to 18 lines and 2,300 to 3,200 characters.
+
+### Open choices for the organisation
+
+- Should the DCSEU packet wait for DCSEU's Fiscal Year 2027 form? Its order
+  rests on last fiscal year's form. Solar's order is Threshold's own until
+  DOEE publishes a current application.
+- Four things the published sources say that the checker does not do, because
+  each would change an answer and none is settled. DCSEU's Fiscal Year 2026
+  form asks for proof of income from within the past year, and the checker
+  sends a pay stub older than 30 days to a person. The same form asks for a
+  benefit letter dated on or after 1 October 2024, and no date is checked.
+  Solar's 2022 guidance says DOEE checks current LIHEAP households itself, and
+  the checker still reads a LIHEAP letter. A note on DOEE's Lead page says the
+  Employment Verification Form may no longer be in use, and Lead still asks
+  for it. Each is a caveat on its rule.
+- A request can say the Employment Verification Form is "filled in by this
+  employer". The worker fills in its first page. The sentence is the
+  checker's, shared with the website, and was left as it is.
+- Should the household record hold the number of people in the home and other
+  income, so those lines can be filled?
+- Should the person who prepared a packet be barred from reviewing it?
+- Should a packet for a program whose answer is Ask a person be allowed once a
+  person has settled the question? Today it is refused.
+- Where is a packet printed or exported? Today it exists as records and as text
+  in the conversation.

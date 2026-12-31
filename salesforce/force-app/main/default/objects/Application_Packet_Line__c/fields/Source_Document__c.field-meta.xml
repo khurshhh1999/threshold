@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Source_Document__c</fullName>
+    <description>The paper the value was read from, when the source is a paper.</description>
+    <label>Source Document</label>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <referenceTo>Household_Document__c</referenceTo>
+    <relationshipLabel>Application Packet Lines</relationshipLabel>
+    <relationshipName>Application_Packet_Lines</relationshipName>
+    <required>false</required>
+    <type>Lookup</type>
+</CustomField>

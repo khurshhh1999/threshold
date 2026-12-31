@@ -3,3 +3,8 @@
 # source is aiAuthoringBundles, which must not be listed here.
 **/aiAgents/**
 **/aiAgentDefinitionVersions/**
+
+# The org's own default page for a household packet. It is not in this project,
+# and this line keeps a later retrieve from bringing it in, so a deploy never
+# replaces a page an org has changed.
+**/layouts/Household_Packet__c-*

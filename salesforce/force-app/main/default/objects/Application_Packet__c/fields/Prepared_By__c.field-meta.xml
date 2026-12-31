@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Prepared_By__c</fullName>
+    <description>The person whose request last prepared this packet.</description>
+    <label>Prepared By</label>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <referenceTo>User</referenceTo>
+    <relationshipLabel>Application Packets Prepared</relationshipLabel>
+    <relationshipName>Application_Packets_Prepared</relationshipName>
+    <required>false</required>
+    <type>Lookup</type>
+</CustomField>

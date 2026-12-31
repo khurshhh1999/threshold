@@ -11,6 +11,10 @@
         <value xsi:type="xsd:boolean">false</value>
     </values>
     <values>
+        <field>Caveat__c</field>
+        <value xsi:type="xsd:string">The page also accepts form SSA-1099 for Social Security benefits. That form is not a kind of paper here</value>
+    </values>
+    <values>
         <field>Checked_On__c</field>
         <value xsi:type="xsd:string">2026-12-15</value>
     </values>
@@ -20,7 +24,7 @@
     </values>
     <values>
         <field>Comes_From_Note__c</field>
-        <value xsi:type="xsd:string">Threshold's own reading: a Social Security award letter is sent by the Social Security Administration.</value>
+        <value xsi:type="xsd:string">SSA FAQ KA-01717 (13 March 2024): the Social Security Administration issues the benefit verification letter, also called a proof of income or award letter.</value>
     </values>
     <values>
         <field>Confirmed_By_Staff__c</field>
@@ -68,7 +72,7 @@
     </values>
     <values>
         <field>Rules_Version__c</field>
-        <value xsi:type="xsd:string">documents-2026-12-30.1</value>
+        <value xsi:type="xsd:string">documents-2026-12-31.1</value>
     </values>
     <values>
         <field>Sort_Order__c</field>

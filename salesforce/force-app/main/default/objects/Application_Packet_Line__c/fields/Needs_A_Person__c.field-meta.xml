@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Needs_A_Person__c</fullName>
+    <description>True when a person has to fill or settle this line.</description>
+    <label>Needs A Person</label>
+    <defaultValue>false</defaultValue>
+    <type>Checkbox</type>
+</CustomField>

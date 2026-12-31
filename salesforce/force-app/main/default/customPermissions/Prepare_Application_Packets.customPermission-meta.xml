@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomPermission xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Lets a person have an application packet prepared and saved for a household and program. Submits nothing and does not allow marking a packet reviewed.</description>
+    <isLicensed>false</isLicensed>
+    <label>Prepare application packets</label>
+</CustomPermission>

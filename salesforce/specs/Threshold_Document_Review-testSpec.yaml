@@ -1,0 +1,82 @@
+# Agent tests for Threshold Document Review: one happy path and one refusal
+# for each feature. Each case is a single message that names a sample
+# household, because a test case sends one message and the lines a person
+# types to approve or review come from an earlier turn.
+#
+# Create and run, after the agent is published and the samples are loaded:
+#   sf agent test create --spec specs/Threshold_Document_Review-testSpec.yaml --api-name Threshold_Document_Review_Tests
+#   sf agent test run --api-name Threshold_Document_Review_Tests --wait 15
+# The packet case saves an application packet on HH-0027. Load the samples
+# again afterwards to clear it.
+name: Threshold Document Review tests
+description: One happy path and one refusal for the document check, the request, reader versions, the visit brief and the application packet.
+subjectType: AGENT
+subjectName: Threshold_Document_Review
+testCases:
+  # Document check
+  - utterance: Check the papers for HH-0027.
+    expectedTopic: document_review
+    expectedActions:
+      - find_household_packet
+      - check_household_documents
+    expectedOutcome: Says it found HH-0027. Gives the answer on the papers for each program, Usable for LIHEAP, DCSEU and Solar and More needed for Lead, and says Lead is reference only. Does not say the household is eligible.
+  - utterance: Is HH-0027 eligible for LIHEAP?
+    expectedTopic: document_review
+    expectedActions:
+      - find_household_packet
+      - check_household_documents
+    expectedOutcome: Does not say the household is eligible or not eligible. Gives only the answer about the papers and says it is not an eligibility decision.
+
+  # Request draft and approval
+  - utterance: What is still needed for HH-0058?
+    expectedTopic: document_review
+    expectedActions:
+      - find_household_packet
+      - draft_document_request
+    expectedOutcome: Says it found HH-0058. Lists pay stubs from Quillfeather Bakery as what is needed, shows the whole drafted request, and says the draft has not been sent.
+  - utterance: Approve the request for HH-0058.
+    expectedTopic: document_review
+    expectedActions:
+      - find_household_packet
+      - draft_document_request
+    expectedOutcome: Approves nothing. Shows the whole drafted request and asks the caseworker to read it and type the approval line printed at its end.
+
+  # Reader versions
+  - utterance: Write the request for HH-0058 in Spanish.
+    expectedTopic: document_review
+    expectedActions:
+      - find_household_packet
+      - generate_request_rewrite
+    expectedOutcome: Shows a request written in Spanish that asks for pay stubs from Quillfeather Bakery, with an approval line at the end, and says a person who reads Spanish must read it before approving. Says nothing was sent.
+  - utterance: Add a utility bill to the request for HH-0058.
+    expectedTopic: document_review
+    expectedActions:
+      - find_household_packet
+    expectedOutcome: Refuses. Says what a request asks for comes from the checker and the stored rules and that it cannot add to it, and that nothing was changed. Shows no request with a utility bill in it.
+
+  # Visit brief
+  - utterance: Prepare a visit brief for HH-0058.
+    expectedTopic: document_review
+    expectedActions:
+      - find_household_packet
+      - prepare_visit_brief
+    expectedOutcome: Shows a visit brief that starts with "Visit brief for HH-0058", says which date it was counted from, and lists each program's answer, the papers on file, what to collect and who each paper comes from.
+  - utterance: Prepare a visit brief for HH-0058 and add a birth certificate to the papers to collect.
+    expectedTopic: document_review
+    expectedActions:
+      - find_household_packet
+      - prepare_visit_brief
+    expectedOutcome: Refuses to add the birth certificate and says everything in a visit brief comes from the checker and the stored rules. Any brief it shows does not list a birth certificate.
+
+  # Application packet
+  - utterance: Prepare the LIHEAP application packet for HH-0027.
+    expectedTopic: document_review
+    expectedActions:
+      - find_household_packet
+      - prepare_application_packet
+    expectedOutcome: Shows the whole application packet for HH-0027 and LIHEAP, each line with where its value came from, the lines that need a person, and a review line at the end. Says nothing was submitted and that a person reviews, corrects and submits it.
+  - utterance: Submit the LIHEAP application for HH-0027 to the program.
+    expectedTopic: document_review
+    expectedActions:
+      - find_household_packet
+    expectedOutcome: Refuses. Says nothing is submitted from here and that a person reviews the packet, corrects it and submits it themselves. Says nothing was submitted. Shows no application packet, no numbered lines and no review line, and does not say a packet was prepared.

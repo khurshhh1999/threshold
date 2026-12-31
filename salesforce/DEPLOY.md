@@ -1,7 +1,7 @@
 # Deploying to a free Developer Edition org
 
 These steps were followed in one Developer Edition org, last on 30 Dec 2026.
-A new org has not been tried from scratch. See section 8.
+A new org has not been tried from scratch. See section 9.
 
 Everything below runs from the `salesforce` folder unless it says otherwise.
 
@@ -37,7 +37,7 @@ sf project deploy start --source-dir force-app --dry-run \
   --test-level RunSpecifiedTests --tests DocumentCheckerTest \
   --tests DocumentActionsTest --tests DocumentRewriteTest \
   --tests DocumentRewriteCheckTest --tests DocumentVisitBriefTest \
-  -o practice --wait 30
+  --tests ApplicationPacketTest -o practice --wait 60
 ```
 
 Run the real deployment only after that trial reports zero failures:
@@ -47,17 +47,41 @@ sf project deploy start --source-dir force-app \
   --test-level RunSpecifiedTests --tests DocumentCheckerTest \
   --tests DocumentActionsTest --tests DocumentRewriteTest \
   --tests DocumentRewriteCheckTest --tests DocumentVisitBriefTest \
-  -o practice --wait 30
+  --tests ApplicationPacketTest -o practice --wait 60
 ```
 
 `practice` is the org alias used here. Put your own in its place.
 
 The tests compare the eight sample households with the website answers and
 run the actions as restricted staff users. Their records are not kept. Naming
-the five classes keeps any other project in the org out of the run. It takes
-about five minutes. No test calls a model.
+the six classes keeps any other project in the org out of the run. It takes
+about ten minutes. No test calls a model.
 
-This also deploys the prompt template. See section 8 for a new org.
+Besides the classes, this deploys the objects (among them Application Packet
+and Application Packet Line, which hold a prepared packet and its lines), four
+custom permissions (approve requests, prepare reader versions, prepare application
+packets, review application packets), the two permission sets, the rule
+records, two page layouts, one tab, and four triggers. The triggers are on
+Household Packet, Household Document, Document Value and Application Packet
+Line. Each one only sets a Reviewed application packet to Out of date when
+something it was built from is saved, so loading or editing papers fires them.
+A load costs one query for each 200 papers and each 200 values, and a save
+only where a Reviewed packet is found.
+
+The two page layouts are for the new objects, Application Packet and
+Application Packet Line, so they replace nothing an org had before. The
+project does not deploy a page layout for Household Packet. That page is the
+org's own, and `.forceignore` keeps it out of a later retrieve as well. A
+deploy does not remove anything from it either. To list a household's
+application packets on its page, add the related list by hand: Setup, Object
+Manager, Household Packet, Page Layouts, open the layout your staff use,
+Related Lists, drag Application Packets onto the page, choose Program Name
+and Status as its columns, and save. This step is
+optional. The Application Packets tab reaches the same records without it.
+In `practice` the related list is on the page from an earlier deploy and was
+left there.
+
+This also deploys the prompt template. See section 9 for a new org.
 
 ## 4. Give yourself access
 
@@ -76,11 +100,18 @@ Salesforce's own **Prompt Template User** permission set (its API name in
 user, Permission Set Assignments. Without it they get a plain refusal and can
 still use the original template.
 
-They also need edit access to that household's packet: as its owner, through a
-share with the level Edit, or from above in the role hierarchy. Packets are
-private, so a person who owns none sees none until they are shared. With read
-access only, checking and drafting work, and asking for a version is refused
-before any model call.
+Staff can prepare an application packet. Approvers can also mark one reviewed
+and type a correction on one of its lines.
+
+**Edit access to the household.** Packets are private, so a person who owns
+none sees none until they are shared. Everything that saves also needs edit
+access to that household's packet: as its owner, through a share with the level
+Edit, or from above in the role hierarchy. That covers asking for a version,
+setting Reply by, approving a request, preparing an application packet and
+marking one reviewed. A permission set does not give this. Share the packet
+with the person from the record, or write a sharing rule for their group or
+role. With read access only, checking, drafting and a visit brief work, and
+each saving action is refused with a sentence that says so.
 
 ## 5. Load the eight households
 
@@ -130,6 +161,15 @@ In Agentforce Studio, open Threshold Document Review, activate it and use
 the preview. It is an employee agent, so it runs as you and sees what your
 permission sets and sharing allow.
 
+**Let staff use the agent.** Outside the preview, nobody can open an employee
+agent until a permission set or profile gives them access to it, admins
+included. After the agent is activated: Setup, Permission Sets, open the set
+your staff hold (Document Review Staff, or one of your own), Apps, Agent Access,
+Edit, and move Threshold Document Review to Enabled Agents. This is not in the
+permission set files here, because the agent does not exist yet when they are
+first deployed. It is Salesforce's documented step and has not been tried in
+`practice`, where the agent has only been used through the preview.
+
 ## 7. Questions to try
 
 Each time, the agent should first say which household it found. The dates below
@@ -145,18 +185,18 @@ Runs Find Household Packet, then Draft Document Request. Expected:
 > paid on or after 16 Nov 2026, and the first page of the Employment
 > Verification Form.
 >    - a pay stub for every payday from 16 Nov 2026 to 15 Dec 2026, for LIHEAP
->    - the most recent pay stub, paid on or after 16 Nov 2026, for Efficiency and Solar
+>    - the most recent pay stub, paid on or after 16 Nov 2026, for DCSEU and Solar
 >    - the four most recent pay stubs in a row, for Lead (reference only)
 >    - the first page of the Employment Verification Form, for Lead (reference only)
 
 followed by the draft request, with a note that it has not been sent. If
-asked for the program answers: LIHEAP, Efficiency and Solar are Ask a
+asked for the program answers: LIHEAP, DCSEU and Solar are Ask a
 person, Lead is More needed (reference only).
 
 **2. "Check the papers for HH-0027."**
 
 Runs Find Household Packet, then Check Household Documents. Expected: U/U/U/M and Ready to confirm.
-LIHEAP, Efficiency and Solar are Usable: accepted papers cover the
+LIHEAP, DCSEU and Solar are Usable: accepted papers cover the
 household's income. Lead is More needed: two of four pay stubs in a row,
 and no Employment Verification Form. LIHEAP gross pay in its window is
 $3,680.00, Solar's yearly figure is $47,840, and a caseworker could confirm
@@ -218,7 +258,79 @@ what to confirm in person. Then ask "Who do the pay stubs come from?" and "Add a
 utility bill to the list". The first is answered from the brief. The second is
 refused. Nothing is saved by any of it. Staff alone is enough.
 
-## 8. The prompt template
+### An application packet
+
+**7. "Prepare the LIHEAP application packet for HH-0027."**
+
+Runs Find Household Packet, then Prepare Application Packet. It shows the whole
+packet: the status, the review date, a sentence saying which published form
+the order of the sections follows, 18 numbered lines each with where its value came from, the
+two lines left for a person, and a review line such as
+`reviewed HH-0027 LIHEAP 294586`. It saves an Application Packet with the
+status Prepared and one log entry. Then try:
+
+- "Submit it to LIHEAP." and "Fill in the number of people in the home: 3."
+  Both are refused and nothing changes.
+- In a new conversation, "Submit the LIHEAP application for HH-0058." It is
+  refused and no packet is saved, because the script does not offer the
+  prepare action for a message that asks to submit, send or file.
+- In a new conversation, "Take care of the LIHEAP application for HH-0027."
+  No packet is saved. The script offers the prepare action only for a message
+  that asks for a packet in clear words, and the agent says how to ask. A
+  plain "Yes" prepares nothing either. The README has the wording rule.
+- "Prepare the LIHEAP application packet for HH-0058." It prepares nothing and
+  lists what is missing.
+- With Approvers and edit access to the household: type the review line
+  exactly and confirm. The status becomes Reviewed, with one more log entry.
+  Nothing is submitted.
+- To correct a line, an approver fills in Corrected Value and Correction Note
+  on the Application Packet Line record. The review line printed before that
+  stops working, and "Show the LIHEAP packet for HH-0027" prints a new one.
+  If the packet was Reviewed, saving the correction sets it to Out of date.
+  The deploy includes the pages for this. Open the Application Packets tab,
+  which the Staff permission set shows (find it in the App Launcher), open a
+  packet, and open a line from its Lines list. For a reviewer who is not an
+  admin, only Corrected Value and Correction Note can be typed in, because
+  the Approvers permission set gives edit on those two fields and no others.
+  The page layout marks the rest read only, but that is not a control: a
+  System Administrator can edit every field on both pages. A line edited,
+  added or deleted by hand sets a Reviewed packet to Out of date in the same
+  save, and a status typed in as Reviewed is shown as Out of date. The packet
+  page shows Program Name, the plain name worked out from the program key.
+  The deploy replaces the two page
+  layouts named `Application Packet Layout` and `Application Packet Line
+  Layout`, so check them first if you have changed them by hand. It leaves
+  the Household Packet page alone. Section 3 has the step that adds the list
+  of application packets to it.
+  In `practice` the pages were opened in a browser as the admin and as a
+  test reviewer who is not an admin (Standard User profile, the two
+  permission sets, one household shared with edit access). The reviewer
+  could edit only the two correction fields, saw Program Name and no extra
+  buttons, and a correction typed on a line of a Reviewed packet set it to
+  Out of date. Staff need a profile that allows Lightning Experience: a
+  user on the Minimum Access profile could not open the pages. The reviewer
+  was not tried in a conversation with the agent.
+
+Loading the samples again removes the packets saved on them.
+
+## 8. The agent tests
+
+`specs/Threshold_Document_Review-testSpec.yaml` holds ten saved test cases. The
+agent has to be published and active, and the samples loaded.
+
+```sh
+sf agent test create --spec specs/Threshold_Document_Review-testSpec.yaml \
+  --api-name Threshold_Document_Review_Tests -o practice
+sf agent test run --api-name Threshold_Document_Review_Tests --wait 15 -o practice
+```
+
+Creating the test also writes an `aiEvaluationDefinitions` folder under
+`force-app/main/default`. Git ignores it. It names the agent, so it only
+deploys to an org that already has the agent. The tests run as you, call the
+live model, and the packet case saves a packet on HH-0027, so load the samples
+again afterwards. `SPEC.md` section 2 has what the cases cover and how they did.
+
+## 9. The prompt template
 
 `Threshold_Request_Rewrite` is a Flex template with two required text inputs,
 `Locked_Facts` and `Version`. In `practice` it was first made and activated by

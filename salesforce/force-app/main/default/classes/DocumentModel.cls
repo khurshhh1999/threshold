@@ -139,6 +139,14 @@ public with sharing class DocumentModel {
         /** "Larkspur Linen Service pay stub paid 11 Dec 2026". */
         public String description;
         public String memberKey;
+        /** The paper's record, when it was read from one. */
+        public Id recordId;
+        /** pay_stub, w2, employment_verification or benefit_letter. */
+        public String kind;
+        /** Each value as the checker used it: corrections applied, and null when it could not be read or can't stand. */
+        public Map<String, String> values = new Map<String, String>();
+        /** The values a caseworker set on the record, in place of the reading. */
+        public List<String> setByPerson = new List<String>();
     }
 
     public class NeedItem {
@@ -206,7 +214,7 @@ public with sharing class DocumentModel {
             return null;
         }
 
-        /** Answers as the brief writes them: LIHEAP / Efficiency / Solar / Lead, for example U/U/U/M. */
+        /** Answers as the brief writes them: LIHEAP / DCSEU / Solar / Lead, for example U/U/U/M. */
         public String answerCodes() {
             Map<String, String> code = new Map<String, String>{
                 'usable' => 'U',

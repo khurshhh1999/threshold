@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Reviewed_By__c</fullName>
+    <description>The person who marked the packet reviewed.</description>
+    <label>Reviewed By</label>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <referenceTo>User</referenceTo>
+    <relationshipLabel>Application Packets Reviewed</relationshipLabel>
+    <relationshipName>Application_Packets_Reviewed</relationshipName>
+    <required>false</required>
+    <type>Lookup</type>
+</CustomField>

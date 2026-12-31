@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Program_Name__c</fullName>
+    <description>The program's plain name, as the packet text gives it, worked out from the program key. Read only. The key stays in Program for the code.</description>
+    <externalId>false</externalId>
+    <formula>CASE(Program__c, "dc-liheap", "LIHEAP", "dcseu-iq", "DCSEU", "dc-solar-for-all", "Solar", Program__c)</formula>
+    <formulaTreatBlanksAs>BlankAsZero</formulaTreatBlanksAs>
+    <label>Program Name</label>
+    <required>false</required>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>
