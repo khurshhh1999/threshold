@@ -40,11 +40,11 @@ public with sharing class SubmitAsked {
         'yo', 'nosotros', 'no', 'sin'
     };
     /** A word that starts with one of these asks for something to be written out for a person. */
-    private static final List<String> WRITE_WORDS = new List<String>{ 'prepar', 'build', 'draft', 'crea', 'put together', 'arma', 'elabor' };
+    private static final List<String> WRITE_WORDS = new List<String>{ 'prepar', 'build', 'draft', 'crea', 'generat', 'put together', 'arma', 'elabor' };
     /** "Get the packet ready", "have it ready", "ready the packet": get or have, at most eight words, then ready, or ready before the thing. */
     private static final Pattern GET_READY = Pattern.compile(' (?:get|getting|have) (?:[a-z0-9]+ ){1,8}ready | ready (?:the|a|an|it|that|this) ');
     /** These can also mean "apply" or "carry it out", so they count only beside the word packet or straight after one. */
-    private static final List<String> DO_WORDS = new List<String>{ 'make', 'do ', 'redo', 'haz ', 'hazlo', 'hacer', 'rehac' };
+    private static final List<String> DO_WORDS = new List<String>{ 'make', 'do ', 'redo', 'start', 'haz ', 'hazlo', 'hacer', 'rehac' };
     private static final List<String> PACKET_WORDS = new List<String>{ 'packet', 'paquete' };
     private static final List<String> APPLICATION_WORDS = new List<String>{ 'application', 'solicitud' };
     private static final List<String> PROGRAM_WORDS = new List<String>{ 'liheap', 'efficien', 'eficien', 'solar', 'lead ', 'plomo' };

@@ -461,7 +461,7 @@ describe("Salesforce project text", () => {
   it("ends a review in the same save as a change to what the packet was built from", () => {
     const base = join(root, "force-app/main/default");
     const triggers: Record<string, string> = {
-      ApplicationPacketLineChanged: "Application_Packet_Line__c(after update)",
+      ApplicationPacketLineChanged: "Application_Packet_Line__c(after insert, after update, after delete, after undelete)",
       HouseholdDocumentChanged: "Household_Document__c(after insert, after update, after delete, after undelete)",
       DocumentValueChanged: "Document_Value__c(after insert, after update, after delete, after undelete)",
       HouseholdPacketChanged: "Household_Packet__c(after update)",
@@ -488,6 +488,17 @@ describe("Salesforce project text", () => {
       expect(readFileSync(join(base, "triggers", name), "utf8"), name).not.toMatch(/ on (Program__c|Household__c)\b/);
     expect(ends).toContain("packet.Status__c = ApplicationPackets.OUT_OF_DATE;");
     expect(ends).not.toContain("Status__c = ApplicationPackets.REVIEWED");
+    // A line edited by hand counts when any field Apex prepared changes, not only a correction.
+    const lineFields = ends.split("LINE_FIELDS = new List<String>{")[1].split("};")[0];
+    for (const field of ["Order__c", "Section__c", "Label__c", "Value__c", "Source_Type__c", "Source_Document__c", "Source_Field__c", "Source__c", "Needs_A_Person__c", "Needs_A_Person_Reason__c", "Corrected_Value__c", "Correction_Note__c"])
+      expect(lineFields, field).toContain(`'${field}'`);
+    // The prepare action saves the status before the lines, and only it turns the line trigger off, around its own saves.
+    const prepare = readFileSync(join(base, "classes/PrepareApplicationPacket.cls"), "utf8");
+    expect(prepare.indexOf("markFailures(updates, Database.update(records, false, AccessLevel.SYSTEM_MODE));")).toBeLessThan(prepare.indexOf("PacketReviewEnds.actionIsSavingLines = true;"));
+    expect(prepare.match(/actionIsSavingLines = true;/g)).toHaveLength(1);
+    expect(prepare.match(/actionIsSavingLines = false;/g)).toHaveLength(2);
+    for (const name of readdirSync(join(base, "classes")).filter((n) => n.endsWith(".cls") && n !== "PrepareApplicationPacket.cls" && n !== "PacketReviewEnds.cls"))
+      expect(readFileSync(join(base, "classes", name), "utf8"), name).not.toContain("actionIsSavingLines");
   });
 
   it("shows a packet and its lines on a page where only a correction can be typed", () => {
@@ -498,6 +509,17 @@ describe("Salesforce project text", () => {
     const packet = readFileSync(join(layouts, "Application_Packet__c-Application Packet Layout.layout-meta.xml"), "utf8");
     expect(packet).not.toContain("<behavior>Edit</behavior>");
     expect(packet).toContain("<relatedList>Application_Packet_Line__c.Application_Packet__c</relatedList>");
+    // The page shows the program's plain name, from a formula that follows the names the packet text uses. The key stays for the code.
+    expect(packet).toContain("<field>Program_Name__c</field>");
+    expect(packet).not.toContain("<field>Program__c</field>");
+    const formula = readFileSync(join(root, "force-app/main/default/objects/Application_Packet__c/fields/Program_Name__c.field-meta.xml"), "utf8");
+    const policy = readFileSync(join(root, "force-app/main/default/classes/DocumentPolicy.cls"), "utf8");
+    for (const [key, name] of [["dc-liheap", "LIHEAP"], ["dcseu-iq", "Efficiency"], ["dc-solar-for-all", "Solar"]]) {
+      expect(formula).toContain(`"${key}", "${name}"`);
+      expect(policy).toContain(`'${key}' => '${name}'`);
+    }
+    for (const set of ["Document_Review_Staff", "Document_Review_Approvers"])
+      expect(readFileSync(join(root, `force-app/main/default/permissionsets/${set}.permissionset-meta.xml`), "utf8")).toContain("<editable>false</editable>\n        <field>Application_Packet__c.Program_Name__c</field>\n        <readable>true</readable>");
     // The link to the parent is the only field marked Required, which a master-detail field has to be.
     for (const [text, parent] of [[line, "Application_Packet__c"], [packet, "Household_Packet__c"]])
       expect([...text.matchAll(/<behavior>Required<\/behavior>\n\s+<field>(\w+)<\/field>/g)].map((m) => m[1])).toEqual([parent]);

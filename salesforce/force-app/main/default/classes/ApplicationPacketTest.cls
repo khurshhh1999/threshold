@@ -1239,6 +1239,104 @@ private class ApplicationPacketTest {
     }
 
     // ------------------------------------------------------------------
+    // An admin can edit any field by hand, whatever a page layout marks read only
+
+    @IsTest
+    static void aLineEditedAddedOrDeletedByHandEndsAReviewInTheSameSave() {
+        Id household = packetIds().get('0027');
+        User reviewer = reviewerWith(new List<Id>{ household });
+        PrepareApplicationPacket.Output prepared;
+        System.runAs(reviewer) {
+            prepared = prepare(household, 'LIHEAP');
+            Assert.isTrue(review(household, 'LIHEAP', prepared.reviewKey, prepared.reviewLine).ok);
+        }
+        Application_Packet__c record = saved(household, 'dc-liheap');
+        Application_Packet_Line__c line = savedLines(household, 'dc-liheap')[1];
+
+        // Each field Apex prepared, changed by hand in system mode as an admin would. The status is put back by hand between them.
+        Map<String, Object> edits = new Map<String, Object>{
+            'Value__c' => 'HH-9999',
+            'Label__c' => 'Another label',
+            'Source__c' => 'somewhere else',
+            'Order__c' => 77,
+            'Needs_A_Person__c' => !line.Needs_A_Person__c,
+            'Section__c' => 'Another section',
+            'Needs_A_Person_Reason__c' => 'another reason'
+        };
+        for (String field : edits.keySet()) {
+            Application_Packet_Line__c edit = new Application_Packet_Line__c(Id = line.Id);
+            edit.put(field, edits.get(field));
+            Database.update(edit, true, AccessLevel.SYSTEM_MODE);
+            Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c, field);
+            Database.update(new Application_Packet__c(Id = record.Id, Status__c = 'Reviewed'), true, AccessLevel.SYSTEM_MODE);
+        }
+        // A save that changes nothing leaves the review alone.
+        Database.update(new Application_Packet_Line__c(Id = line.Id), true, AccessLevel.SYSTEM_MODE);
+        Assert.areEqual('Reviewed', saved(household, 'dc-liheap').Status__c);
+
+        // A line added by hand, then deleted, then restored.
+        Application_Packet_Line__c extra = new Application_Packet_Line__c(Application_Packet__c = record.Id, Order__c = 99, Label__c = 'Added by hand', Value__c = 'x');
+        Database.insert(extra, true, AccessLevel.SYSTEM_MODE);
+        Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c, 'a line added');
+        Database.update(new Application_Packet__c(Id = record.Id, Status__c = 'Reviewed'), true, AccessLevel.SYSTEM_MODE);
+        Database.delete(extra, true, AccessLevel.SYSTEM_MODE);
+        Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c, 'a line deleted');
+        Database.update(new Application_Packet__c(Id = record.Id, Status__c = 'Reviewed'), true, AccessLevel.SYSTEM_MODE);
+        Database.undelete(extra, true, AccessLevel.SYSTEM_MODE);
+        Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c, 'a line restored');
+
+        // The line printed before the edits marks nothing reviewed, and the packet is shown as changed, with no line to type.
+        Test.startTest();
+        System.runAs(reviewer) {
+            ReviewApplicationPacket.Output again = review(household, 'LIHEAP', prepared.reviewKey, prepared.reviewLine);
+            Assert.isFalse(again.ok, 'an old line after a hand edit');
+            ShowApplicationPacket.Output shown = show(household, 'LIHEAP');
+            Assert.areEqual('Out of date', shown.status);
+            Assert.isTrue(shown.packetText.startsWith('Something has changed since this packet was prepared'), shown.packetText);
+            Assert.isTrue(String.isBlank(shown.reviewLine), 'nothing to type until it is prepared again');
+        }
+        Test.stopTest();
+        Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c);
+    }
+
+    @IsTest
+    static void aStatusSetToReviewedByHandIsNotAReview() {
+        Map<String, Id> ids = packetIds();
+        Id household = ids.get('0027');
+        Id other = ids.get('0167');
+        User reviewer = reviewerWith(new List<Id>{ household, other });
+
+        // A packet nobody reviewed, with Reviewed typed into its status by an admin.
+        System.runAs(reviewer) {
+            Assert.isTrue(prepare(household, 'LIHEAP').ok);
+        }
+        Database.update(new Application_Packet__c(Id = saved(household, 'dc-liheap').Id, Status__c = 'Reviewed'), true, AccessLevel.SYSTEM_MODE);
+        System.runAs(reviewer) {
+            ShowApplicationPacket.Output shown = show(household, 'LIHEAP');
+            Assert.isTrue(shown.ok, 'error: ' + shown.errorMessage);
+            Assert.areEqual('Out of date', shown.status, 'no review action saved a key for this packet');
+            Assert.isFalse(shown.packetText.contains('Status: Reviewed'), shown.packetText);
+            Assert.isTrue(String.isNotBlank(shown.reviewLine), 'it can still be reviewed properly');
+        }
+        Assert.areEqual('Out of date', saved(household, 'dc-liheap').Status__c, 'showing it put the status right');
+        Assert.areEqual(0, logCount('Application packet reviewed'), 'and no review is in the log');
+
+        // A packet that was reviewed, then had a value changed and its status set back to Reviewed, both by hand.
+        Test.startTest();
+        prepareAndReview(reviewer, other, 'Solar');
+        Application_Packet_Line__c line = savedLines(other, 'dc-solar-for-all')[1];
+        Database.update(new Application_Packet_Line__c(Id = line.Id, Value__c = 'HH-9999'), true, AccessLevel.SYSTEM_MODE);
+        Database.update(new Application_Packet__c(Id = saved(other, 'dc-solar-for-all').Id, Status__c = 'Reviewed'), true, AccessLevel.SYSTEM_MODE);
+        System.runAs(reviewer) {
+            ShowApplicationPacket.Output shown = show(other, 'Solar');
+            Assert.areEqual('Out of date', shown.status, 'the saved lines are not what Apex prepares');
+            Assert.isTrue(String.isBlank(shown.reviewLine));
+        }
+        Test.stopTest();
+        Assert.areEqual('Out of date', saved(other, 'dc-solar-for-all').Status__c);
+    }
+
+    // ------------------------------------------------------------------
     // Many at once
 
     private static List<Id> copiesSharedWith(List<User> people) {
@@ -1492,7 +1590,7 @@ private class ApplicationPacketTest {
             'Get the LIHEAP application details ready for HH-0027', 'Can you prepare the Solar application for HH-0167?', 'Please put together the Efficiency packet for HH-0073',
             'Create the LIHEAP application packet', 'Redo the LIHEAP packet', 'Do the Solar packet again', 'I need the LIHEAP packet prepared for HH-0027', 'Get the Solar packet ready',
             'Ready the LIHEAP packet for HH-0027', 'Could you draft the LIHEAP application for HH-0027', 'HH-0027: prepare the packet for LIHEAP please', 'Build the LIHEAP application for HH-0027',
-            'Put together an application for Solar', 'Prepare an application packet',
+            'Put together an application for Solar', 'Prepare an application packet', 'Generate the LIHEAP packet for HH-0027', 'Start a LIHEAP packet for HH-0027',
             'Prepara el paquete de LIHEAP para HH-0027', 'Prepara la solicitud de LIHEAP para HH-0027', 'Arma el paquete de Solar para HH-0167', 'Haz el paquete de LIHEAP',
             'Crea el paquete de eficiencia', 'Elabora la solicitud de LIHEAP para HH-0027', 'Prepárame el paquete de Solar',
             // The person keeps the submitting for themselves, or says there is to be none.

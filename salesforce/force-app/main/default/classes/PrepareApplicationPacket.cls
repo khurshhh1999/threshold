@@ -231,6 +231,8 @@ public with sharing class PrepareApplicationPacket {
                     plan.lines = plan.standing.saved.lines;
                 }
             }
+            // Each of these packets has just been saved as Prepared, so the line trigger has no review to end.
+            PacketReviewEnds.actionIsSavingLines = true;
             if (!toInsert.isEmpty()) {
                 Database.insert(toInsert, true, AccessLevel.SYSTEM_MODE);
             }
@@ -240,6 +242,7 @@ public with sharing class PrepareApplicationPacket {
             if (!toDelete.isEmpty()) {
                 Database.delete(toDelete, true, AccessLevel.SYSTEM_MODE);
             }
+            PacketReviewEnds.actionIsSavingLines = false;
 
             List<Document_Check__c> logs = new List<Document_Check__c>();
             for (Plan plan : plans) {
@@ -254,6 +257,7 @@ public with sharing class PrepareApplicationPacket {
                 Database.insert(logs, true, AccessLevel.SYSTEM_MODE);
             }
         } catch (Exception e) {
+            PacketReviewEnds.actionIsSavingLines = false;
             Database.rollback(sp);
             for (Plan plan : plans) {
                 refuse(plan, ApplicationPackets.NOT_SAVED);

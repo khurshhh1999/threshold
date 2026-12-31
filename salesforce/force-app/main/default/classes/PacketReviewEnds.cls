@@ -2,7 +2,8 @@
  * Ends the review of an application packet as soon as something it was built from changes.
  *
  * A packet marked Reviewed says a person read exactly what was saved. When a paper,
- * a value read from a paper, the household's own record or a correction changes,
+ * a value read from a paper, the household's own record, a correction or a line
+ * edited by hand changes,
  * that is no longer certain, so every Reviewed packet of that household becomes
  * Out of date in the same save. A list view or report on Status then never shows
  * Reviewed for a packet whose inputs have changed since.
@@ -27,6 +28,14 @@
 public with sharing class PacketReviewEnds {
     /** The fields of a household record that a packet reads. Other fields, such as the reply-by date, are left alone. */
     private static final List<String> HOUSEHOLD_FIELDS = new List<String>{ 'Household_Ref__c', 'Member_1_Name__c', 'Member_2_Name__c', 'Record_Address__c', 'Review_Date__c' };
+
+    /** The fields of a packet line: what Apex prepared, and the two a reviewer types. */
+    private static final List<String> LINE_FIELDS = new List<String>{
+        'Order__c', 'Section__c', 'Label__c', 'Value__c', 'Source_Type__c', 'Source_Document__c', 'Source_Field__c', 'Source__c', 'Needs_A_Person__c', 'Needs_A_Person_Reason__c',
+        'Corrected_Value__c', 'Correction_Note__c'
+    };
+    /** True only while the prepare action saves the lines of packets whose status it has just saved. */
+    public static Boolean actionIsSavingLines = false;
 
     /** A household record changed: only a change to a field a packet reads counts. */
     public static void householdsChanged(List<Household_Packet__c> changed, Map<Id, Household_Packet__c> before) {
@@ -70,15 +79,29 @@ public with sharing class PacketReviewEnds {
         ]);
     }
 
-    /** Packet lines were edited: only a changed correction counts. */
+    /**
+     * Packet lines were added, edited, deleted or restored by hand. An edit counts when it changes a correction
+     * or anything Apex prepared. before is null except for an edit.
+     */
     public static void linesChanged(List<Application_Packet_Line__c> changed, Map<Id, Application_Packet_Line__c> before) {
+        // The prepare action saves its packet's status first and its lines second, so its own lines need no look.
+        if (actionIsSavingLines) {
+            return;
+        }
         Set<Id> packetIds = new Set<Id>();
         for (Application_Packet_Line__c now : changed) {
-            Application_Packet_Line__c old = before.get(now.Id);
-            if (now.Corrected_Value__c != old.Corrected_Value__c || now.Correction_Note__c != old.Correction_Note__c) {
+            if (before == null) {
                 packetIds.add(now.Application_Packet__c);
+                continue;
+            }
+            Application_Packet_Line__c old = before.get(now.Id);
+            for (String field : LINE_FIELDS) {
+                if (now.get(field) != old.get(field)) {
+                    packetIds.add(now.Application_Packet__c);
+                }
             }
         }
+        packetIds.remove(null);
         if (packetIds.isEmpty()) {
             return;
         }
