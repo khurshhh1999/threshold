@@ -302,6 +302,48 @@
   padding: 3px 10px;
 }
 
+/* The Salesforce note: text on the left, two links styled like the app's outline buttons. */
+.documents .doc-agent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-bottom: 28px;
+}
+.documents .doc-agent-text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.documents .doc-agent-text p {
+  max-width: 72ch;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--doc-muted);
+}
+.documents .doc-agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.documents .doc-agent-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #ccd9ca;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 500;
+}
+.documents .doc-agent-actions a:hover {
+  background: #f5f9f1;
+  text-decoration: none;
+}
+
 .documents .doc-queue-title {
   font-size: 18px;
   margin: 0 0 12px;
