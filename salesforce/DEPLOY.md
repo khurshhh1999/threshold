@@ -302,13 +302,14 @@ status Prepared and one log entry. Then try:
   Layout`, so check them first if you have changed them by hand. It leaves
   the Household Packet page alone. Section 3 has the step that adds the list
   of application packets to it.
-  In `practice` the pages were opened in a browser as the admin, and a
-  correction typed on a line of a Reviewed packet set it to Out of date.
-  They were not opened as a reviewer who is not an admin: the Apex tests,
-  which run as one, are the evidence there. The layouts also ask for fewer
-  buttons (only Edit in the header, and no New on the list of lines). That
-  and Program Name were deployed after the pages were opened and have not
-  been looked at.
+  In `practice` the pages were opened in a browser as the admin and as a
+  test reviewer who is not an admin (Standard User profile, the two
+  permission sets, one household shared with edit access). The reviewer
+  could edit only the two correction fields, saw Program Name and no extra
+  buttons, and a correction typed on a line of a Reviewed packet set it to
+  Out of date. Staff need a profile that allows Lightning Experience: a
+  user on the Minimum Access profile could not open the pages. The reviewer
+  was not tried in a conversation with the agent.
 
 Loading the samples again removes the packets saved on them.
 

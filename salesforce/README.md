@@ -458,9 +458,15 @@ admin, because the command line preview runs as the admin. The Apex tests that
 run as a reviewer with only the two permission sets are the evidence there.
 
 The packet page, its list of lines and the line page were opened in a browser
-as the admin, not as a reviewer. A correction typed on a line of a Reviewed
-packet saved, and the page showed Out of date straight after. The program's
-plain name and the shorter list of buttons were deployed later and not seen.
+as the admin and then as a test reviewer who is not an admin, on the Standard
+User profile with the two permission sets and one household shared with edit
+access. The reviewer could edit only the two correction fields on a line and
+nothing on the packet page, which showed the program's plain name and no
+buttons. A correction the reviewer typed on a line of a Reviewed packet saved,
+and the page showed Out of date straight after. The reviewer was not tried in
+a conversation with the agent: the Agent Access step was not done for that
+user. A user on the Minimum Access profile could not open Lightning pages at
+all, so staff need a profile that allows Lightning Experience.
 
 ### A reader version, approved
 
