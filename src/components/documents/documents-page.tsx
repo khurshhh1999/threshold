@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ExternalLink } from "lucide-react";
 import type { Household } from "@/lib/engine";
 import { access, queueRows, type Role } from "@/lib/documents/store";
 import type { QueueStatus } from "@/lib/documents/types";
@@ -82,6 +83,31 @@ export default function DocumentsPage({ households, role, ready }: DocumentsPage
           <p className="doc-hint">Nothing here has been measured. These are the three numbers a pilot would track.</p>
         </section>
       </div>
+
+      <section className="card doc-agent" aria-labelledby="doc-agent-title">
+        <div className="doc-agent-text">
+          <h3 id="doc-agent-title">Also built as a Salesforce agent</h3>
+          <p>
+            The same document check runs inside Salesforce, where a caseworker can ask an Agentforce agent what a
+            household still needs. Code decides, the agent talks, a person approves. Nothing is sent or submitted. The
+            Salesforce page asks you to sign in.
+          </p>
+        </div>
+        <div className="doc-agent-actions">
+          <a href="https://github.com/khurshhh1999/threshold/tree/main/salesforce" target="_blank" rel="noreferrer">
+            View code on GitHub <ExternalLink size={13} aria-hidden="true" />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+          <a
+            href="https://orgfarm-3c53c14ca0-dev-ed.develop.lightning.force.com/lightning/o/Household_Packet__c/list"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open in Salesforce <ExternalLink size={13} aria-hidden="true" />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </div>
+      </section>
 
       <h3 className="doc-queue-title" id="doc-queue-title">
         Households with sample papers
