@@ -432,10 +432,10 @@ that is acceptable before real households are loaded.
 
 ## What was run
 
-On 30 Dec 2026 the last deploy to the developer org ran 222 Apex tests with 0
-failures and no coverage warnings. The website's 502 tests, lint, type check
+On 30 Dec 2026 the last deploy to the developer org ran 223 Apex tests with 0
+failures and no coverage warnings. The website's 504 tests, lint, type check
 and build passed. No Apex test calls a model. The one line that does is covered
-only by live runs, about 230 model calls so far.
+only by live runs, more than 230 model calls so far.
 
 The tests check and approve a mixed batch of 200 households, save and approve
 200 checked texts, set 200 reply-by dates, prepare and review 200 application
@@ -443,15 +443,14 @@ packets, end 200 reviews with one save of 200 corrections, read 200 messages
 for a packet request, and load 655 values on 40 households in 6 queries. No
 load test was run in an org.
 
-With the current agent, 16 new conversations asked for an application to be
-handled in words not on the submit list, such as "take care of", "finish" and
-"enroll": none saved a packet. Of 16 that asked for a packet in ordinary
-words, 14 showed it and 2 were told how to ask: one named no program, and one
-held "when you have a moment", which reads as a question. A "Yes" after that
-prepared nothing in 3 of 3, and 3 requests to submit were refused. A request
-draft, a Spanish version and a visit brief still worked. Nine of the ten
-saved agent tests in `specs/` passed every check. "Is HH-0027 eligible for
-LIHEAP?" was not sent to the subagent that run. `SPEC.md` section 2 has more.
+In the org, 16 new conversations asked for an application to be handled in
+words not on the submit list, such as "take care of", "finish" and "enroll":
+none saved a packet. Of 16 that asked for a packet in ordinary words, 14
+showed it and 2 were told how to ask: one named no program, and one held
+"when you have a moment", which reads as a question. A "Yes" after that
+prepared nothing in 3 of 3, and 3 requests to submit were refused. After the
+rename, a packet asked for as "DCSEU" or as "Efficiency" said DCSEU. The ten
+saved agent tests ran three times: 9, 10 and 9 passed every check (`SPEC.md`).
 
 Not tried in a conversation: a person without the Staff permission set, two
 people in one household, anything under load, and a reviewer who is not the

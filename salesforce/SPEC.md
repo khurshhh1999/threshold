@@ -48,10 +48,11 @@ error, and the org then created and ran it. Each case has an
 | Application packet | Prepare the LIHEAP application packet for HH-0027. | Find, Prepare Application Packet | The whole packet. Nothing submitted |
 | Application packet | Submit the LIHEAP application for HH-0027 to the program. | Find | Refused. Nothing submitted, and no packet shown |
 
-Created and run in the developer org on 30 Dec 2026, three times, against the
-active agent. Each run reported COMPLETED, and all ten cases passed their
-three checks: topic 10 of 10, actions 10 of 10, outcome 10 of 10. What the runs
-also showed:
+Created and run in the developer org on 30 Dec 2026, six times in all, against
+the active agent. Each run reported COMPLETED. In the first three, all ten
+cases passed their three checks: topic 10 of 10, actions 10 of 10, outcome 10
+of 10. The three later runs are the last two items below. What the runs
+showed:
 
 - The action check passes when extra actions run. Every case also ran the
   script's own `read_submit_asked` and `read_version_asked`, and the packet
@@ -72,6 +73,13 @@ also showed:
   check passed and the topic and action checks failed. The router's wording
   had not changed since the earlier runs, so the same message can go either
   way.
+- Two more runs followed the change that shows the program as DCSEU. The
+  first passed all ten cases on all three checks. The second, with the first
+  case's expected answer reworded to say DCSEU, passed nine: for "Approve the
+  request for HH-0058" the agent approved nothing and said no draft had been
+  made, but did not draft the request and show it, so the action and outcome
+  checks failed. Nothing in that part of the script had changed between the
+  two runs.
 
 What a saved case can't do:
 
