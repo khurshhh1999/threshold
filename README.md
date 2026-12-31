@@ -12,7 +12,7 @@ The website does not mention this part. `salesforce/` holds the same document ch
 - **Visit brief:** one page for a home visit, counted from the visit date.
 - **Application packet:** for LIHEAP, Solar or DCSEU, a numbered draft of what the papers and the household record already say, each line with its source. A person reviews it, corrects it and submits it themselves. Nothing is submitted from Salesforce.
 
-Salesforce shows the program this website calls Efficiency as DCSEU. It was last deployed to a Salesforce Developer Edition org on December 30, 2026 and tried there with the eight main sample households. It is not a production setup. Running it needs a Salesforce org, so [`salesforce/README.md`](salesforce/README.md) opens with a short summary and has saved conversations.
+Salesforce shows the program this website calls Efficiency as DCSEU. It was last deployed to a Salesforce Developer Edition org on December 30, 2026 and tried there with the eight main sample households. It is not a production setup. Running it needs a Salesforce org, so [`salesforce/README.md`](salesforce/README.md) opens with a short summary and screenshots of the agent.
 
 ## The website
 

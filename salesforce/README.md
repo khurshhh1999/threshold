@@ -40,9 +40,34 @@ What to know before trusting it:
 - One of the ten saved agent tests fails on some runs. Nothing is approved
   when it does.
 
-Longer saved conversations are under [What was run](#what-was-run). The rest
-of this page is reference. To set it up, follow `DEPLOY.md`. `SPEC.md` has the rule text
+Screenshots are just below. Longer saved conversations are under
+[What was run](#what-was-run). The rest of this page is reference. To set it up, follow `DEPLOY.md`. `SPEC.md` has the rule text
 and the parts that are described but not built.
+
+## What it looks like
+
+These are from the agent's preview in the developer org on 31 Dec 2026, with
+made-up households. The left side is the conversation. The right side lists
+the Apex actions the agent ran to get its answer.
+
+**Asking what is missing.** The answer comes from the checker, not the model.
+
+![The agent lists what HH-0058 still needs, program by program](images/1-check.png)
+
+**A Spanish version.** A model writes it, Apex checks it, and it ends with the
+exact line an approver must type.
+
+![The request for HH-0058 in Spanish, with its approval line](images/2-spanish.png)
+
+**An application packet.** Each line says where its value came from. The page
+shows the packet's opening lines run together; the saved packet keeps them
+apart.
+
+![The LIHEAP packet for HH-0027 as the agent shows it](images/3-packet.png)
+
+**Asked to submit.** It refuses, and says a person submits it.
+
+![The agent refuses to submit the packet to the agency](images/4-submit-refused.png)
 
 ## What it does
 
