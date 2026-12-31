@@ -38,7 +38,7 @@ Start with `/app/households/HH-0058?tab=documents` (one W-2, judged by four prog
 
 ### What is real and what is not
 
-- **Made up:** every household, employer and paper. Every paper is marked "SAMPLE, SYNTHETIC". There is no upload.
+- **Made up:** every household, employer and paper. Every paper is marked "SAMPLE, SYNTHETIC". The Documents pages have no upload. The Intake page can read an uploaded image, which the app says is not stored.
 - **Stored by default:** paper readings are stored with the app. HH-0069 and HH-0073 are stored with a planted mistake, labelled on screen.
 - **Live on request:** "Read it live" and "Word it" call the model on the server. Without an API key or Redis, or past the daily spending limit, the app uses the stored reading and the template and says so.
 - **Nothing is sent:** approving a request saves it in this browser only.

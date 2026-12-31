@@ -205,7 +205,7 @@ wants papers, the queue says Needs a person, here and on the website.
 
 Tests that expected Lead-only papers in household text were changed on purpose
 when this was built. The git history has each change. In `cases.ts` only the
-eight sample street names were changed since, to invented ones.
+40 sample street names were changed since, to invented ones.
 
 ## Reader versions
 
@@ -458,7 +458,7 @@ turned away too, such as "prepare it again".
 >
 > **Agent:** Application packet for HH-0027, LIHEAP.
 > Status: Prepared, not reviewed. Nothing was submitted. [...]
-> 4. Number of people in the home: left blank. Needs a person.
+> 5. Number of people in the home: left blank. Needs a person.
 > 8. Gross pay: $1,840.00 (from Larkspur Linen Service pay stub paid 27 Nov
 >    2026, gross pay) [The rest of the 18 lines, then the review line]
 
